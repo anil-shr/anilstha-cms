@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { updateSEO } from '../../lib/seo';
+import { playClick, playToggle } from '../../lib/soundEffects';
 import { NepaliDateConverter } from '../../components/public/NepaliDateConverter';
 import { ReactionRushGame } from '../../components/public/arcade/ReactionRushGame';
 import { PixelArtCreator } from '../../components/public/arcade/PixelArtCreator';
@@ -81,24 +82,23 @@ export const ArcadePage: React.FC = () => {
   ];
 
   return (
-    <div className="min-h-screen py-10 sm:py-16 md:py-20 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto space-y-8 sm:space-y-12 text-slate-900 dark:text-slate-100 transition-colors text-left">
+    <div className="min-h-screen py-10 sm:py-16 md:py-20 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto space-y-8 sm:space-y-10 text-zinc-900 dark:text-zinc-100 transition-colors text-left">
       {/* Page Header */}
-      <div className="text-center max-w-3xl mx-auto space-y-3 sm:space-y-4">
-        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/40 text-blue-600 dark:text-sky-400 text-xs font-semibold">
-          <Gamepad2 className="w-4 h-4 text-blue-600 dark:text-sky-400" />
-          <span>Interactive Designer Arcade & Tools</span>
-        </div>
-        <h1 className="text-3xl sm:text-5xl font-black text-slate-900 dark:text-white tracking-tight">
-          Games & Creative Tools
+      <div className="max-w-3xl space-y-3">
+        <p className="text-xs font-mono uppercase tracking-widest text-blue-600 dark:text-sky-400 font-semibold">
+          Interactive Designer Arcade &amp; Tools
+        </p>
+        <h1 className="font-serif text-3xl sm:text-5xl font-bold text-zinc-900 dark:text-white tracking-tight">
+          Games &amp; Creative Tools
         </h1>
-        <p className="text-sm sm:text-base text-slate-600 dark:text-slate-400 leading-relaxed max-w-2xl mx-auto">
+        <p className="text-sm sm:text-base text-zinc-600 dark:text-zinc-400 leading-relaxed max-w-2xl">
           Take a creative break. Explore responsive browser mini-games with authentic themes, pixel art creation, flexbox challenges, color design utilities, and regional date converters.
         </p>
       </div>
 
       {/* Responsive Horizontal Tab Bar */}
       <div className="w-full overflow-x-auto no-scrollbar py-1">
-        <div className="flex items-center gap-1.5 p-1.5 rounded-2xl bg-slate-100 dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 shadow-xs w-max min-w-full sm:min-w-0 sm:justify-center mx-auto">
+        <div className="flex items-center gap-1.5 p-1.5 rounded-2xl bg-zinc-100 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 shadow-xs w-max min-w-full sm:min-w-0 sm:justify-start">
           {tabs.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
@@ -106,11 +106,14 @@ export const ArcadePage: React.FC = () => {
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                onClick={() => {
+                  playClick();
+                  setActiveTab(tab.id);
+                }}
+                className={`flex items-center gap-2 px-3.5 sm:px-4 min-h-[42px] rounded-xl text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   isActive
-                    ? 'bg-blue-600 text-white shadow-md shadow-blue-600/25'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/50 dark:hover:bg-white/5'
+                    ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/25'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-zinc-800'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -258,26 +261,29 @@ const ColorPaletteStudio: React.FC = () => {
   };
 
   return (
-    <div className="bg-white dark:bg-[#18181b] border border-slate-200 dark:border-white/10 rounded-3xl p-6 sm:p-8 shadow-xs space-y-8 transition-colors">
+    <div className="bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 sm:p-8 shadow-xs space-y-8 transition-colors">
       {/* Studio Header & Controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-white/10">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-zinc-200 dark:border-zinc-800">
         <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-sky-400 block mb-1">
+          <span className="text-xs font-mono uppercase tracking-widest text-blue-600 dark:text-sky-400 font-semibold block mb-1">
             Design Token Studio
           </span>
-          <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
+          <h2 className="text-xl sm:text-2xl font-bold text-zinc-900 dark:text-white flex items-center gap-2">
             <span>{paletteName}</span>
           </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Press <kbd className="px-1.5 py-0.5 bg-slate-100 dark:bg-white/10 rounded font-mono font-bold text-slate-800 dark:text-slate-200">Space</kbd> or click Generate to re-roll unlocked swatches.
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
+            Press <kbd className="px-1.5 py-0.5 bg-zinc-100 dark:bg-zinc-800 rounded font-mono font-bold text-zinc-800 dark:text-zinc-200">Space</kbd> or click Generate to re-roll unlocked swatches.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            onClick={generateNewPalette}
-            className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs uppercase tracking-wider shadow-md shadow-blue-600/25 flex items-center gap-1.5 cursor-pointer transition-all active:scale-95"
+            onClick={() => {
+              playClick();
+              generateNewPalette();
+            }}
+            className="px-4 min-h-[42px] rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs uppercase tracking-wider shadow-sm shadow-blue-600/25 flex items-center gap-1.5 cursor-pointer transition-all active:scale-95"
           >
             <Sparkles className="w-3.5 h-3.5" />
             <span>Generate</span>
@@ -285,8 +291,11 @@ const ColorPaletteStudio: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => setShowExportModal(true)}
-            className="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/15 text-slate-700 dark:text-slate-200 font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
+            onClick={() => {
+              playClick();
+              setShowExportModal(true);
+            }}
+            className="px-3.5 min-h-[42px] rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
           >
             <Code className="w-3.5 h-3.5" />
             <span>Export Code</span>
@@ -500,23 +509,30 @@ const ColorPaletteStudio: React.FC = () => {
               </h3>
               <button
                 type="button"
-                onClick={() => setShowExportModal(false)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-white"
+                onClick={() => {
+                  playClick();
+                  setShowExportModal(false);
+                }}
+                aria-label="Close export modal"
+                className="min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
-            <div className="flex gap-2 border-b border-slate-200 dark:border-white/10 pb-2">
+            <div className="flex gap-2 border-b border-zinc-200 dark:border-zinc-800 pb-2">
               {(['css', 'tailwind', 'json'] as const).map((fmt) => (
                 <button
                   key={fmt}
                   type="button"
-                  onClick={() => setExportFormat(fmt)}
-                  className={`px-3 py-1 rounded-lg text-xs font-bold uppercase tracking-wider ${
+                  onClick={() => {
+                    playClick();
+                    setExportFormat(fmt);
+                  }}
+                  className={`px-3 min-h-[36px] rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer ${
                     exportFormat === fmt
                       ? 'bg-blue-600 text-white'
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/5'
+                      : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'
                   }`}
                 >
                   {fmt}
@@ -524,16 +540,19 @@ const ColorPaletteStudio: React.FC = () => {
               ))}
             </div>
 
-            <pre className="p-4 rounded-xl bg-slate-900 text-slate-100 font-mono text-xs overflow-x-auto max-h-60">
+            <pre className="p-4 rounded-xl bg-zinc-900 text-zinc-100 font-mono text-xs overflow-x-auto max-h-60">
               {exportSnippets[exportFormat]}
             </pre>
 
             <div className="flex items-center justify-between pt-2">
-              <span className="text-xs text-slate-500">Ready to paste into your codebase</span>
+              <span className="text-xs text-zinc-500">Ready to paste into your codebase</span>
               <button
                 type="button"
-                onClick={() => copyText(exportSnippets[exportFormat], 'export')}
-                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                onClick={() => {
+                  playClick();
+                  copyText(exportSnippets[exportFormat], 'export');
+                }}
+                className="px-4 min-h-[42px] rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer"
               >
                 {copiedCode === 'export' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                 <span>{copiedCode === 'export' ? 'Copied!' : 'Copy Code'}</span>
@@ -909,41 +928,44 @@ const DinoRunnerGame: React.FC = () => {
   ];
 
   return (
-    <div className="bg-white dark:bg-[#18181b] border border-slate-200 dark:border-white/10 rounded-3xl p-6 sm:p-8 shadow-xs space-y-6 text-left transition-colors">
+    <div className="bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 sm:p-8 shadow-xs space-y-6 text-left transition-colors">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-sky-400 block mb-1">
+          <span className="text-xs font-mono uppercase tracking-widest text-blue-600 dark:text-sky-400 font-semibold block mb-1">
             Endless Pixel Runner
           </span>
-          <h2 className="text-2xl font-bold text-slate-900 dark:text-white">Chrome Dino Runner</h2>
+          <h2 className="text-2xl font-bold text-zinc-900 dark:text-white">Chrome Dino Runner</h2>
         </div>
 
         <div className="flex items-center gap-3">
           <button
             type="button"
-            onClick={() => setSoundEnabled(!soundEnabled)}
-            className="p-2 rounded-full bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/15 text-slate-700 dark:text-slate-300 transition-colors cursor-pointer"
+            onClick={() => {
+              playToggle();
+              setSoundEnabled(!soundEnabled);
+            }}
+            className="min-w-[44px] min-h-[44px] rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 flex items-center justify-center transition-colors cursor-pointer"
             title={soundEnabled ? 'Mute Sound' : 'Enable Sound'}
           >
             {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
           </button>
 
-          <div className="flex items-center gap-3 bg-slate-900 dark:bg-[#121212] text-white px-4 py-2 rounded-2xl font-mono text-xs sm:text-sm shadow-xs border border-transparent dark:border-white/10">
-            <span className="text-slate-400 text-xs flex items-center gap-1">
+          <div className="flex items-center gap-3 bg-zinc-900 dark:bg-[#111113] text-white px-4 min-h-[44px] rounded-xl font-mono text-xs sm:text-sm shadow-xs border border-zinc-800">
+            <span className="text-zinc-400 text-xs flex items-center gap-1">
               <Trophy className="w-3.5 h-3.5 text-amber-400" />
               <span>HI</span>
             </span>
-            <span className="text-amber-400 font-bold">{highScore.toString().padStart(5, '0')}</span>
-            <span className="text-slate-600">|</span>
-            <span className="font-bold">{score.toString().padStart(5, '0')}</span>
+            <span className="text-amber-400 font-bold tabular-nums">{highScore.toString().padStart(5, '0')}</span>
+            <span className="text-zinc-600">|</span>
+            <span className="font-bold tabular-nums">{score.toString().padStart(5, '0')}</span>
           </div>
         </div>
       </div>
 
       {/* Theme Selector Bar */}
-      <div className="flex flex-wrap items-center gap-2 pt-1 pb-1 border-b border-slate-100 dark:border-white/5">
-        <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mr-2">
+      <div className="flex flex-wrap items-center gap-2 pt-1 pb-2 border-b border-zinc-100 dark:border-zinc-800">
+        <span className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mr-2">
           Theme:
         </span>
         {themesList.map((t) => {
@@ -953,11 +975,14 @@ const DinoRunnerGame: React.FC = () => {
             <button
               key={t.id}
               type="button"
-              onClick={() => setTheme(t.id)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              onClick={() => {
+                playClick();
+                setTheme(t.id);
+              }}
+              className={`flex items-center gap-1.5 px-3 min-h-[38px] rounded-xl text-xs font-bold transition-all cursor-pointer ${
                 isCurrent
                   ? 'bg-blue-600 text-white shadow-xs'
-                  : 'bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 text-slate-700 dark:text-slate-300'
+                  : 'bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300'
               }`}
             >
               <Icon className="w-3.5 h-3.5" />
@@ -974,34 +999,38 @@ const DinoRunnerGame: React.FC = () => {
           theme === 'RETRO'
             ? 'bg-[#051b0d] border-emerald-900 shadow-emerald-950/50'
             : theme === 'CYBERPUNK'
-            ? 'bg-[#090915] border-purple-900 shadow-purple-950/50'
-            : 'bg-slate-100 dark:bg-[#141414] border-slate-200 dark:border-white/10'
+            ? 'bg-[#090915] border-cyan-500/40 shadow-cyan-950/50'
+            : 'bg-zinc-100 dark:bg-[#111113] border-zinc-200 dark:border-zinc-800'
         }`}
       >
         <canvas ref={canvasRef} width={640} height={200} className="w-full h-[200px] object-contain block" />
 
         {gameState === 'START' && (
-          <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-xs flex flex-col items-center justify-center text-white p-4 text-center">
-            <div className="w-12 h-12 rounded-full bg-blue-600 flex items-center justify-center mb-3 shadow-lg animate-bounce">
-              <Play className="w-6 h-6 ml-1 fill-white" />
+          <div className="absolute inset-0 bg-zinc-900/65 backdrop-blur-xs flex flex-col items-center justify-center text-white p-4 text-center">
+            <div className="w-12 h-12 rounded-xl bg-blue-600 flex items-center justify-center mb-3 shadow-lg">
+              <Play className="w-6 h-6 ml-0.5 fill-white" />
             </div>
             <h3 className="text-lg font-bold mb-1">Tap Screen or Press Space to Jump!</h3>
-            <p className="text-xs text-slate-200 max-w-xs">
+            <p className="text-xs text-zinc-200 max-w-xs">
               Dodge cactus obstacles to set a new record.
             </p>
           </div>
         )}
 
         {gameState === 'GAMEOVER' && (
-          <div className="absolute inset-0 bg-slate-900/70 backdrop-blur-xs flex flex-col items-center justify-center text-white p-4 text-center">
-            <span className="px-3 py-1 rounded-full text-xs font-bold uppercase bg-rose-500/20 text-rose-300 border border-rose-500/40 mb-2">
+          <div className="absolute inset-0 bg-zinc-900/75 backdrop-blur-xs flex flex-col items-center justify-center text-white p-4 text-center">
+            <span className="px-3 py-1 rounded-lg text-xs font-bold uppercase bg-rose-500/20 text-rose-300 border border-rose-500/40 mb-2">
               Game Over
             </span>
-            <p className="text-2xl font-black mb-3">Score: {score}</p>
+            <p className="text-2xl font-black mb-3 tabular-nums">Score: {score}</p>
             <button
               type="button"
-              onClick={startGame}
-              className="px-6 py-2.5 rounded-full bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs uppercase tracking-wider transition-colors shadow-md cursor-pointer"
+              onClick={(e) => {
+                e.stopPropagation();
+                playClick();
+                startGame();
+              }}
+              className="px-6 min-h-[44px] rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs uppercase tracking-wider transition-colors shadow-md cursor-pointer"
             >
               Play Again
             </button>
@@ -1010,11 +1039,11 @@ const DinoRunnerGame: React.FC = () => {
       </div>
 
       {/* Mobile Friendly Jump Button */}
-      <div className="sm:hidden pt-2">
+      <div className="sm:hidden pt-1">
         <button
           type="button"
           onClick={handleMobileTap}
-          className="w-full py-3.5 rounded-2xl bg-blue-600 active:bg-blue-700 text-white font-bold text-xs uppercase tracking-wider shadow-md flex items-center justify-center gap-2 cursor-pointer"
+          className="w-full min-h-[48px] rounded-xl bg-blue-600 active:bg-blue-700 text-white font-bold text-xs uppercase tracking-wider shadow-md flex items-center justify-center gap-2 cursor-pointer"
         >
           <ChevronUp className="w-4 h-4" />
           <span>{gameState === 'RUNNING' ? 'TAP TO JUMP' : 'START / RESTART'}</span>
@@ -1123,31 +1152,31 @@ const SnakeGame: React.FC = () => {
   ];
 
   return (
-    <div className="bg-white dark:bg-[#18181b] border border-slate-200 dark:border-white/10 rounded-3xl p-6 sm:p-8 shadow-xs space-y-6 text-left transition-colors">
+    <div className="bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 sm:p-8 shadow-xs space-y-6 text-left transition-colors">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-sky-400 block mb-1">
+          <span className="text-xs font-mono uppercase tracking-widest text-blue-600 dark:text-sky-400 font-semibold block mb-1">
             Iconic Grid Arcade
           </span>
-          <h2 className="text-2xl font-bold text-slate-900 dark:text-white">Snake Arcade</h2>
+          <h2 className="text-2xl font-bold text-zinc-900 dark:text-white">Snake Arcade</h2>
         </div>
 
         <div className="flex items-center gap-3">
-          <div className="bg-slate-900 dark:bg-[#121212] text-white px-4 py-1.5 rounded-full font-mono text-xs sm:text-sm font-bold border border-transparent dark:border-white/10 flex items-center gap-2">
-            <span className="text-amber-400 flex items-center gap-1">
+          <div className="bg-zinc-900 dark:bg-[#111113] text-white px-4 min-h-[42px] rounded-xl font-mono text-xs sm:text-sm font-bold border border-zinc-800 flex items-center gap-2">
+            <span className="text-amber-400 flex items-center gap-1 tabular-nums">
               <Trophy className="w-3.5 h-3.5" />
               <span>BEST: {bestScore}</span>
             </span>
-            <span className="text-slate-600">|</span>
-            <span>SCORE: {score}</span>
+            <span className="text-zinc-600">|</span>
+            <span className="tabular-nums">SCORE: {score}</span>
           </div>
         </div>
       </div>
 
       {/* Theme Switcher Bar */}
-      <div className="flex flex-wrap items-center gap-2 pt-1 pb-1 border-b border-slate-100 dark:border-white/5">
-        <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mr-2">
+      <div className="flex flex-wrap items-center gap-2 pt-1 pb-2 border-b border-zinc-100 dark:border-zinc-800">
+        <span className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mr-2">
           Theme:
         </span>
         {themesList.map((t) => {
@@ -1157,11 +1186,14 @@ const SnakeGame: React.FC = () => {
             <button
               key={t.id}
               type="button"
-              onClick={() => setTheme(t.id)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              onClick={() => {
+                playClick();
+                setTheme(t.id);
+              }}
+              className={`flex items-center gap-1.5 px-3 min-h-[38px] rounded-xl text-xs font-bold transition-all cursor-pointer ${
                 isCurrent
                   ? 'bg-blue-600 text-white shadow-xs'
-                  : 'bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 text-slate-700 dark:text-slate-300'
+                  : 'bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300'
               }`}
             >
               <Icon className="w-3.5 h-3.5" />
@@ -1177,10 +1209,10 @@ const SnakeGame: React.FC = () => {
           theme === 'CLASSIC'
             ? 'bg-[#9bbc0f] border-[#8bac0f] text-[#0f380f]'
             : theme === 'RETRO'
-            ? 'bg-[#1e1b4b] border-indigo-900 shadow-indigo-950/50'
+            ? 'bg-[#051b0d] border-emerald-900 shadow-emerald-950/50'
             : theme === 'FUTURISTIC'
             ? 'bg-[#050510] border-cyan-500/40 shadow-cyan-950/50'
-            : 'bg-[#1e293b] dark:bg-[#141414] border-slate-300 dark:border-white/10'
+            : 'bg-zinc-900 dark:bg-[#111113] border-zinc-300 dark:border-zinc-800'
         }`}
       >
         <div
@@ -1229,12 +1261,15 @@ const SnakeGame: React.FC = () => {
         </div>
 
         {!running && (
-          <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-xs flex flex-col items-center justify-center text-white p-4 text-center">
+          <div className="absolute inset-0 bg-zinc-950/80 backdrop-blur-xs flex flex-col items-center justify-center text-white p-4 text-center">
             {gameOver && <p className="text-rose-400 font-bold text-sm mb-2">Game Over! Score: {score}</p>}
             <button
               type="button"
-              onClick={handleRestart}
-              className="px-6 py-2.5 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold uppercase tracking-wider shadow-md cursor-pointer transition-all active:scale-95"
+              onClick={() => {
+                playClick();
+                handleRestart();
+              }}
+              className="px-6 min-h-[44px] rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold uppercase tracking-wider shadow-md cursor-pointer transition-all active:scale-95"
             >
               {gameOver ? 'Play Again' : 'Start Game'}
             </button>
@@ -1243,37 +1278,49 @@ const SnakeGame: React.FC = () => {
       </div>
 
       {/* D-Pad Controls for Mobile & Touch */}
-      <div className="flex flex-col items-center gap-1.5 pt-2">
+      <div className="flex flex-col items-center gap-2 pt-2">
         <button
           type="button"
-          onClick={() => dir !== 'DOWN' && setDir('UP')}
+          onClick={() => {
+            playClick();
+            if (dir !== 'DOWN') setDir('UP');
+          }}
           aria-label="Move Up"
-          className="w-14 h-11 rounded-xl bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/15 active:bg-blue-600 active:text-white text-slate-800 dark:text-slate-200 font-bold text-xs border border-slate-200 dark:border-white/10 flex items-center justify-center cursor-pointer transition-colors"
+          className="w-14 h-12 rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 active:bg-blue-600 active:text-white text-zinc-800 dark:text-zinc-200 font-bold text-xs border border-zinc-200 dark:border-zinc-700 flex items-center justify-center cursor-pointer transition-colors"
         >
           <ChevronUp className="w-5 h-5" />
         </button>
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => dir !== 'RIGHT' && setDir('LEFT')}
+            onClick={() => {
+              playClick();
+              if (dir !== 'RIGHT') setDir('LEFT');
+            }}
             aria-label="Move Left"
-            className="w-14 h-11 rounded-xl bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/15 active:bg-blue-600 active:text-white text-slate-800 dark:text-slate-200 font-bold text-xs border border-slate-200 dark:border-white/10 flex items-center justify-center cursor-pointer transition-colors"
+            className="w-14 h-12 rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 active:bg-blue-600 active:text-white text-zinc-800 dark:text-zinc-200 font-bold text-xs border border-zinc-200 dark:border-zinc-700 flex items-center justify-center cursor-pointer transition-colors"
           >
             <ChevronLeft className="w-5 h-5" />
           </button>
           <button
             type="button"
-            onClick={() => dir !== 'UP' && setDir('DOWN')}
+            onClick={() => {
+              playClick();
+              if (dir !== 'UP') setDir('DOWN');
+            }}
             aria-label="Move Down"
-            className="w-14 h-11 rounded-xl bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/15 active:bg-blue-600 active:text-white text-slate-800 dark:text-slate-200 font-bold text-xs border border-slate-200 dark:border-white/10 flex items-center justify-center cursor-pointer transition-colors"
+            className="w-14 h-12 rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 active:bg-blue-600 active:text-white text-zinc-800 dark:text-zinc-200 font-bold text-xs border border-zinc-200 dark:border-zinc-700 flex items-center justify-center cursor-pointer transition-colors"
           >
             <ChevronDown className="w-5 h-5" />
           </button>
           <button
             type="button"
-            onClick={() => dir !== 'LEFT' && setDir('RIGHT')}
+            onClick={() => {
+              playClick();
+              if (dir !== 'LEFT') setDir('RIGHT');
+            }}
             aria-label="Move Right"
-            className="w-14 h-11 rounded-xl bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/15 active:bg-blue-600 active:text-white text-slate-800 dark:text-slate-200 font-bold text-xs border border-slate-200 dark:border-white/10 flex items-center justify-center cursor-pointer transition-colors"
+            className="w-14 h-12 rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 active:bg-blue-600 active:text-white text-zinc-800 dark:text-zinc-200 font-bold text-xs border border-zinc-200 dark:border-zinc-700 flex items-center justify-center cursor-pointer transition-colors"
           >
             <ChevronRight className="w-5 h-5" />
           </button>

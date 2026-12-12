@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { MotionConfig, AnimatePresence } from 'motion/react';
 import { useRouter } from './lib/router';
 import { useData } from './context/DataContext';
 import { initGA } from './lib/analytics';
@@ -8,8 +9,8 @@ import { updateSEOByRoute } from './lib/seo';
 import { Navbar } from './components/public/Navbar';
 import { Footer } from './components/public/Footer';
 import { CookieBanner } from './components/public/CookieBanner';
-import { MouseGlow } from './components/public/MouseGlow';
 import { CommandPalette } from './components/public/CommandPalette';
+import { ScrollProgressBar, PageTransition } from './components/public/MotionPrimitives';
 
 // Public Pages
 import { HomePage } from './pages/public/HomePage';
@@ -50,10 +51,21 @@ export default function App() {
   const [cookieSettingsModalOpen, setCookieSettingsModalOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
 
-  // Dynamically update SEO meta tags on every route transition
+  const normalizedPath = path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path;
+  const isAdminRoute = normalizedPath.startsWith('/admin');
+
+  // Dynamically update SEO meta tags on every route transition & siteSettings change
   useEffect(() => {
-    updateSEOByRoute(path);
-  }, [path]);
+    updateSEOByRoute(path, undefined, siteSettings?.page_meta);
+  }, [path, siteSettings?.page_meta]);
+
+  // Smooth scroll to top when switching public routes (unless hash anchor exists)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (!window.location.hash) {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  }, [normalizedPath]);
 
   // Global Keyboard Shortcut: Cmd/Ctrl + K opens Command Palette
   useEffect(() => {
@@ -77,9 +89,6 @@ export default function App() {
       initGA(gaId, cookieConsent.analytics);
     }
   }, [siteSettings.ga_id, cookieConsent.analytics]);
-
-  const normalizedPath = path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path;
-  const isAdminRoute = normalizedPath.startsWith('/admin');
 
   // Render Admin application routes
   if (isAdminRoute) {
@@ -131,7 +140,7 @@ export default function App() {
     return <NotFoundPage />;
   }
 
-  // Raw XML & text endpoints
+  // Raw XML & text endpoints & Printable Resume
   if (normalizedPath === '/sitemap.xml') {
     return <SitemapPage />;
   }
@@ -139,7 +148,13 @@ export default function App() {
     return <RobotsPage />;
   }
   if (normalizedPath === '/resume') {
-    return <ResumePage />;
+    return (
+      <MotionConfig reducedMotion="user">
+        <PageTransition key="/resume">
+          <ResumePage />
+        </PageTransition>
+      </MotionConfig>
+    );
   }
 
   // Render Public Website routes
@@ -150,7 +165,13 @@ export default function App() {
     if (normalizedPath.startsWith('/work/')) return <ProjectDetailPage />;
     if (normalizedPath === '/services') return <ServicesPage />;
     if (normalizedPath === '/skills') return <SkillsPage />;
-    if (normalizedPath === '/arcade' || normalizedPath === '/converter' || normalizedPath === '/date-converter') return <ArcadePage />;
+    if (
+      normalizedPath === '/arcade' ||
+      normalizedPath === '/converter' ||
+      normalizedPath === '/date-converter'
+    ) {
+      return <ArcadePage />;
+    }
     if (normalizedPath === '/contact') return <ContactPage />;
     if (normalizedPath === '/privacy') return <PrivacyPolicyPage />;
     if (normalizedPath === '/cookies') {
@@ -165,19 +186,25 @@ export default function App() {
   };
 
   return (
-    <div className="flex flex-col min-h-screen bg-[#f8fafc] dark:bg-[#121212] text-slate-900 dark:text-slate-100 selection:bg-blue-600 selection:text-white relative transition-colors duration-200">
-      <MouseGlow />
-      <Navbar onOpenCommandPalette={() => setCommandPaletteOpen(true)} />
-      <main className="flex-1 relative z-10">{renderPublicPage()}</main>
-      <Footer onOpenCookieSettings={() => setCookieSettingsModalOpen(true)} />
-      <CookieBanner
-        isOpenDirectly={cookieSettingsModalOpen}
-        onCloseDirectly={() => setCookieSettingsModalOpen(false)}
-      />
-      <CommandPalette
-        isOpen={commandPaletteOpen}
-        onClose={() => setCommandPaletteOpen(false)}
-      />
-    </div>
+    <MotionConfig reducedMotion="user">
+      <div className="flex flex-col min-h-screen bg-[#fafafa] dark:bg-[#111113] text-zinc-950 dark:text-zinc-100 selection:bg-blue-600 selection:text-white relative transition-colors duration-200">
+        <ScrollProgressBar />
+        <Navbar onOpenCommandPalette={() => setCommandPaletteOpen(true)} />
+        <main className="flex-1 relative z-10">
+          <AnimatePresence mode="wait">
+            <PageTransition key={normalizedPath}>{renderPublicPage()}</PageTransition>
+          </AnimatePresence>
+        </main>
+        <Footer onOpenCookieSettings={() => setCookieSettingsModalOpen(true)} />
+        <CookieBanner
+          isOpenDirectly={cookieSettingsModalOpen}
+          onCloseDirectly={() => setCookieSettingsModalOpen(false)}
+        />
+        <CommandPalette
+          isOpen={commandPaletteOpen}
+          onClose={() => setCommandPaletteOpen(false)}
+        />
+      </div>
+    </MotionConfig>
   );
 }

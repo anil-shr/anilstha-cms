@@ -3,26 +3,20 @@ import { useData } from '../../context/DataContext';
 import { updateSEO } from '../../lib/seo';
 import { trackEvent } from '../../lib/analytics';
 import { SpotlightCard } from '../../components/public/SpotlightCard';
-import {
-  Palette,
-  Layout,
-  Layers,
-  Sparkles,
-  Printer,
-  Compass,
-  Wrench,
-  CheckCircle2,
-} from 'lucide-react';
+import { ContentBlockSkeleton } from '../../components/public/Skeletons';
+import { Reveal } from '../../components/public/MotionPrimitives';
+import { playClick } from '../../lib/soundEffects';
+import { Palette, Layout, Layers, Sparkles, Wrench, CheckCircle2 } from 'lucide-react';
 
 export const SkillsPage: React.FC = () => {
-  const { profile, skills, cookieConsent } = useData();
+  const { profile, skills, cookieConsent, isLoading } = useData();
   const [activeCategory, setActiveCategory] = useState<string>('All');
 
   useEffect(() => {
     updateSEO({
-      title: `Skills & Design Disciplines — ${profile.name || 'Anil Shrestha'}`,
+      title: `Skills & Toolkit — ${profile.name || 'Anil Shrestha'}`,
       description:
-        'Explore graphic design disciplines, software tools, typography, packaging, and UI/UX capabilities of Anil Shrestha in Nepal.',
+        'Design disciplines, software tools, typography, packaging, and UI/UX capabilities.',
       canonicalUrl: typeof window !== 'undefined' ? window.location.origin + '/skills' : '',
     });
     trackEvent('page_view', { page_path: '/skills' }, cookieConsent.analytics);
@@ -37,7 +31,7 @@ export const SkillsPage: React.FC = () => {
       : skills.filter((s) => s.category === activeCategory);
 
   const getFallbackIcon = (category: string, name: string) => {
-    const norm = (category + ' ' + name).toLowerCase();
+    const norm = `${category} ${name}`.toLowerCase();
     if (norm.includes('ui') || norm.includes('ux') || norm.includes('web') || norm.includes('mobile')) {
       return Layout;
     }
@@ -54,82 +48,106 @@ export const SkillsPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen py-10 md:py-16 px-4 md:px-8 max-w-7xl mx-auto space-y-12">
-      {/* Header */}
-      <div className="max-w-3xl space-y-3">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/40 text-blue-600 dark:text-sky-400 text-xs font-mono font-semibold">
-          <Palette className="w-3.5 h-3.5" />
-          <span>Core Disciplines & Software Toolkit</span>
-        </div>
-        <h1 className="text-3xl sm:text-5xl font-black text-slate-900 dark:text-white tracking-tight leading-tight">
-          Graphic Design & Creative Disciplines
-        </h1>
-        <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed">
-          Comprehensive toolset across brand identity, packaging dielines, editorial layout, Figma UI/UX, and modern web vibe coding. Fully managed from the admin panel.
-        </p>
+    <div className="min-h-screen py-10 md:py-16 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-10 text-left">
+      <Reveal>
+        <div className="max-w-3xl space-y-2.5">
+          <p className="text-xs font-mono uppercase tracking-widest text-blue-600 dark:text-sky-400 font-semibold">
+            Disciplines &amp; Toolkit
+          </p>
+          <h1 className="text-3xl sm:text-5xl font-bold text-zinc-950 dark:text-white tracking-tight leading-tight">
+            Skills &amp; Creative Software
+          </h1>
+          <p className="text-sm sm:text-base text-zinc-600 dark:text-zinc-400 leading-relaxed">
+            Tools and workflows across brand identity, packaging dielines, editorial layout, Figma prototyping, and responsive front-end engineering.
+          </p>
 
-        {/* Filter Pills */}
-        <div className="flex flex-wrap gap-2 pt-4">
-          {categories.map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => setActiveCategory(cat)}
-              className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
-                activeCategory === cat
-                  ? 'bg-blue-600 text-white shadow-xs'
-                  : 'bg-white dark:bg-[#1e1e1e] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-white/10'
-              }`}
-            >
-              {cat}
-            </button>
-          ))}
+          {skills.length > 0 && (
+            <div className="flex items-center gap-2 pt-4 overflow-x-auto pb-1">
+              {categories.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => {
+                    playClick();
+                    setActiveCategory(cat);
+                  }}
+                  className={`min-h-[40px] px-4 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
+                    activeCategory === cat
+                      ? 'bg-zinc-950 dark:bg-white text-white dark:text-zinc-950'
+                      : 'bg-white dark:bg-[#18181b] text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white border border-zinc-200 dark:border-white/10'
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-      </div>
+      </Reveal>
 
-      {/* Dynamic Skills Grid */}
-      <h2 className="sr-only">Core Competencies & Creative Toolset</h2>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-        {filteredSkills.map((sk) => {
-          const FallbackIcon = getFallbackIcon(sk.category, sk.name);
-          return (
-            <SpotlightCard key={sk.id} className="p-6 flex flex-col justify-between space-y-4 shadow-xs">
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="w-12 h-12 rounded-xl bg-blue-50 dark:bg-[#121212] border border-blue-100 dark:border-white/10 text-blue-600 dark:text-sky-400 flex items-center justify-center p-2.5 overflow-hidden">
-                    {sk.custom_icon_url ? (
-                      <img
-                        src={sk.custom_icon_url}
-                        alt={sk.name}
-                        className="w-full h-full object-contain"
-                      />
-                    ) : (
-                      <FallbackIcon className="w-6 h-6" />
-                    )}
+      {isLoading && skills.length === 0 ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          <ContentBlockSkeleton />
+          <ContentBlockSkeleton />
+          <ContentBlockSkeleton />
+        </div>
+      ) : skills.length === 0 ? (
+        <SpotlightCard className="p-10 sm:p-12 text-center max-w-lg mx-auto space-y-2.5">
+          <h2 className="text-lg font-bold text-zinc-950 dark:text-white">
+            Stay tuned — skills &amp; toolkit entries are coming soon.
+          </h2>
+          <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400">
+            Tools and creative proficiencies published in the CMS will sync here automatically.
+          </p>
+        </SpotlightCard>
+      ) : (
+        <Reveal>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            {filteredSkills.map((sk) => {
+              const FallbackIcon = getFallbackIcon(sk.category, sk.name);
+              return (
+                <SpotlightCard
+                  key={sk.id}
+                  className="p-6 flex flex-col justify-between space-y-4"
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="w-11 h-11 rounded-xl bg-blue-50 dark:bg-sky-950/40 border border-blue-200/70 dark:border-white/10 text-blue-600 dark:text-sky-400 flex items-center justify-center p-2 overflow-hidden">
+                        {sk.custom_icon_url ? (
+                          <img
+                            src={sk.custom_icon_url}
+                            alt={sk.name}
+                            className="w-full h-full object-contain"
+                          />
+                        ) : (
+                          <FallbackIcon className="w-5 h-5" />
+                        )}
+                      </div>
+                      <span className="text-[11px] font-mono px-2.5 py-0.5 rounded-md bg-zinc-100 dark:bg-white/5 text-blue-600 dark:text-sky-400 border border-zinc-200/70 dark:border-white/10">
+                        {sk.category}
+                      </span>
+                    </div>
+
+                    <div>
+                      <h2 className="text-base font-bold text-zinc-950 dark:text-white">
+                        {sk.name}
+                      </h2>
+                      <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1">
+                        Applied across {sk.category.toLowerCase()} workflows and delivery.
+                      </p>
+                    </div>
                   </div>
-                  <span className="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-[#121212] text-blue-600 dark:text-sky-400 border border-slate-200/80 dark:border-white/5">
-                    {sk.category}
-                  </span>
-                </div>
 
-                <div>
-                  <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                    {sk.name}
-                  </h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                    Professional expertise in {sk.category.toLowerCase()} workflow and production.
-                  </p>
-                </div>
-              </div>
-
-              <div className="pt-3 border-t border-slate-100 dark:border-white/5 flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400 font-medium">
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Production Ready</span>
-              </div>
-            </SpotlightCard>
-          );
-        })}
-      </div>
+                  <div className="pt-3 border-t border-zinc-100 dark:border-white/10 flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400 font-medium">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Production Ready</span>
+                  </div>
+                </SpotlightCard>
+              );
+            })}
+          </div>
+        </Reveal>
+      )}
     </div>
   );
 };

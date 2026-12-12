@@ -101,8 +101,8 @@ const THEMES: Record<
     cellHover: 'hover:bg-blue-50/60 dark:hover:bg-white/10',
     cellBorder: 'border-slate-200/70 dark:border-white/10',
     xColor: 'text-blue-600 dark:text-sky-400 drop-shadow-sm',
-    oColor: 'text-purple-600 dark:text-pink-400 drop-shadow-sm',
-    winningCellBg: 'bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-lg shadow-blue-500/30 scale-105',
+    oColor: 'text-rose-600 dark:text-rose-400 drop-shadow-sm',
+    winningCellBg: 'bg-blue-600 text-white shadow-lg shadow-blue-600/30 scale-105',
     accentGlow: '',
   },
   futuristic: {
@@ -509,17 +509,17 @@ export const TicTacToeGame: React.FC = () => {
           <button
             type="button"
             onClick={() => setSoundEnabled(!soundEnabled)}
-            className="p-2 rounded-xl text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+            className="min-w-[42px] min-h-[42px] rounded-xl text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer flex items-center justify-center"
             title={`Toggle Sound (${soundEnabled ? 'On' : 'Muted'})`}
           >
-            {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 text-slate-400" />}
+            {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 text-zinc-400" />}
           </button>
 
           {/* New Game */}
           <button
             type="button"
             onClick={handleRestartGame}
-            className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200 hover:bg-slate-200 text-xs font-semibold cursor-pointer transition-colors flex items-center gap-1.5"
+            className="px-3.5 min-h-[42px] rounded-xl bg-zinc-100 dark:bg-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-white/15 text-xs font-semibold cursor-pointer transition-colors flex items-center gap-1.5"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>New Game</span>

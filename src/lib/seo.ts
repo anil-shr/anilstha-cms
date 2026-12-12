@@ -1,3 +1,5 @@
+import defaultPortraitImg from '../assets/images/anil_portrait_1791182391937.jpg';
+
 export interface SEOConfig {
   title: string;
   description: string;
@@ -230,7 +232,7 @@ export const updateSEOByRoute = (
 
   const finalTitle = custom?.title || customFromSettings?.title || meta.title;
   const finalDescription = custom?.description || customFromSettings?.description || meta.description;
-  const finalOgImage = custom?.ogImage || customFromSettings?.og_image || `${SITE_DOMAIN}/assets/anil_portrait_1791182391937.jpg`;
+  const finalOgImage = custom?.ogImage || customFromSettings?.og_image || defaultPortraitImg;
 
   updateSEO({
     title: finalTitle,

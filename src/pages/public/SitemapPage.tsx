@@ -5,8 +5,14 @@ import { SITE_DOMAIN } from '../../lib/seo';
 export const SitemapPage: React.FC = () => {
   const { projects } = useData();
   const baseUrl = SITE_DOMAIN;
+  const todayDate = new Date().toISOString().split('T')[0];
 
-  const publishedProjects = projects.filter((p) => p.published);
+  const escapeXml = (str: string) =>
+    String(str || '').replace(/[<>&'"]/g, (ch) =>
+      ch === '<' ? '&lt;' : ch === '>' ? '&gt;' : ch === '&' ? '&amp;' : ch === "'" ? '&apos;' : '&quot;'
+    );
+
+  const publishedProjects = projects.filter((p) => p.published && p.slug);
 
   const staticRoutes = [
     { url: `${baseUrl}/`, priority: '1.0', changefreq: 'weekly' },
@@ -26,7 +32,7 @@ export const SitemapPage: React.FC = () => {
     url: `${baseUrl}/work/${p.slug}`,
     priority: '0.8',
     changefreq: 'monthly',
-    lastmod: p.updated_at ? p.updated_at.split('T')[0] : '2026-10-08',
+    lastmod: p.updated_at ? p.updated_at.split('T')[0] : todayDate,
   }));
 
   const xmlContent = `<?xml version="1.0" encoding="UTF-8"?>
@@ -34,7 +40,7 @@ export const SitemapPage: React.FC = () => {
 ${staticRoutes
   .map(
     (r) => `  <url>
-    <loc>${r.url}</loc>
+    <loc>${escapeXml(r.url)}</loc>
     <changefreq>${r.changefreq}</changefreq>
     <priority>${r.priority}</priority>
   </url>`
@@ -43,8 +49,8 @@ ${staticRoutes
 ${projectRoutes
   .map(
     (r) => `  <url>
-    <loc>${r.url}</loc>
-    <lastmod>${r.lastmod}</lastmod>
+    <loc>${escapeXml(r.url)}</loc>
+    <lastmod>${escapeXml(r.lastmod)}</lastmod>
     <changefreq>${r.changefreq}</changefreq>
     <priority>${r.priority}</priority>
   </url>`
@@ -53,13 +59,17 @@ ${projectRoutes
 </urlset>`;
 
   return (
-    <div className="min-h-screen p-8 bg-[#111111] text-[#E0E0E0] font-mono text-xs overflow-x-auto text-left">
+    <div className="min-h-screen p-6 sm:p-8 bg-[#fafafa] dark:bg-[#111113] text-zinc-900 dark:text-zinc-200 font-mono text-xs overflow-x-auto text-left">
       <div className="max-w-4xl mx-auto space-y-4">
-        <div className="pb-4 border-b border-[#333333] flex items-center justify-between text-[#888888]">
+        <div className="pb-4 border-b border-zinc-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-2 text-zinc-500 dark:text-zinc-400">
           <span>Generated sitemap.xml — {SITE_DOMAIN}</span>
-          <span>Includes {staticRoutes.length + projectRoutes.length} published URLs</span>
+          <span className="tabular-nums">
+            {staticRoutes.length + projectRoutes.length} live URLs
+          </span>
         </div>
-        <pre className="whitespace-pre leading-relaxed select-all">{xmlContent}</pre>
+        <pre className="whitespace-pre leading-relaxed select-all bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-white/10 p-5 rounded-xl overflow-x-auto">
+          {xmlContent}
+        </pre>
       </div>
     </div>
   );

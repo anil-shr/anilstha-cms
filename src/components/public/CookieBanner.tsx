@@ -1,7 +1,10 @@
 import React, { useState } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
 import { useData } from '../../context/DataContext';
 import { updateGAConsent } from '../../lib/analytics';
-import { X, Check } from 'lucide-react';
+import { X } from 'lucide-react';
+import { playClick, playModal } from '../../lib/soundEffects';
+import { EASE_EDITORIAL } from './MotionPrimitives';
 
 export const CookieBanner: React.FC<{
   isOpenDirectly?: boolean;
@@ -19,6 +22,7 @@ export const CookieBanner: React.FC<{
   const showBanner = !cookieConsent.hasConsented && !isOpenDirectly;
 
   const handleAcceptAll = () => {
+    playClick();
     const allAllowed = {
       necessary: true,
       analytics: true,
@@ -32,6 +36,7 @@ export const CookieBanner: React.FC<{
   };
 
   const handleRejectOptional = () => {
+    playClick();
     const onlyNecessary = {
       necessary: true,
       analytics: false,
@@ -45,6 +50,7 @@ export const CookieBanner: React.FC<{
   };
 
   const handleSaveCustom = () => {
+    playClick();
     saveCookieConsent({
       ...prefs,
       necessary: true,
@@ -59,154 +65,178 @@ export const CookieBanner: React.FC<{
 
   return (
     <>
-      {/* Subtle bottom banner */}
-      {showBanner && !showModal && (
-        <div
-          role="region"
-          aria-label="Cookie and Privacy Consent"
-          className="fixed bottom-0 left-0 right-0 z-50 bg-[#121212]/95 backdrop-blur-xl text-slate-200 border-t border-white/10 px-6 py-4 shadow-2xl transition-transform"
-        >
-          <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
-            <div className="text-xs text-slate-400 leading-relaxed max-w-2xl">
-              <span className="font-semibold text-white block mb-0.5">Privacy & Cookie Preferences</span>
-              We use strictly necessary cookies to ensure the website functions properly, and optional analytics to measure site traffic anonymously without collecting personal data. You have full control over your preferences.
-            </div>
+      <AnimatePresence>
+        {showBanner && !showModal && (
+          <motion.div
+            initial={{ y: 24, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: 24, opacity: 0 }}
+            transition={{ duration: 0.25, ease: EASE_EDITORIAL }}
+            role="region"
+            aria-label="Cookie and Privacy Consent"
+            className="fixed bottom-0 left-0 right-0 z-50 bg-white/95 dark:bg-[#18181b]/95 backdrop-blur-xl text-zinc-900 dark:text-zinc-200 border-t border-zinc-200 dark:border-white/10 px-4 sm:px-6 py-4 shadow-xl"
+          >
+            <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+              <div className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed max-w-2xl">
+                <span className="font-semibold text-zinc-950 dark:text-white block mb-0.5">
+                  Privacy &amp; Cookie Preferences
+                </span>
+                Strictly necessary storage keeps essential site functions running, while optional analytics help improve performance anonymously.
+              </div>
 
-            <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
-              <button
-                type="button"
-                onClick={handleRejectOptional}
-                className="px-3.5 py-1.5 text-xs font-medium text-slate-300 rounded-lg border border-white/10 hover:border-white/20 hover:text-white transition-colors cursor-pointer"
-              >
-                Reject Optional
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowModal(true)}
-                className="px-3.5 py-1.5 text-xs font-medium text-slate-400 hover:text-white transition-colors underline cursor-pointer"
-              >
-                Customize
-              </button>
-              <button
-                type="button"
-                onClick={handleAcceptAll}
-                className="px-4 py-1.5 text-xs font-semibold rounded-lg text-white bg-blue-600 hover:bg-blue-500 shadow-xs transition-colors cursor-pointer"
-              >
-                Accept All
-              </button>
+              <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+                <button
+                  type="button"
+                  onClick={handleRejectOptional}
+                  className="min-h-[42px] px-3.5 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-300 rounded-lg border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                >
+                  Reject Optional
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playModal();
+                    setShowModal(true);
+                  }}
+                  className="min-h-[42px] px-3.5 py-2 text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white transition-colors underline cursor-pointer"
+                >
+                  Customize
+                </button>
+                <button
+                  type="button"
+                  onClick={handleAcceptAll}
+                  className="min-h-[42px] px-4 py-2 text-xs font-semibold rounded-lg text-white bg-blue-600 hover:bg-blue-700 dark:bg-sky-400 dark:text-zinc-950 dark:hover:bg-sky-300 transition-colors cursor-pointer"
+                >
+                  Accept All
+                </button>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-      {/* Customize Settings Modal */}
       {(showModal || isOpenDirectly) && (
         <div
           role="dialog"
           aria-labelledby="cookie-modal-title"
           aria-modal="true"
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-zinc-950/70 backdrop-blur-sm flex items-center justify-center p-4"
         >
-          <div className="bg-[#1e1e1e] text-slate-200 max-w-lg w-full p-6 md:p-8 rounded-2xl border border-white/10 shadow-2xl relative text-left">
-            <div className="flex items-center justify-between pb-4 border-b border-white/10">
-              <h2 id="cookie-modal-title" className="text-base font-bold text-white tracking-tight">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.98, y: 8 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.98, y: 8 }}
+            transition={{ duration: 0.2, ease: EASE_EDITORIAL }}
+            className="bg-white dark:bg-[#18181b] text-zinc-800 dark:text-zinc-200 max-w-lg w-full p-6 md:p-8 rounded-2xl border border-zinc-200 dark:border-white/10 shadow-2xl relative text-left"
+          >
+            <div className="flex items-center justify-between pb-4 border-b border-zinc-200 dark:border-white/10">
+              <h2
+                id="cookie-modal-title"
+                className="text-base font-bold text-zinc-950 dark:text-white tracking-tight"
+              >
                 Cookie Preferences
               </h2>
               <button
                 type="button"
                 onClick={() => {
+                  playClick();
                   setShowModal(false);
                   if (onCloseDirectly) onCloseDirectly();
                 }}
-                className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10"
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/10 cursor-pointer"
                 aria-label="Close dialog"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <p className="text-xs text-slate-400 mt-4 leading-relaxed">
-              Select which cookie categories you permit. You can revisit and alter these settings at any time via the link in the footer.
+            <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-4 leading-relaxed">
+              Select which categories you permit. You can update these preferences anytime from the footer.
             </p>
 
-            <div className="mt-6 space-y-4">
-              {/* Category 1: Necessary */}
-              <div className="flex items-start justify-between gap-4 p-3.5 rounded-xl bg-white/[0.02] border border-white/5">
+            <div className="mt-5 space-y-3">
+              <div className="flex items-start justify-between gap-4 p-3.5 rounded-xl bg-zinc-50 dark:bg-white/[0.03] border border-zinc-200/80 dark:border-white/10">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-white">Strictly Necessary</span>
-                    <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-white/10 text-slate-400">
+                    <span className="text-xs font-bold text-zinc-950 dark:text-white">
+                      Strictly Necessary
+                    </span>
+                    <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-zinc-200 dark:bg-white/10 text-zinc-700 dark:text-zinc-300">
                       Required
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-400 mt-1">
-                    Crucial for session preservation, routing, and basic security functions.
+                  <p className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-1">
+                    Essential for navigation, session integrity, and theme state.
                   </p>
                 </div>
                 <input
                   type="checkbox"
                   checked={true}
                   disabled
-                  className="mt-1 h-4 w-4 rounded accent-indigo-600 opacity-60 cursor-not-allowed"
+                  aria-label="Strictly Necessary Cookies"
+                  className="mt-1 h-4 w-4 rounded accent-blue-600 opacity-60 cursor-not-allowed"
                 />
               </div>
 
-              {/* Category 2: Analytics */}
-              <div className="flex items-start justify-between gap-4 p-3.5 rounded-xl bg-white/[0.02] border border-white/5">
+              <div className="flex items-start justify-between gap-4 p-3.5 rounded-xl bg-zinc-50 dark:bg-white/[0.03] border border-zinc-200/80 dark:border-white/10">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-white">Performance & Analytics</span>
-                    <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
+                    <span className="text-xs font-bold text-zinc-950 dark:text-white">
+                      Performance &amp; Analytics
+                    </span>
+                    <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-blue-50 dark:bg-sky-950/60 text-blue-700 dark:text-sky-300 border border-blue-200 dark:border-sky-800/40">
                       Anonymous
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-400 mt-1">
-                    Allows us to count aggregate visits and traffic sources without identifying individuals.
+                  <p className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-1">
+                    Helps measure aggregate traffic without personal tracking.
                   </p>
                 </div>
                 <input
                   type="checkbox"
                   checked={prefs.analytics}
                   onChange={(e) => setPrefs({ ...prefs, analytics: e.target.checked })}
-                  className="mt-1 h-4 w-4 rounded accent-indigo-600 cursor-pointer"
+                  aria-label="Performance and Analytics Cookies"
+                  className="mt-1 h-4 w-4 rounded accent-blue-600 cursor-pointer"
                 />
               </div>
 
-              {/* Category 3: Preferences */}
-              <div className="flex items-start justify-between gap-4 p-3.5 rounded-xl bg-white/[0.02] border border-white/5">
+              <div className="flex items-start justify-between gap-4 p-3.5 rounded-xl bg-zinc-50 dark:bg-white/[0.03] border border-zinc-200/80 dark:border-white/10">
                 <div>
-                  <span className="text-xs font-bold text-white">Functional Preferences</span>
-                  <p className="text-[11px] text-slate-400 mt-1">
-                    Preserves user display settings and interactive state.
+                  <span className="text-xs font-bold text-zinc-950 dark:text-white">
+                    Functional Preferences
+                  </span>
+                  <p className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-1">
+                    Remembers audio preferences and interactive arcade settings.
                   </p>
                 </div>
                 <input
                   type="checkbox"
                   checked={prefs.preferences}
                   onChange={(e) => setPrefs({ ...prefs, preferences: e.target.checked })}
-                  className="mt-1 h-4 w-4 rounded accent-indigo-600 cursor-pointer"
+                  aria-label="Functional Preference Cookies"
+                  className="mt-1 h-4 w-4 rounded accent-blue-600 cursor-pointer"
                 />
               </div>
             </div>
 
-            {/* Modal actions */}
-            <div className="mt-8 pt-4 border-t border-white/10 flex items-center justify-end gap-3">
+            <div className="mt-7 pt-4 border-t border-zinc-200 dark:border-white/10 flex flex-wrap items-center justify-end gap-2.5">
               <button
                 type="button"
                 onClick={handleRejectOptional}
-                className="px-4 py-2 text-xs font-medium text-slate-400 hover:text-white transition-colors cursor-pointer"
+                className="min-h-[42px] px-4 py-2 text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white rounded-lg hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
               >
-                Reject All Optional
+                Reject Optional
               </button>
               <button
                 type="button"
                 onClick={handleSaveCustom}
-                className="px-5 py-2 text-xs font-bold rounded-lg text-white bg-indigo-600 hover:bg-indigo-500 shadow-lg shadow-indigo-600/30 transition-colors cursor-pointer"
+                className="min-h-[42px] px-5 py-2 text-xs font-semibold rounded-lg text-white bg-blue-600 hover:bg-blue-700 dark:bg-sky-400 dark:text-zinc-950 dark:hover:bg-sky-300 transition-colors cursor-pointer"
               >
                 Save Preferences
               </button>
             </div>
-          </div>
+          </motion.div>
         </div>
       )}
     </>

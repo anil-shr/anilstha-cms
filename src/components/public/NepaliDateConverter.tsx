@@ -251,19 +251,18 @@ export const NepaliDateConverter: React.FC = () => {
   }, []);
 
   return (
-    <div className="bg-white dark:bg-[#18181b] border border-slate-200 dark:border-white/10 rounded-3xl p-6 sm:p-8 md:p-10 shadow-xs space-y-8 text-left transition-colors">
+    <div className="bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 sm:p-8 md:p-10 shadow-xs space-y-8 text-left transition-colors">
       {/* 1. Header & Live Nepal Timezone Banner */}
       <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-white/10">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-zinc-100 dark:border-zinc-800">
           <div>
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-sky-400 text-xs font-semibold mb-2">
-              <Compass className="w-3.5 h-3.5" />
-              <span>Nepal Standard Calendar (Asia/Kathmandu • UTC+05:45)</span>
-            </div>
-            <h2 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
+            <p className="text-xs font-mono uppercase tracking-widest text-blue-600 dark:text-sky-400 font-semibold mb-1.5">
+              Nepal Standard Calendar &middot; Asia/Kathmandu (UTC+05:45)
+            </p>
+            <h2 className="font-serif text-2xl sm:text-3xl font-bold text-zinc-900 dark:text-white tracking-tight">
               Nepali Date Converter
             </h2>
-            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+            <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 mt-1">
               Production-grade, bi-directional Bikram Sambat (B.S.) ↔ Gregorian (A.D.) calendar conversion.
             </p>
           </div>
@@ -272,7 +271,7 @@ export const NepaliDateConverter: React.FC = () => {
             <button
               type="button"
               onClick={handleJumpToToday}
-              className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs uppercase tracking-wider shadow-md shadow-blue-600/25 flex items-center gap-2 cursor-pointer transition-all active:scale-95"
+              className="px-4 min-h-[42px] rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs uppercase tracking-wider shadow-sm shadow-blue-600/25 flex items-center gap-2 cursor-pointer transition-all active:scale-95"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Today</span>
@@ -280,16 +279,12 @@ export const NepaliDateConverter: React.FC = () => {
           </div>
         </div>
 
-        {/* Live Current Date Display (Requirement 1: Exact dynamic date matching user brief) */}
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-blue-600 via-blue-700 to-indigo-800 text-white p-6 sm:p-8 shadow-lg shadow-blue-900/15">
-          {/* Subtle decorative circles */}
-          <div className="absolute -top-12 -right-12 w-48 h-48 bg-white/10 rounded-full blur-2xl pointer-events-none" />
-          <div className="absolute -bottom-12 -left-12 w-48 h-48 bg-blue-400/10 rounded-full blur-2xl pointer-events-none" />
-
+        {/* Live Current Date Display */}
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-blue-600 to-blue-800 text-white p-6 sm:p-8 shadow-md">
           <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div className="space-y-2">
               <div className="flex items-center gap-2">
-                <span className="px-2.5 py-0.5 rounded-full bg-white/20 text-white text-[11px] font-bold uppercase tracking-wider backdrop-blur-xs flex items-center gap-1.5">
+                <span className="px-2.5 py-0.5 rounded-lg bg-white/15 text-white text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                   Live Current Date
                 </span>
@@ -545,7 +540,7 @@ export const NepaliDateConverter: React.FC = () => {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
             {/* Bikram Sambat Result Card */}
-            <div className="p-6 rounded-2xl bg-gradient-to-br from-blue-50 to-indigo-50/50 dark:from-[#1c2333] dark:to-[#171a26] border border-blue-100 dark:border-blue-900/40 relative overflow-hidden space-y-4 shadow-xs">
+            <div className="p-6 rounded-2xl bg-blue-50/70 dark:bg-blue-950/25 border border-blue-200/70 dark:border-blue-900/40 relative overflow-hidden space-y-4 shadow-xs">
               <div className="flex items-center justify-between">
                 <span className="px-2.5 py-1 rounded-lg bg-blue-600/10 dark:bg-blue-400/10 text-blue-700 dark:text-sky-300 text-[11px] font-black uppercase tracking-wider">
                   Bikram Sambat (B.S.)

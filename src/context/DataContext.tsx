@@ -16,18 +16,6 @@ import {
   Testimonial,
 } from '../types/database';
 import {
-  initialProfile,
-  initialProjects,
-  initialServices,
-  initialSkills,
-  initialExperience,
-  initialSocialLinks,
-  initialMedia,
-  initialSiteSettings,
-  initialContactMessages,
-  initialTestimonials,
-} from '../lib/mockData';
-import {
   getSupabaseClient,
   getSupabaseCredentials,
   saveSupabaseCredentials,
@@ -111,6 +99,80 @@ const STORAGE_KEYS = {
   ACTIVITY_LOGS: 'as_portfolio_activity_logs',
 };
 
+const EMPTY_PROFILE: Profile = {
+  id: 'profile-anil-shrestha',
+  name: 'Anil Shrestha',
+  profession: 'Graphic Designer & UI/UX Specialist',
+  headline: '',
+  short_bio: '',
+  long_bio: '',
+  location: 'Pokhara, Nepal',
+  email: 'inquiry@anilshrestha11.com.np',
+  availability: 'Available for Select Projects',
+  profile_image_url: '',
+  hero_heading: '',
+  hero_description: '',
+  primary_cta_label: 'Explore My Work',
+  primary_cta_url: '/work',
+  secondary_cta_label: 'View Services',
+  secondary_cta_url: '/services',
+  resume_url: '/resume',
+};
+
+const DEFAULT_SITE_SETTINGS: SiteSettings = {
+  id: 'settings-1',
+  site_name: 'Anil Shrestha',
+  logo_text: 'AS',
+  contact_email: 'inquiry@anilshrestha11.com.np',
+  allow_indexing: true,
+  maintenance_mode: false,
+  enable_gmail_inquiry: true,
+  gmail_inquiry_email: 'inquiry@anilshrestha11.com.np',
+  enable_whatsapp_inquiry: true,
+  whatsapp_number: 'https://wa.me/anilstha.pkr',
+  whatsapp_target: 'https://wa.me/anilstha.pkr',
+};
+
+const MOCK_ID_PREFIXES = ['proj-', 'srv-', 'sk-', 'exp-', 'soc-', 'med-', 'msg-', 'testi-', 'log-seed-'];
+
+function readSafeArray<T extends { id?: string }>(key: string): T[] {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    // Filter out legacy mock seed records so stale placeholder content never lingers
+    return parsed.filter(
+      (item) =>
+        item &&
+        typeof item === 'object' &&
+        !MOCK_ID_PREFIXES.some((prefix) => typeof item.id === 'string' && item.id.startsWith(prefix))
+    );
+  } catch {
+    return [];
+  }
+}
+
+function readSafeObject<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return fallback;
+    // Detect stale Unsplash URLs from old mockData in cached profile
+    if (
+      'profile_image_url' in parsed &&
+      typeof parsed.profile_image_url === 'string' &&
+      parsed.profile_image_url.includes('unsplash.com')
+    ) {
+      return { ...fallback, ...parsed, profile_image_url: '' };
+    }
+    return { ...fallback, ...parsed };
+  } catch {
+    return fallback;
+  }
+}
+
 async function getAuthToken(): Promise<string | null> {
   try {
     const client = getSupabaseClient();
@@ -164,122 +226,70 @@ async function apiFetch(endpoint: string, init?: RequestInit): Promise<any> {
 }
 
 export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [profile, setProfile] = useState<Profile>(() => {
-    const saved = localStorage.getItem(STORAGE_KEYS.PROFILE);
-    return saved ? JSON.parse(saved) : initialProfile;
-  });
+  const [profile, setProfile] = useState<Profile>(() =>
+    readSafeObject(STORAGE_KEYS.PROFILE, EMPTY_PROFILE)
+  );
 
-  const [projects, setProjects] = useState<Project[]>(() => {
-    const saved = localStorage.getItem(STORAGE_KEYS.PROJECTS);
-    return saved ? JSON.parse(saved) : initialProjects;
-  });
+  const [projects, setProjects] = useState<Project[]>(() =>
+    readSafeArray<Project>(STORAGE_KEYS.PROJECTS)
+  );
 
-  const [services, setServices] = useState<Service[]>(() => {
-    const saved = localStorage.getItem(STORAGE_KEYS.SERVICES);
-    return saved ? JSON.parse(saved) : initialServices;
-  });
+  const [services, setServices] = useState<Service[]>(() =>
+    readSafeArray<Service>(STORAGE_KEYS.SERVICES)
+  );
 
-  const [skills, setSkills] = useState<Skill[]>(() => {
-    const saved = localStorage.getItem(STORAGE_KEYS.SKILLS);
-    return saved ? JSON.parse(saved) : initialSkills;
-  });
+  const [skills, setSkills] = useState<Skill[]>(() =>
+    readSafeArray<Skill>(STORAGE_KEYS.SKILLS)
+  );
 
-  const [experience, setExperience] = useState<Experience[]>(() => {
-    const saved = localStorage.getItem(STORAGE_KEYS.EXPERIENCE);
-    return saved ? JSON.parse(saved) : initialExperience;
-  });
+  const [experience, setExperience] = useState<Experience[]>(() =>
+    readSafeArray<Experience>(STORAGE_KEYS.EXPERIENCE)
+  );
 
-  const [socialLinks, setSocialLinks] = useState<SocialLink[]>(() => {
-    const saved = localStorage.getItem(STORAGE_KEYS.SOCIAL);
-    return saved ? JSON.parse(saved) : initialSocialLinks;
-  });
+  const [socialLinks, setSocialLinks] = useState<SocialLink[]>(() =>
+    readSafeArray<SocialLink>(STORAGE_KEYS.SOCIAL)
+  );
 
-  const [media, setMedia] = useState<MediaItem[]>(() => {
-    const saved = localStorage.getItem(STORAGE_KEYS.MEDIA);
-    return saved ? JSON.parse(saved) : initialMedia;
-  });
+  const [media, setMedia] = useState<MediaItem[]>(() =>
+    readSafeArray<MediaItem>(STORAGE_KEYS.MEDIA)
+  );
 
-  const [siteSettings, setSiteSettings] = useState<SiteSettings>(() => {
-    const saved = localStorage.getItem(STORAGE_KEYS.SETTINGS);
-    return saved ? JSON.parse(saved) : initialSiteSettings;
-  });
+  const [siteSettings, setSiteSettings] = useState<SiteSettings>(() =>
+    readSafeObject(STORAGE_KEYS.SETTINGS, DEFAULT_SITE_SETTINGS)
+  );
 
-  const [contactMessages, setContactMessages] = useState<ContactMessage[]>(() => {
-    const saved = localStorage.getItem(STORAGE_KEYS.MESSAGES);
-    return saved ? JSON.parse(saved) : initialContactMessages;
-  });
+  const [contactMessages, setContactMessages] = useState<ContactMessage[]>(() =>
+    readSafeArray<ContactMessage>(STORAGE_KEYS.MESSAGES)
+  );
 
-  const [testimonials, setTestimonials] = useState<Testimonial[]>(() => {
-    const saved = localStorage.getItem(STORAGE_KEYS.TESTIMONIALS);
-    return saved ? JSON.parse(saved) : initialTestimonials;
-  });
+  const [testimonials, setTestimonials] = useState<Testimonial[]>(() =>
+    readSafeArray<Testimonial>(STORAGE_KEYS.TESTIMONIALS)
+  );
 
   const [user, setUser] = useState<AuthUser | null>(() => {
-    const saved = localStorage.getItem(STORAGE_KEYS.AUTH);
-    return saved ? JSON.parse(saved) : null;
-  });
-
-  const [cookieConsent, setCookieConsent] = useState<CookiePreferences>(() => {
-    const saved = localStorage.getItem(STORAGE_KEYS.COOKIES);
-    return saved
-      ? JSON.parse(saved)
-      : {
-          necessary: true,
-          analytics: false,
-          preferences: false,
-          marketing: false,
-          hasConsented: false,
-        };
-  });
-
-  const [activityLogs, setActivityLogs] = useState<ActivityLogEntry[]>(() => {
-    const saved = localStorage.getItem(STORAGE_KEYS.ACTIVITY_LOGS);
-    if (saved) {
-      try {
-        return JSON.parse(saved);
-      } catch {}
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.AUTH);
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
     }
-    return [
-      {
-        id: 'log-seed-1',
-        action: 'update',
-        entity: 'profile',
-        title: 'Updated Headline & Bio Parameters',
-        details: 'Availability set to "Available for Hire & Projects" in Pokhara, Nepal',
-        timestamp: new Date(Date.now() - 1000 * 60 * 25).toISOString(),
-        user: 'Admin',
-      },
-      {
-        id: 'log-seed-2',
-        action: 'publish',
-        entity: 'project',
-        title: 'Published Project: Heritage Identity',
-        details: 'Featured showcase case study updated with full galleries',
-        timestamp: new Date(Date.now() - 1000 * 60 * 130).toISOString(),
-        user: 'Admin',
-      },
-      {
-        id: 'log-seed-3',
-        action: 'update',
-        entity: 'service',
-        title: 'Updated Service: Brand Identity & Systems',
-        details: 'Refined deliverables list and design sprint duration',
-        timestamp: new Date(Date.now() - 1000 * 60 * 380).toISOString(),
-        user: 'Admin',
-      },
-      {
-        id: 'log-seed-4',
-        action: 'sync',
-        entity: 'settings',
-        title: 'Synced Cloud State with Remote Supabase',
-        details: 'Verified database schemas, storage bucket, and public endpoints',
-        timestamp: new Date(Date.now() - 1000 * 60 * 60 * 22).toISOString(),
-        user: 'Admin',
-      },
-    ];
   });
 
-  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [cookieConsent, setCookieConsent] = useState<CookiePreferences>(() =>
+    readSafeObject<CookiePreferences>(STORAGE_KEYS.COOKIES, {
+      necessary: true,
+      analytics: false,
+      preferences: false,
+      marketing: false,
+      hasConsented: false,
+    })
+  );
+
+  const [activityLogs, setActivityLogs] = useState<ActivityLogEntry[]>(() =>
+    readSafeArray<ActivityLogEntry>(STORAGE_KEYS.ACTIVITY_LOGS)
+  );
+
+  const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isCloudConnected, setIsCloudConnected] = useState<boolean>(true);
 
   // Sync to localStorage as offline cache
@@ -345,85 +355,72 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const loadLiveState = async () => {
       setIsLoading(true);
       try {
-        // 1. Primary path: query live unified backend data endpoint (guaranteed Supabase sync)
-        const res = await fetch('/api/data');
-        if (res.ok) {
-          const apiData = await res.json();
-          if (apiData.profile) setProfile(apiData.profile);
-          if (Array.isArray(apiData.projects) && apiData.projects.length > 0) {
-            setProjects(apiData.projects);
+        try {
+          // 1. Primary path: query live unified backend data endpoint (guaranteed Supabase sync)
+          const res = await fetch('/api/data');
+          if (res.ok) {
+            const apiData = await res.json();
+            if (apiData.profile) setProfile((prev) => ({ ...prev, ...apiData.profile }));
+            if (Array.isArray(apiData.projects)) setProjects(apiData.projects);
+            if (Array.isArray(apiData.services)) setServices(apiData.services);
+            if (Array.isArray(apiData.skills)) setSkills(apiData.skills);
+            if (Array.isArray(apiData.experience)) setExperience(apiData.experience);
+            if (Array.isArray(apiData.socialLinks)) setSocialLinks(apiData.socialLinks);
+            if (Array.isArray(apiData.media)) setMedia(apiData.media);
+            if (apiData.siteSettings) setSiteSettings((prev) => ({ ...prev, ...apiData.siteSettings }));
+            if (Array.isArray(apiData.contactMessages)) setContactMessages(apiData.contactMessages);
+            if (Array.isArray(apiData.testimonials)) setTestimonials(apiData.testimonials);
+            setIsCloudConnected(true);
+            return;
           }
-          if (Array.isArray(apiData.services) && apiData.services.length > 0) {
-            setServices(apiData.services);
-          }
-          if (Array.isArray(apiData.skills) && apiData.skills.length > 0) {
-            setSkills(apiData.skills);
-          }
-          if (Array.isArray(apiData.experience) && apiData.experience.length > 0) {
-            setExperience(apiData.experience);
-          }
-          if (Array.isArray(apiData.socialLinks) && apiData.socialLinks.length > 0) {
-            setSocialLinks(apiData.socialLinks);
-          }
-          if (Array.isArray(apiData.media) && apiData.media.length > 0) {
-            setMedia(apiData.media);
-          }
-          if (apiData.siteSettings) setSiteSettings(apiData.siteSettings);
-          if (Array.isArray(apiData.contactMessages)) {
-            setContactMessages(apiData.contactMessages);
-          }
-          if (Array.isArray(apiData.testimonials) && apiData.testimonials.length > 0) {
-            setTestimonials(apiData.testimonials);
-          }
-          setIsCloudConnected(true);
-          return;
+        } catch (err) {
+          console.warn('[DataContext] /api/data initial load notice, trying direct client:', err);
         }
-      } catch (err) {
-        console.warn('[DataContext] /api/data initial load notice, trying direct client:', err);
+
+        // 2. Secondary fallback: direct Supabase Client
+        const client = getSupabaseClient();
+        if (client) {
+          try {
+            const [
+              { data: profData },
+              { data: projData },
+              { data: srvData },
+              { data: skData },
+              { data: expData },
+              { data: socData },
+              { data: settsData },
+              { data: msgData },
+              testiRes,
+            ] = await Promise.all([
+              client.from('profiles').select('*').limit(1).maybeSingle(),
+              client.from('projects').select('*').order('sort_order', { ascending: true }),
+              client.from('services').select('*').order('sort_order', { ascending: true }),
+              client.from('skills').select('*').order('sort_order', { ascending: true }),
+              client.from('experience').select('*').order('sort_order', { ascending: true }),
+              client.from('social_links').select('*').order('sort_order', { ascending: true }),
+              client.from('site_settings').select('*').order('updated_at', { ascending: false }).limit(1).maybeSingle(),
+              client.from('contact_messages').select('*').order('created_at', { ascending: false }),
+              client.from('testimonials').select('*').order('sort_order', { ascending: true }).then((r) => r, () => ({ data: null })),
+            ]);
+
+            if (profData) setProfile((prev) => ({ ...prev, ...profData }));
+            if (Array.isArray(projData)) setProjects(projData);
+            if (Array.isArray(srvData)) setServices(srvData);
+            if (Array.isArray(skData)) setSkills(skData);
+            if (Array.isArray(expData)) setExperience(expData);
+            if (Array.isArray(socData)) setSocialLinks(socData);
+            if (settsData) setSiteSettings((prev) => ({ ...prev, ...settsData }));
+            if (Array.isArray(msgData)) setContactMessages(msgData);
+            const liveTesti = (testiRes as any)?.data;
+            if (Array.isArray(liveTesti)) setTestimonials(liveTesti);
+            setIsCloudConnected(true);
+          } catch (directErr) {
+            console.warn('[DataContext] Direct Supabase read notice:', directErr);
+            setIsCloudConnected(false);
+          }
+        }
       } finally {
         setIsLoading(false);
-      }
-
-      // 2. Secondary fallback: direct Supabase Client
-      const client = getSupabaseClient();
-      if (client) {
-        try {
-          const [
-            { data: profData },
-            { data: projData },
-            { data: srvData },
-            { data: skData },
-            { data: expData },
-            { data: socData },
-            { data: settsData },
-            { data: msgData },
-            testiRes,
-          ] = await Promise.all([
-            client.from('profiles').select('*').limit(1).maybeSingle(),
-            client.from('projects').select('*').order('sort_order', { ascending: true }),
-            client.from('services').select('*').order('sort_order', { ascending: true }),
-            client.from('skills').select('*').order('sort_order', { ascending: true }),
-            client.from('experience').select('*').order('sort_order', { ascending: true }),
-            client.from('social_links').select('*').order('sort_order', { ascending: true }),
-            client.from('site_settings').select('*').order('updated_at', { ascending: false }).limit(1).maybeSingle(),
-            client.from('contact_messages').select('*').order('created_at', { ascending: false }),
-            client.from('testimonials').select('*').order('sort_order', { ascending: true }).then((r) => r, () => ({ data: null })),
-          ]);
-
-          if (profData) setProfile(profData);
-          if (projData && projData.length > 0) setProjects(projData);
-          if (srvData && srvData.length > 0) setServices(srvData);
-          if (skData && skData.length > 0) setSkills(skData);
-          if (expData && expData.length > 0) setExperience(expData);
-          if (socData && socData.length > 0) setSocialLinks(socData);
-          if (settsData) setSiteSettings(settsData);
-          if (msgData && Array.isArray(msgData)) setContactMessages(msgData);
-          const liveTesti = (testiRes as any)?.data;
-          if (liveTesti && Array.isArray(liveTesti) && liveTesti.length > 0) setTestimonials(liveTesti);
-          setIsCloudConnected(true);
-        } catch (directErr) {
-          console.warn('[DataContext] Direct Supabase read notice:', directErr);
-        }
       }
     };
 
@@ -1474,26 +1471,15 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const res = await fetch('/api/data');
       if (res.ok) {
         const apiData = await res.json();
-        if (apiData.profile) setProfile(apiData.profile);
-        if (Array.isArray(apiData.projects) && apiData.projects.length > 0) {
-          setProjects(apiData.projects);
-        }
-        if (Array.isArray(apiData.services) && apiData.services.length > 0) {
-          setServices(apiData.services);
-        }
-        if (Array.isArray(apiData.skills) && apiData.skills.length > 0) {
-          setSkills(apiData.skills);
-        }
-        if (Array.isArray(apiData.experience) && apiData.experience.length > 0) {
-          setExperience(apiData.experience);
-        }
-        if (Array.isArray(apiData.socialLinks) && apiData.socialLinks.length > 0) {
-          setSocialLinks(apiData.socialLinks);
-        }
-        if (apiData.siteSettings) setSiteSettings(apiData.siteSettings);
-        if (Array.isArray(apiData.testimonials) && apiData.testimonials.length > 0) {
-          setTestimonials(apiData.testimonials);
-        }
+        if (apiData.profile) setProfile((prev) => ({ ...prev, ...apiData.profile }));
+        if (Array.isArray(apiData.projects)) setProjects(apiData.projects);
+        if (Array.isArray(apiData.services)) setServices(apiData.services);
+        if (Array.isArray(apiData.skills)) setSkills(apiData.skills);
+        if (Array.isArray(apiData.experience)) setExperience(apiData.experience);
+        if (Array.isArray(apiData.socialLinks)) setSocialLinks(apiData.socialLinks);
+        if (Array.isArray(apiData.media)) setMedia(apiData.media);
+        if (apiData.siteSettings) setSiteSettings((prev) => ({ ...prev, ...apiData.siteSettings }));
+        if (Array.isArray(apiData.testimonials)) setTestimonials(apiData.testimonials);
         setIsCloudConnected(true);
         if (user?.role === 'admin') {
           refreshInquiries().catch(() => {});
@@ -1528,15 +1514,15 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
           client.from('testimonials').select('*').order('sort_order', { ascending: true }).then((r) => r, () => ({ data: null })),
         ]);
 
-        if (profData) setProfile(profData);
-        if (projData && projData.length > 0) setProjects(projData);
-        if (srvData && srvData.length > 0) setServices(srvData);
-        if (skData && skData.length > 0) setSkills(skData);
-        if (expData && expData.length > 0) setExperience(expData);
-        if (socData && socData.length > 0) setSocialLinks(socData);
-        if (settsData) setSiteSettings(settsData);
+        if (profData) setProfile((prev) => ({ ...prev, ...profData }));
+        if (Array.isArray(projData)) setProjects(projData);
+        if (Array.isArray(srvData)) setServices(srvData);
+        if (Array.isArray(skData)) setSkills(skData);
+        if (Array.isArray(expData)) setExperience(expData);
+        if (Array.isArray(socData)) setSocialLinks(socData);
+        if (settsData) setSiteSettings((prev) => ({ ...prev, ...settsData }));
         const liveTesti = (testiRes as any)?.data;
-        if (liveTesti && Array.isArray(liveTesti) && liveTesti.length > 0) setTestimonials(liveTesti);
+        if (Array.isArray(liveTesti)) setTestimonials(liveTesti);
         if (user?.role === 'admin') {
           refreshInquiries().catch(() => {});
         }

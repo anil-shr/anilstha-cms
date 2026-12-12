@@ -4,24 +4,19 @@ import { Link } from '../../lib/router';
 import { updateSEO } from '../../lib/seo';
 import { trackEvent } from '../../lib/analytics';
 import { SpotlightCard } from '../../components/public/SpotlightCard';
-import {
-  Palette,
-  ArrowRight,
-  CheckCircle2,
-  Layers,
-  Layout,
-  Sparkles,
-  Mail,
-} from 'lucide-react';
+import { ContentBlockSkeleton } from '../../components/public/Skeletons';
+import { Reveal } from '../../components/public/MotionPrimitives';
+import { playClick } from '../../lib/soundEffects';
+import { Palette, ArrowRight, CheckCircle2 } from 'lucide-react';
 
 export const ServicesPage: React.FC = () => {
-  const { profile, services, cookieConsent } = useData();
+  const { profile, services, cookieConsent, isLoading } = useData();
 
   useEffect(() => {
     updateSEO({
-      title: `Services & Visual Solutions — ${profile.name || 'Anil Shrestha'}`,
+      title: `Design Services — ${profile.name || 'Anil Shrestha'}`,
       description:
-        'Professional graphic design, brand identity systems, packaging dielines, and UI/UX design services by Anil Shrestha in Nepal.',
+        'Brand identity systems, UI/UX design, packaging dielines, and print collateral services.',
       canonicalUrl: typeof window !== 'undefined' ? window.location.origin + '/services' : '',
     });
     trackEvent('page_view', { page_path: '/services' }, cookieConsent.analytics);
@@ -30,71 +25,103 @@ export const ServicesPage: React.FC = () => {
   const activeServices = services.filter((s) => s.active);
 
   return (
-    <div className="min-h-screen py-10 md:py-16 px-4 md:px-8 max-w-7xl mx-auto space-y-12">
-      {/* Header */}
-      <div className="max-w-3xl space-y-3">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/40 text-blue-600 dark:text-sky-400 text-xs font-mono font-semibold">
-          <Layers className="w-3.5 h-3.5" />
-          <span>Services & Solutions</span>
+    <div className="min-h-screen py-10 md:py-16 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-10 text-left">
+      <Reveal>
+        <div className="max-w-3xl space-y-2.5">
+          <p className="text-xs font-mono uppercase tracking-widest text-blue-600 dark:text-sky-400 font-semibold">
+            Capabilities &amp; Scope
+          </p>
+          <h1 className="text-3xl sm:text-5xl font-bold text-zinc-950 dark:text-white tracking-tight leading-tight">
+            Graphic Design &amp; Creative Services
+          </h1>
+          <p className="text-sm sm:text-base text-zinc-600 dark:text-zinc-400 leading-relaxed">
+            From brand identity architecture and packaging to intuitive web &amp; mobile interfaces, delivered end-to-end.
+          </p>
         </div>
-        <h1 className="text-3xl sm:text-5xl font-black text-slate-900 dark:text-white tracking-tight leading-tight">
-          Graphic Design & Creative Services
-        </h1>
-        <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed">
-          From full brand identity systems and custom packaging to intuitive web & mobile interfaces, delivering tactile quality and visual distinction.
-        </p>
-      </div>
+      </Reveal>
 
-      {/* Services Grid */}
-      <h2 className="sr-only">Available Design Capabilities</h2>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {activeServices.map((srv) => (
-          <SpotlightCard key={srv.id} className="p-6 sm:p-8 flex flex-col justify-between space-y-6">
-            <div className="space-y-3">
-              <div className="w-12 h-12 rounded-xl bg-blue-50 dark:bg-white/5 border border-blue-200 dark:border-white/10 text-blue-600 dark:text-sky-400 flex items-center justify-center font-bold p-2 overflow-hidden">
-                {srv.custom_icon_url ? (
-                  <img
-                    src={srv.custom_icon_url}
-                    alt={srv.title}
-                    className="w-full h-full object-contain"
-                  />
-                ) : (
-                  <Palette className="w-6 h-6" />
-                )}
-              </div>
-              <h3 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">{srv.title}</h3>
-              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">{srv.description}</p>
-            </div>
-
-            {srv.deliverables && srv.deliverables.length > 0 && (
-              <div className="pt-4 border-t border-slate-100 dark:border-white/5 space-y-2">
-                <span className="text-[11px] font-mono font-bold text-slate-400 uppercase tracking-wider block">
-                  Deliverables & Outputs:
-                </span>
-                <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-700 dark:text-slate-300">
-                  {srv.deliverables.map((item, idx) => (
-                    <li key={idx} className="flex items-start gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-blue-500 mt-0.5 shrink-0" />
-                      <span>{item}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            <div className="pt-4 border-t border-slate-100 dark:border-white/5 flex items-center justify-between">
-              <span className="text-xs text-slate-400 font-mono">Custom Quote & Timeline</span>
-              <Link
-                to="/contact"
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 dark:text-sky-400 hover:underline"
+      {isLoading && activeServices.length === 0 ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <ContentBlockSkeleton />
+          <ContentBlockSkeleton />
+        </div>
+      ) : activeServices.length === 0 ? (
+        <SpotlightCard className="p-10 sm:p-12 text-center max-w-lg mx-auto space-y-3">
+          <h2 className="text-lg font-bold text-zinc-950 dark:text-white">
+            Stay tuned — service packages are being updated.
+          </h2>
+          <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400">
+            Have an immediate project in mind? Reach out directly to discuss scope and availability.
+          </p>
+          <Link
+            to="/contact"
+            onClick={() => playClick()}
+            className="min-h-[44px] px-5 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 dark:bg-sky-400 dark:text-zinc-950 dark:hover:bg-sky-300 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+          >
+            <span>Request Custom Quote</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        </SpotlightCard>
+      ) : (
+        <Reveal>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {activeServices.map((srv) => (
+              <SpotlightCard
+                key={srv.id}
+                className="p-6 sm:p-8 flex flex-col justify-between space-y-6"
               >
-                <span>Request Inquiry</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
-          </SpotlightCard>
-        ))}
-      </div>
+                <div className="space-y-3">
+                  <div className="w-12 h-12 rounded-xl bg-blue-50 dark:bg-sky-950/40 border border-blue-200/70 dark:border-white/10 text-blue-600 dark:text-sky-400 flex items-center justify-center p-2 overflow-hidden">
+                    {srv.custom_icon_url ? (
+                      <img
+                        src={srv.custom_icon_url}
+                        alt={srv.title}
+                        className="w-full h-full object-contain"
+                      />
+                    ) : (
+                      <Palette className="w-6 h-6" />
+                    )}
+                  </div>
+                  <h2 className="text-xl font-bold text-zinc-950 dark:text-white tracking-tight">
+                    {srv.title}
+                  </h2>
+                  <p className="text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
+                    {srv.description}
+                  </p>
+                </div>
+
+                {srv.deliverables && srv.deliverables.length > 0 && (
+                  <div className="pt-4 border-t border-zinc-100 dark:border-white/10 space-y-2">
+                    <span className="text-[11px] font-mono font-semibold text-zinc-500 uppercase tracking-wider block">
+                      Deliverables
+                    </span>
+                    <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-zinc-700 dark:text-zinc-300">
+                      {srv.deliverables.map((item, idx) => (
+                        <li key={idx} className="flex items-start gap-1.5">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400 mt-0.5 shrink-0" />
+                          <span>{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                <div className="pt-4 border-t border-zinc-100 dark:border-white/10 flex items-center justify-between">
+                  <span className="text-xs text-zinc-500 font-mono">Custom Scope &amp; Timeline</span>
+                  <Link
+                    to="/contact"
+                    onClick={() => playClick()}
+                    className="min-h-[40px] px-2 -mr-2 rounded-lg inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 dark:text-sky-400 hover:underline"
+                  >
+                    <span>Start Inquiry</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              </SpotlightCard>
+            ))}
+          </div>
+        </Reveal>
+      )}
     </div>
   );
 };

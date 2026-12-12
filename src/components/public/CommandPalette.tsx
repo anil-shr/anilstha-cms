@@ -1,7 +1,10 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
 import { useRouter } from '../../lib/router';
 import { useData } from '../../context/DataContext';
 import { useTheme } from '../../context/ThemeContext';
+import { playClick, playNav, playToggle } from '../../lib/soundEffects';
+import { EASE_EDITORIAL } from './MotionPrimitives';
 import {
   Search,
   ArrowRight,
@@ -22,7 +25,6 @@ import {
   Trophy,
   Code,
   Palette,
-  ExternalLink,
 } from 'lucide-react';
 
 interface PaletteItem {
@@ -47,7 +49,6 @@ export const CommandPalette: React.FC<{
   const [selectedCategory, setSelectedCategory] = useState<'All' | 'Pages' | 'Projects' | 'Tools' | 'Games'>('All');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const listRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -61,12 +62,11 @@ export const CommandPalette: React.FC<{
 
   const publishedProjects = (projects || []).filter((p) => p.published);
 
-  // Standard public navigation items — completely excludes any admin CMS panel
   const navigationItems: PaletteItem[] = [
     {
       id: 'page-home',
-      label: 'Home Page',
-      subtitle: 'Overview, hero showcase & featured visual works',
+      label: 'Home',
+      subtitle: 'Overview, hero showcase & featured work',
       path: '/',
       icon: User,
       category: 'Pages',
@@ -74,8 +74,8 @@ export const CommandPalette: React.FC<{
     },
     {
       id: 'page-work',
-      label: 'Selected Works',
-      subtitle: 'Browse case studies, client branding & packaging design',
+      label: 'Selected Work',
+      subtitle: 'Browse case studies, branding & UI/UX projects',
       path: '/work',
       icon: FolderKanban,
       category: 'Pages',
@@ -84,7 +84,7 @@ export const CommandPalette: React.FC<{
     {
       id: 'page-services',
       label: 'Design Services',
-      subtitle: 'Brand identity, UI/UX, packaging, editorial & print production',
+      subtitle: 'Brand identity, UI/UX, packaging & editorial production',
       path: '/services',
       icon: Layers,
       category: 'Pages',
@@ -92,26 +92,26 @@ export const CommandPalette: React.FC<{
     },
     {
       id: 'page-skills',
-      label: 'Technical Proficiencies',
-      subtitle: 'Design tools (Figma, Illustrator, Photoshop) & design disciplines',
+      label: 'Skills & Tools',
+      subtitle: 'Design tools & creative disciplines',
       path: '/skills',
       icon: Wrench,
       category: 'Pages',
-      keywords: ['tools', 'software', 'skills', 'figma', 'illustrator', 'photoshop', 'indesign'],
+      keywords: ['tools', 'software', 'skills', 'figma', 'illustrator', 'photoshop'],
     },
     {
       id: 'page-about',
       label: 'About Anil',
-      subtitle: 'Creative director biography, design philosophy & roots in Nepal',
+      subtitle: 'Biography, creative philosophy & work history',
       path: '/about',
       icon: User,
       category: 'Pages',
-      keywords: ['bio', 'profile', 'story', 'experience', 'nepal', 'kathmandu'],
+      keywords: ['bio', 'profile', 'story', 'experience', 'nepal', 'pokhara'],
     },
     {
       id: 'page-resume',
-      label: 'Professional Resume',
-      subtitle: 'Curriculum vitae, career milestones & work history',
+      label: 'Resume / CV',
+      subtitle: 'Career milestones, credentials & printable CV',
       path: '/resume',
       icon: FileText,
       category: 'Pages',
@@ -120,91 +120,90 @@ export const CommandPalette: React.FC<{
     {
       id: 'page-contact',
       label: 'Contact Studio',
-      subtitle: 'Inquire for freelance projects, branding, Gmail & WhatsApp direct',
+      subtitle: 'Start a project inquiry via form, email, or WhatsApp',
       path: '/contact',
       icon: Mail,
       category: 'Pages',
-      keywords: ['hire', 'message', 'email', 'gmail', 'whatsapp', 'inquiry', 'quote'],
+      keywords: ['hire', 'message', 'email', 'whatsapp', 'inquiry'],
     },
     {
       id: 'tool-date',
       label: 'Nepali Date Converter (B.S. ↔ A.D.)',
-      subtitle: 'Bikram Sambat, Gregorian converter & live Nepal Standard Time',
+      subtitle: 'Bikram Sambat & Gregorian calendar converter',
       path: '/arcade#date',
       icon: Calendar,
       category: 'Tools',
-      keywords: ['nepal', 'bikram', 'sambat', 'bs', 'ad', 'converter', 'calendar', 'patro', 'nepali'],
+      keywords: ['nepal', 'bikram', 'sambat', 'bs', 'ad', 'converter', 'calendar'],
     },
     {
       id: 'tool-pixel',
       label: 'Pixel Art Creator',
-      subtitle: 'Interactive retro canvas, flood fill, color palette & high-res PNG export',
+      subtitle: 'Interactive grid canvas, flood fill & PNG export',
       path: '/arcade#pixel',
       icon: Grid,
       category: 'Tools',
-      keywords: ['draw', 'pixel', 'paint', 'canvas', 'retro', '8-bit', 'export', 'artwork'],
+      keywords: ['draw', 'pixel', 'paint', 'canvas', 'retro', 'export'],
     },
     {
       id: 'tool-palette',
       label: 'Color Palette Studio',
-      subtitle: 'Generate harmonized color schemes & copy hex codes for UI design',
+      subtitle: 'Generate harmonious color schemes & hex codes',
       path: '/arcade#palette',
       icon: Palette,
       category: 'Tools',
-      keywords: ['colors', 'swatches', 'hex', 'generator', 'scheme', 'design'],
+      keywords: ['colors', 'swatches', 'hex', 'generator', 'scheme'],
     },
     {
       id: 'game-tictactoe',
       label: 'Tic-Tac-Toe Arena',
-      subtitle: 'Play vs AI or local 2-player with 6 clean themes & audio effects',
+      subtitle: 'Play vs AI or local 2-player',
       path: '/arcade#tictactoe',
       icon: Trophy,
       category: 'Games',
-      keywords: ['game', 'xo', 'ai', 'multiplayer', 'board', 'classic', 'minimalist', 'retro'],
+      keywords: ['game', 'xo', 'ai', 'multiplayer', 'board'],
     },
     {
       id: 'game-reaction',
       label: 'Reaction Rush',
-      subtitle: 'Measure your reflex latency in milliseconds with instant feedback',
+      subtitle: 'Measure reflex latency in milliseconds',
       path: '/arcade#reaction',
       icon: Zap,
       category: 'Games',
-      keywords: ['speed', 'reflex', 'reaction', 'latency', 'milliseconds', 'test'],
+      keywords: ['speed', 'reflex', 'reaction', 'latency'],
     },
     {
       id: 'game-flexbox',
       label: 'CSS Flexbox Challenge',
-      subtitle: 'Interactive visual alignment puzzle to master modern layout principles',
+      subtitle: 'Interactive visual layout alignment puzzle',
       path: '/arcade#flexbox',
       icon: Code,
       category: 'Games',
-      keywords: ['css', 'flexbox', 'justify', 'align', 'developer', 'puzzle'],
+      keywords: ['css', 'flexbox', 'justify', 'align', 'puzzle'],
     },
     {
       id: 'game-dino',
       label: 'Chrome Dino Runner',
-      subtitle: 'Endless retro runner with high scores and dynamic jump physics',
+      subtitle: 'Endless runner with keyboard and tap controls',
       path: '/arcade#dino',
       icon: Gamepad2,
       category: 'Games',
-      keywords: ['runner', 'jump', 'dinosaur', 'cactus', 'arcade', 'retro'],
+      keywords: ['runner', 'jump', 'dinosaur', 'arcade'],
     },
     {
       id: 'game-snake',
       label: 'Snake Arcade',
-      subtitle: 'Classic retro snake with smooth controls, grid wrap & record score',
+      subtitle: 'Classic retro snake with swipe & keyboard controls',
       path: '/arcade#snake',
       icon: Sparkles,
       category: 'Games',
-      keywords: ['snake', 'retro', 'arcade', 'nokia', 'classic'],
+      keywords: ['snake', 'retro', 'arcade', 'classic'],
     },
   ];
 
-  // Dynamic project items mapped from published works
   const projectItems: PaletteItem[] = publishedProjects.map((p) => ({
     id: `project-${p.id}`,
     label: p.title,
-    subtitle: `${p.category} (${p.year}) — ${p.client || 'Client Case Study'}`,
+    subtitle: `${p.category} (${p.year}) — ${p.client || 'Case Study'}`,
     path: `/work/${p.slug}`,
     icon: Sparkles,
     category: 'Projects',
@@ -217,42 +216,33 @@ export const CommandPalette: React.FC<{
     ],
   }));
 
-  // Direct quick action item for switching theme when queried
   const quickThemeItem: PaletteItem = {
     id: 'action-theme',
     label: theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode',
-    subtitle: `Toggle application color theme (currently ${theme})`,
+    subtitle: `Change appearance theme (currently ${theme})`,
     path: '#theme',
     icon: theme === 'dark' ? Sun : Moon,
     category: 'Pages',
-    keywords: ['theme', 'dark', 'light', 'mode', 'color', 'toggle', 'switch'],
-    action: () => toggleTheme(),
+    keywords: ['theme', 'dark', 'light', 'mode', 'toggle'],
+    action: () => {
+      toggleTheme();
+      playToggle();
+    },
   };
 
   const allItems = useMemo(() => {
     return [...navigationItems, quickThemeItem, ...projectItems];
   }, [projectItems, theme]);
 
-  // Optimized scoring and fuzzy-substring matching
   const filteredItems = useMemo(() => {
     const cleanQuery = query.trim().toLowerCase();
+    const pool =
+      selectedCategory === 'All'
+        ? allItems
+        : allItems.filter((item) => item.category === selectedCategory);
 
-    // Filter by category tab first
-    let pool = allItems;
-    if (selectedCategory !== 'All') {
-      pool = pool.filter((item) => {
-        if (selectedCategory === 'Tools' || selectedCategory === 'Games') {
-          return item.category === selectedCategory;
-        }
-        return item.category === selectedCategory;
-      });
-    }
+    if (!cleanQuery) return pool;
 
-    if (!cleanQuery) {
-      return pool;
-    }
-
-    // Rank by match quality
     return pool
       .map((item) => {
         const labelLower = item.label.toLowerCase();
@@ -287,6 +277,7 @@ export const CommandPalette: React.FC<{
     if (item.action) {
       item.action();
     } else {
+      playNav();
       navigate(item.path);
     }
     onClose();
@@ -310,167 +301,175 @@ export const CommandPalette: React.FC<{
     }
   };
 
-  if (!isOpen) return null;
-
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Search & Command Navigation"
-      className="fixed inset-0 z-50 flex items-start justify-center pt-14 sm:pt-20 px-3 sm:px-4 bg-slate-950/60 backdrop-blur-md animate-in fade-in duration-150"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-xl bg-white dark:bg-[#18181b] rounded-2xl shadow-2xl border border-slate-200 dark:border-white/10 overflow-hidden text-left flex flex-col max-h-[82vh] transition-colors"
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={handleKeyDown}
-      >
-        {/* Optimized Search Input Bar (No Kbd) */}
-        <div className="relative flex items-center px-4 py-3.5 border-b border-slate-200 dark:border-white/10 shrink-0 bg-white dark:bg-[#18181b]">
-          <Search className="w-4 h-4 text-blue-600 dark:text-sky-400 shrink-0 mr-3" />
-          <input
-            ref={inputRef}
-            type="text"
-            placeholder="Search pages, projects, arcade games, tools..."
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="w-full bg-transparent text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none font-medium"
-            autoComplete="off"
-            spellCheck="false"
-          />
-          <div className="flex items-center gap-1.5 ml-2">
-            {query && (
-              <button
-                type="button"
-                onClick={() => setQuery('')}
-                className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-md cursor-pointer text-xs"
-                title="Clear query"
-              >
-                Clear
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-1.5 text-slate-400 hover:text-slate-900 dark:hover:text-white rounded-lg hover:bg-slate-100 dark:hover:bg-white/5 transition-colors cursor-pointer"
-              title="Close search"
-              aria-label="Close"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* Category Filters Bar */}
-        <div className="px-3.5 py-2 bg-slate-50/90 dark:bg-white/[0.02] border-b border-slate-100 dark:border-white/5 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0 text-xs">
-          {(['All', 'Pages', 'Projects', 'Tools', 'Games'] as const).map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => setSelectedCategory(cat)}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer shrink-0 ${
-                selectedCategory === cat
-                  ? 'bg-blue-600 text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-white/5'
-              }`}
-            >
-              {cat}
-            </button>
-          ))}
-          <span className="ml-auto text-[10px] text-slate-400 font-mono hidden sm:inline">
-            {filteredItems.length} result{filteredItems.length === 1 ? '' : 's'}
-          </span>
-        </div>
-
-        {/* Results List */}
-        <div ref={listRef} className="overflow-y-auto p-2 space-y-1 flex-1">
-          {filteredItems.length === 0 ? (
-            <div className="py-12 px-4 text-center space-y-2">
-              <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-                No matching results found
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xs mx-auto">
-                Try searching for &ldquo;branding&rdquo;, &ldquo;nepal&rdquo;, &ldquo;tictactoe&rdquo;, or &ldquo;resume&rdquo;.
-              </p>
-            </div>
-          ) : (
-            filteredItems.map((item, index) => {
-              const Icon = item.icon;
-              const isSelected = index === selectedIndex;
-              return (
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16 }}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Search & Command Navigation"
+          className="fixed inset-0 z-50 flex items-start justify-center pt-12 sm:pt-20 px-3 sm:px-4 bg-zinc-950/60 backdrop-blur-sm"
+          onClick={onClose}
+        >
+          <motion.div
+            initial={{ opacity: 0, y: -10, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -10, scale: 0.98 }}
+            transition={{ duration: 0.18, ease: EASE_EDITORIAL }}
+            className="w-full max-w-xl bg-white dark:bg-[#18181b] rounded-2xl shadow-2xl border border-zinc-200 dark:border-white/10 overflow-hidden text-left flex flex-col max-h-[82vh]"
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={handleKeyDown}
+          >
+            <div className="relative flex items-center px-4 py-3 border-b border-zinc-200 dark:border-white/10 shrink-0">
+              <Search className="w-4 h-4 text-blue-600 dark:text-sky-400 shrink-0 mr-3" />
+              <input
+                ref={inputRef}
+                type="text"
+                placeholder="Search pages, projects, arcade games, tools..."
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                className="w-full bg-transparent text-sm text-zinc-950 dark:text-white placeholder:text-zinc-400 focus:outline-none border-none shadow-none font-medium"
+                autoComplete="off"
+                spellCheck="false"
+              />
+              <div className="flex items-center gap-1.5 ml-2">
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playClick();
+                      setQuery('');
+                    }}
+                    className="px-2 py-1.5 text-zinc-500 hover:text-zinc-900 dark:hover:text-white rounded-md cursor-pointer text-xs font-medium"
+                  >
+                    Clear
+                  </button>
+                )}
                 <button
-                  key={item.id}
                   type="button"
-                  onClick={() => handleSelect(item)}
-                  onMouseEnter={() => setSelectedIndex(index)}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left transition-colors cursor-pointer ${
-                    isSelected
-                      ? 'bg-blue-600 text-white shadow-xs'
-                      : 'hover:bg-slate-100 dark:hover:bg-white/5 text-slate-800 dark:text-slate-200'
+                  onClick={() => {
+                    playClick();
+                    onClose();
+                  }}
+                  className="min-w-[40px] min-h-[40px] flex items-center justify-center text-zinc-500 hover:text-zinc-950 dark:hover:text-white rounded-lg hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                  aria-label="Close"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="px-3.5 py-2 bg-zinc-50 dark:bg-white/[0.02] border-b border-zinc-200/80 dark:border-white/10 flex items-center gap-1.5 overflow-x-auto shrink-0 text-xs">
+              {(['All', 'Pages', 'Projects', 'Tools', 'Games'] as const).map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => {
+                    playClick();
+                    setSelectedCategory(cat);
+                  }}
+                  className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
+                    selectedCategory === cat
+                      ? 'bg-blue-600 dark:bg-sky-400 text-white dark:text-zinc-950'
+                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-white/5'
                   }`}
                 >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div
-                      className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                  {cat}
+                </button>
+              ))}
+              <span className="ml-auto text-[11px] text-zinc-400 font-mono hidden sm:inline tabular-nums">
+                {filteredItems.length} result{filteredItems.length === 1 ? '' : 's'}
+              </span>
+            </div>
+
+            <div className="overflow-y-auto p-2 space-y-1 flex-1">
+              {filteredItems.length === 0 ? (
+                <div className="py-12 px-4 text-center space-y-2">
+                  <p className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
+                    No matching results found
+                  </p>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-xs mx-auto">
+                    Try searching for &ldquo;work&rdquo;, &ldquo;nepal&rdquo;, &ldquo;resume&rdquo;, or &ldquo;contact&rdquo;.
+                  </p>
+                </div>
+              ) : (
+                filteredItems.map((item, index) => {
+                  const Icon = item.icon;
+                  const isSelected = index === selectedIndex;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleSelect(item)}
+                      onMouseEnter={() => setSelectedIndex(index)}
+                      className={`w-full min-h-[52px] flex items-center justify-between px-3 py-2.5 rounded-xl text-left transition-colors cursor-pointer ${
                         isSelected
-                          ? 'bg-white/20 text-white'
-                          : 'bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300'
+                          ? 'bg-blue-600 dark:bg-sky-400 text-white dark:text-zinc-950'
+                          : 'hover:bg-zinc-100 dark:hover:bg-white/5 text-zinc-800 dark:text-zinc-200'
                       }`}
                     >
-                      <Icon className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold truncate">{item.label}</span>
-                        <span
-                          className={`text-[9px] px-1.5 py-0.5 rounded font-bold tracking-wider uppercase ${
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div
+                          className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
                             isSelected
-                              ? 'bg-white/20 text-white'
-                              : 'bg-slate-200/80 dark:bg-white/10 text-slate-600 dark:text-slate-400'
+                              ? 'bg-white/20 dark:bg-zinc-950/15'
+                              : 'bg-zinc-100 dark:bg-white/10 text-zinc-600 dark:text-zinc-300'
                           }`}
                         >
-                          {item.category}
-                        </span>
+                          <Icon className="w-4 h-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-bold truncate">{item.label}</span>
+                            <span
+                              className={`text-[10px] px-1.5 py-0.5 rounded font-semibold uppercase tracking-wider ${
+                                isSelected
+                                  ? 'bg-white/20 dark:bg-zinc-950/15'
+                                  : 'bg-zinc-200/80 dark:bg-white/10 text-zinc-600 dark:text-zinc-400'
+                              }`}
+                            >
+                              {item.category}
+                            </span>
+                          </div>
+                          <p
+                            className={`text-[11px] truncate mt-0.5 ${
+                              isSelected
+                                ? 'text-white/85 dark:text-zinc-900'
+                                : 'text-zinc-500 dark:text-zinc-400'
+                            }`}
+                          >
+                            {item.subtitle}
+                          </p>
+                        </div>
                       </div>
-                      <p
-                        className={`text-[11px] truncate mt-0.5 ${
-                          isSelected ? 'text-white/85' : 'text-slate-500 dark:text-slate-400'
+                      <ArrowRight
+                        className={`w-4 h-4 shrink-0 ml-2 transition-transform ${
+                          isSelected ? 'translate-x-0.5' : 'text-zinc-400'
                         }`}
-                      >
-                        {item.subtitle}
-                      </p>
-                    </div>
-                  </div>
-                  <ArrowRight
-                    className={`w-3.5 h-3.5 shrink-0 ml-2 transition-transform ${
-                      isSelected ? 'text-white translate-x-0.5' : 'text-slate-400'
-                    }`}
-                  />
-                </button>
-              );
-            })
-          )}
-        </div>
+                      />
+                    </button>
+                  );
+                })
+              )}
+            </div>
 
-        {/* Footer info (Clean, no raw keyboard keys) */}
-        <div className="px-4 py-2.5 border-t border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#121212] flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
-          <div className="flex items-center gap-3">
-            <span className="flex items-center gap-1">
-              <span className="text-[10px] font-bold text-slate-700 dark:text-slate-300">↑↓</span>
-              <span>Navigate</span>
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="text-[10px] font-bold text-slate-700 dark:text-slate-300">↵</span>
-              <span>Select</span>
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="text-[10px] font-bold text-slate-700 dark:text-slate-300">Esc</span>
-              <span>Close</span>
-            </span>
-          </div>
-          <span className="font-mono text-[10px] text-slate-400 hidden sm:inline">anilshrestha11.com.np</span>
-        </div>
-      </div>
-    </div>
+            <div className="px-4 py-2.5 border-t border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#111113] flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400 shrink-0">
+              <div className="flex items-center gap-3">
+                <span>↑↓ Navigate</span>
+                <span>↵ Open</span>
+                <span>Esc Close</span>
+              </div>
+              <span className="font-mono text-[10px] text-zinc-400 hidden sm:inline">
+                anilshrestha11.com.np
+              </span>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 };

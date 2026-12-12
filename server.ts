@@ -354,10 +354,13 @@ function saveExtendedSettings(data: Record<string, any>) {
 async function startServer() {
   const app = express();
 
-  // Enforce standard security headers
+  // Enforce standard security headers (allow AI Studio preview iframe via CSP frame-ancestors)
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    res.setHeader(
+      'Content-Security-Policy',
+      "frame-ancestors 'self' https://aistudio.google.com https://*.google.com https://*.usercontent.goog"
+    );
     res.setHeader('X-XSS-Protection', '1; mode=block');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     next();
@@ -473,11 +476,9 @@ async function startServer() {
       } : null;
 
       const liveTestimonials = (testiRes as any)?.data;
-      const fileTestimonials = getTestimonialsFromFile().filter((t: any) => t.published !== false);
-      const resolvedTestimonials =
-        Array.isArray(liveTestimonials) && liveTestimonials.length > 0
-          ? liveTestimonials
-          : fileTestimonials;
+      const resolvedTestimonials = Array.isArray(liveTestimonials)
+        ? liveTestimonials
+        : getTestimonialsFromFile().filter((t: any) => t.published !== false);
 
       return res.json({
         profile: profile || null,
@@ -1112,22 +1113,29 @@ async function startServer() {
       { url: `${DOMAIN}/cookies`, priority: '0.3', changefreq: 'yearly' },
     ];
 
+    const escapeXml = (str: string) =>
+      String(str || '').replace(/[<>&'"]/g, (ch) =>
+        ch === '<' ? '&lt;' : ch === '>' ? '&gt;' : ch === '&' ? '&amp;' : ch === "'" ? '&apos;' : '&quot;'
+      );
+    const todayDate = new Date().toISOString().split('T')[0];
+
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${staticRoutes
   .map(
     (r) => `  <url>
-    <loc>${r.url}</loc>
+    <loc>${escapeXml(r.url)}</loc>
     <changefreq>${r.changefreq}</changefreq>
     <priority>${r.priority}</priority>
   </url>`
   )
   .join('\n')}
 ${projects
+  .filter((p) => p?.slug)
   .map(
     (p) => `  <url>
-    <loc>${DOMAIN}/work/${p.slug}</loc>
-    <lastmod>${p.updated_at ? p.updated_at.split('T')[0] : '2026-10-08'}</lastmod>
+    <loc>${escapeXml(`${DOMAIN}/work/${p.slug}`)}</loc>
+    <lastmod>${p.updated_at ? escapeXml(p.updated_at.split('T')[0]) : todayDate}</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>`
@@ -1135,7 +1143,7 @@ ${projects
   .join('\n')}
 </urlset>`;
 
-    res.header('Content-Type', 'application/xml');
+    res.header('Content-Type', 'application/xml; charset=utf-8');
     return res.send(xml);
   });
 

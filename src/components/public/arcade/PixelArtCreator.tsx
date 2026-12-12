@@ -9,7 +9,6 @@ import {
   Trash2,
   Download,
   Grid,
-  Sparkles,
   Check,
   Copy,
   RotateCcw,
@@ -676,7 +675,7 @@ export const PixelArtCreator: React.FC = () => {
       {statusMessage && (
         <div className="p-3 rounded-2xl bg-blue-600 text-white text-xs font-semibold flex items-center justify-between shadow-lg shadow-blue-600/20 animate-in fade-in slide-in-from-top-2">
           <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-sky-200" />
+            <Check className="w-4 h-4 text-sky-200" />
             <span>{statusMessage}</span>
           </div>
           <button
@@ -1081,7 +1080,7 @@ export const PixelArtCreator: React.FC = () => {
           <div className="w-full max-w-md bg-white dark:bg-[#18181b] rounded-3xl p-6 border border-slate-200 dark:border-white/10 shadow-2xl space-y-4 text-left animate-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-white/10">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-blue-600 dark:text-sky-400" />
+                <Download className="w-4 h-4 text-blue-600 dark:text-sky-400" />
                 <span>Pixel Art PNG Export</span>
               </h3>
               <button

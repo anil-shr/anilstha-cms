@@ -49,11 +49,11 @@ export const ReactionRushGame: React.FC = () => {
   }, []);
 
   const getRating = (ms: number): { label: string; color: string; desc: string } => {
-    if (ms < 200) return { label: 'Godlike Reflexes', color: 'text-purple-500 dark:text-purple-400', desc: 'Faster than 99% of humans!' };
+    if (ms < 200) return { label: 'Godlike Reflexes', color: 'text-sky-500 dark:text-sky-400', desc: 'Faster than 99% of humans!' };
     if (ms < 240) return { label: 'Esports Pro', color: 'text-emerald-500 dark:text-emerald-400', desc: 'Lightning quick reflexes.' };
     if (ms < 280) return { label: 'Sharp & Agile', color: 'text-blue-500 dark:text-sky-400', desc: 'Well above average human speed.' };
     if (ms < 350) return { label: 'Good Reaction', color: 'text-amber-500 dark:text-amber-400', desc: 'Standard human reaction time.' };
-    return { label: 'Slow & Steady', color: 'text-slate-500 dark:text-slate-400', desc: 'A bit sluggish, have some coffee!' };
+    return { label: 'Slow & Steady', color: 'text-zinc-500 dark:text-zinc-400', desc: 'A bit sluggish, have some coffee!' };
   };
 
   const startRound = useCallback(() => {
@@ -226,7 +226,7 @@ export const ReactionRushGame: React.FC = () => {
               </p>
             </div>
             <div className="pt-2">
-              <span className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-blue-600 text-white font-bold text-sm shadow-lg shadow-blue-600/40">
+              <span className="inline-flex items-center gap-2 px-6 min-h-[44px] rounded-xl bg-blue-600 text-white font-bold text-sm shadow-lg shadow-blue-600/40">
                 <Play className="w-4 h-4 fill-white" />
                 <span>Click Anywhere to Start</span>
               </span>
@@ -358,7 +358,7 @@ export const ReactionRushGame: React.FC = () => {
             </div>
 
             <div className="pt-2">
-              <span className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-blue-600 hover:bg-blue-500 text-white font-bold text-sm shadow-xl shadow-blue-600/30">
+              <span className="inline-flex items-center gap-2 px-6 min-h-[44px] rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-sm shadow-xl shadow-blue-600/30">
                 <RotateCcw className="w-4 h-4" />
                 <span>Play Again (Retry 5 Rounds)</span>
               </span>
