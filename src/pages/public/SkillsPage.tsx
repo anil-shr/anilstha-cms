@@ -64,7 +64,7 @@ export const SkillsPage: React.FC = () => {
           </p>
 
           {skills.length > 0 && (
-            <div className="flex items-center gap-2 pt-4 overflow-x-auto pb-1">
+            <div className="flex items-center gap-2 pt-4 overflow-x-auto pb-1 no-scrollbar min-w-0 max-w-full">
               {categories.map((cat) => (
                 <button
                   key={cat}

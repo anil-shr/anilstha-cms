@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { updateSEO } from '../../lib/seo';
 import { useData } from '../../context/DataContext';
-import { getSiteCopy } from '../../lib/siteDefaults';
+import { getArcadeTools, getSiteCopy } from '../../lib/siteDefaults';
+import { ArcadeToolItem } from '../../types/database';
 import { playClick, playToggle } from '../../lib/soundEffects';
 import { NepaliDateConverter } from '../../components/public/NepaliDateConverter';
 import { ReactionRushGame } from '../../components/public/arcade/ReactionRushGame';
@@ -12,7 +13,6 @@ import {
   Gamepad2,
   Palette,
   Play,
-  RotateCcw,
   Sparkles,
   Volume2,
   VolumeX,
@@ -27,67 +27,249 @@ import {
   Lock,
   Unlock,
   Eye,
-  Download,
-  Share2,
   Code,
-  Flame,
   Cpu,
   Monitor,
   Zap,
   Grid,
+  Swords,
+  Wrench,
+  Globe,
+  ExternalLink,
 } from 'lucide-react';
+
+const getArcadeToolIcon = (iconName?: string): React.ComponentType<{ className?: string }> => {
+  switch ((iconName || '').toLowerCase()) {
+    case 'palette':
+      return Palette;
+    case 'zap':
+      return Zap;
+    case 'grid':
+      return Grid;
+    case 'swords':
+      return Swords;
+    case 'code':
+      return Code;
+    case 'trophy':
+      return Trophy;
+    case 'gamepad':
+      return Gamepad2;
+    case 'calendar':
+      return Calendar;
+    case 'wrench':
+      return Wrench;
+    case 'globe':
+      return Globe;
+    case 'external':
+      return ExternalLink;
+    case 'sparkles':
+    default:
+      return Sparkles;
+  }
+};
+
+const sanitizeToolUrl = (raw?: string): string | null => {
+  if (!raw || typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('/')
+  ) {
+    return trimmed;
+  }
+  return null;
+};
+
+const matchInitialToolId = (tools: ArcadeToolItem[]): string => {
+  if (tools.length === 0) return '';
+  if (typeof window !== 'undefined') {
+    const hash = window.location.hash.replace('#', '').toLowerCase();
+    const search = window.location.search.toLowerCase();
+    const pathname = window.location.pathname.toLowerCase();
+
+    const byId = tools.find((t) => t.id.toLowerCase() === hash);
+    if (byId) return byId.id;
+
+    const matchBuiltin = (key: string) =>
+      tools.find((t) => t.builtinKey?.toLowerCase() === key.toLowerCase());
+
+    if (hash.includes('reaction') || search.includes('reaction')) {
+      return matchBuiltin('REACTION')?.id || tools[0].id;
+    }
+    if (hash.includes('pixel') || search.includes('pixel')) {
+      return matchBuiltin('PIXEL')?.id || tools[0].id;
+    }
+    if (hash.includes('tic') || search.includes('tic')) {
+      return matchBuiltin('TICTACTOE')?.id || tools[0].id;
+    }
+    if (hash.includes('flex') || search.includes('flex')) {
+      return matchBuiltin('FLEXBOX')?.id || tools[0].id;
+    }
+    if (hash.includes('dino') || search.includes('dino')) {
+      return matchBuiltin('DINO')?.id || tools[0].id;
+    }
+    if (hash.includes('snake') || search.includes('snake')) {
+      return matchBuiltin('SNAKE')?.id || tools[0].id;
+    }
+    if (
+      hash.includes('date') ||
+      hash.includes('converter') ||
+      search.includes('date') ||
+      search.includes('converter') ||
+      pathname.includes('converter')
+    ) {
+      return matchBuiltin('DATE')?.id || tools[0].id;
+    }
+  }
+  return tools[0].id;
+};
 
 export const ArcadePage: React.FC = () => {
   const { siteSettings } = useData();
   const siteCopy = getSiteCopy(siteSettings);
 
+  const enabledTools = useMemo(
+    () => getArcadeTools(siteSettings).filter((t) => t.enabled),
+    [siteSettings]
+  );
+
+  const [activeToolId, setActiveToolId] = useState<string>(() =>
+    matchInitialToolId(enabledTools)
+  );
+
+  useEffect(() => {
+    if (enabledTools.length === 0) {
+      setActiveToolId('');
+      return;
+    }
+    if (!enabledTools.some((t) => t.id === activeToolId)) {
+      setActiveToolId(matchInitialToolId(enabledTools));
+    }
+  }, [enabledTools, activeToolId]);
+
   useEffect(() => {
     updateSEO({
       title: `${siteCopy.arcade_heading || 'Games & Creative Tools'} — Anil Shrestha`,
       description:
-        'Interactive designer arcade playground featuring Reaction Rush, Pixel Art Creator, Tic-Tac-Toe, CSS Flexbox Challenge, Chrome Dino Runner, Snake Game, Color Palette Studio, and Nepal BS Date Converter.',
+        siteCopy.arcade_subtitle ||
+        'Interactive designer arcade playground featuring creative utilities and browser mini-games.',
       canonicalUrl: 'https://anilshrestha11.com.np/arcade',
     });
-  }, [siteCopy.arcade_heading]);
+  }, [siteCopy.arcade_heading, siteCopy.arcade_subtitle]);
 
-  const [activeTab, setActiveTab] = useState<
-    'PALETTE' | 'DINO' | 'SNAKE' | 'REACTION' | 'PIXEL' | 'TICTACTOE' | 'FLEXBOX' | 'DATE'
-  >(() => {
-    if (typeof window !== 'undefined') {
-      const hash = window.location.hash.toLowerCase();
-      const search = window.location.search.toLowerCase();
-      if (hash.includes('reaction') || search.includes('reaction')) return 'REACTION';
-      if (hash.includes('pixel') || search.includes('pixel')) return 'PIXEL';
-      if (hash.includes('tic') || search.includes('tic')) return 'TICTACTOE';
-      if (hash.includes('flex') || search.includes('flex')) return 'FLEXBOX';
-      if (hash.includes('dino') || search.includes('dino')) return 'DINO';
-      if (hash.includes('snake') || search.includes('snake')) return 'SNAKE';
-      if (
-        hash.includes('date') ||
-        hash.includes('converter') ||
-        search.includes('date') ||
-        search.includes('converter') ||
-        window.location.pathname.includes('converter')
-      ) {
-        return 'DATE';
+  const activeTool = enabledTools.find((t) => t.id === activeToolId) || enabledTools[0];
+
+  const renderActiveTool = (item: ArcadeToolItem) => {
+    if (item.kind === 'builtin') {
+      switch (item.builtinKey) {
+        case 'PALETTE':
+          return <ColorPaletteStudio />;
+        case 'REACTION':
+          return <ReactionRushGame />;
+        case 'PIXEL':
+          return <PixelArtCreator />;
+        case 'TICTACTOE':
+          return <TicTacToeGame />;
+        case 'FLEXBOX':
+          return <FlexboxChallenge />;
+        case 'DINO':
+          return <DinoRunnerGame />;
+        case 'SNAKE':
+          return <SnakeGame />;
+        case 'DATE':
+          return <DateConverterTool />;
+        default:
+          return null;
       }
     }
-    return 'PALETTE';
-  });
 
-  const tabs = [
-    { id: 'PALETTE' as const, label: 'Color Palette Studio', icon: Palette },
-    { id: 'REACTION' as const, label: 'Reaction Rush', icon: Zap },
-    { id: 'PIXEL' as const, label: 'Pixel Art Creator', icon: Grid },
-    { id: 'TICTACTOE' as const, label: 'Tic-Tac-Toe', icon: Trophy },
-    { id: 'FLEXBOX' as const, label: 'Flexbox Challenge', icon: Code },
-    { id: 'DINO' as const, label: 'Chrome Dino Runner', icon: Play },
-    { id: 'SNAKE' as const, label: 'Snake Arcade', icon: Sparkles },
-    { id: 'DATE' as const, label: 'Nepal BS Date', icon: Calendar },
-  ];
+    const safeUrl = sanitizeToolUrl(item.url);
+
+    if (item.kind === 'embed' && safeUrl) {
+      return (
+        <div className="bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 sm:p-8 shadow-xs space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-zinc-200 dark:border-zinc-800">
+            <div>
+              <span className="text-xs font-mono uppercase tracking-widest text-blue-600 dark:text-sky-400 font-semibold block mb-1">
+                {item.category || 'Tool'} {item.badgeText ? `• ${item.badgeText}` : ''}
+              </span>
+              <h2 className="text-xl sm:text-2xl font-bold text-zinc-900 dark:text-white">
+                {item.label}
+              </h2>
+              {(item.subtitle || item.description) && (
+                <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 mt-1">
+                  {item.description || item.subtitle}
+                </p>
+              )}
+            </div>
+            <a
+              href={safeUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => playClick()}
+              className="min-h-[42px] px-4 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-xs font-bold text-zinc-800 dark:text-zinc-100 inline-flex items-center gap-1.5 shrink-0 self-start sm:self-auto"
+            >
+              <span>Open Fullscreen</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          </div>
+          <div className="rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-black/40">
+            <iframe
+              src={safeUrl}
+              title={item.label}
+              sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+              loading="lazy"
+              className="w-full h-[520px] sm:h-[600px] border-0"
+            />
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 sm:p-10 shadow-xs space-y-5">
+        <div className="flex items-start gap-4">
+          <div className="w-12 h-12 rounded-2xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+            {React.createElement(getArcadeToolIcon(item.icon), { className: 'w-6 h-6' })}
+          </div>
+          <div className="space-y-1.5 min-w-0">
+            <span className="text-xs font-mono uppercase tracking-widest text-blue-600 dark:text-sky-400 font-semibold block">
+              {item.category || 'Tool'} {item.badgeText ? `• ${item.badgeText}` : ''}
+            </span>
+            <h2 className="text-xl sm:text-2xl font-bold text-zinc-900 dark:text-white">
+              {item.label}
+            </h2>
+            {(item.description || item.subtitle) && (
+              <p className="text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed max-w-2xl">
+                {item.description || item.subtitle}
+              </p>
+            )}
+          </div>
+        </div>
+
+        {safeUrl ? (
+          <a
+            href={safeUrl}
+            target={safeUrl.startsWith('http') ? '_blank' : undefined}
+            rel={safeUrl.startsWith('http') ? 'noopener noreferrer' : undefined}
+            onClick={() => playClick()}
+            className="min-h-[44px] px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2 transition-colors"
+          >
+            <span>Launch {item.shortLabel || item.label}</span>
+            <ExternalLink className="w-4 h-4" />
+          </a>
+        ) : (
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 font-mono">
+            Launch URL not configured yet in Admin &rarr; Arcade &amp; Tools.
+          </p>
+        )}
+      </div>
+    );
+  };
 
   return (
-    <div className="min-h-screen py-10 sm:py-16 md:py-20 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto space-y-8 sm:space-y-10 text-zinc-900 dark:text-zinc-100 transition-colors text-left">
+    <div className="min-h-screen py-10 sm:py-16 md:py-20 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto space-y-6 sm:space-y-10 text-zinc-900 dark:text-zinc-100 transition-colors text-left">
       {/* Page Header */}
       <div className="max-w-3xl space-y-3">
         <p className="text-xs font-mono uppercase tracking-widest text-blue-600 dark:text-sky-400 font-semibold">
@@ -101,45 +283,87 @@ export const ArcadePage: React.FC = () => {
         </p>
       </div>
 
-      {/* Responsive Horizontal Tab Bar */}
-      <div className="w-full overflow-x-auto no-scrollbar py-1">
-        <div className="flex items-center gap-1.5 p-1.5 rounded-2xl bg-zinc-100 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 shadow-xs w-max min-w-full sm:min-w-0 sm:justify-start">
-          {tabs.map((tab) => {
-            const Icon = tab.icon;
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => {
-                  playClick();
-                  setActiveTab(tab.id);
-                }}
-                className={`flex items-center gap-2 px-3.5 sm:px-4 min-h-[42px] rounded-xl text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                  isActive
-                    ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/25'
-                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-zinc-800'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
+      {enabledTools.length === 0 ? (
+        <div className="bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 rounded-2xl p-10 text-center space-y-2">
+          <Gamepad2 className="w-8 h-8 text-blue-600 dark:text-sky-400 mx-auto" />
+          <h2 className="text-lg font-bold text-zinc-900 dark:text-white">
+            Stay tuned — games &amp; tools are being updated.
+          </h2>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            Interactive tools enabled in the studio dashboard will appear here automatically.
+          </p>
         </div>
-      </div>
+      ) : (
+        <>
+          {/* Mobile Quick Switcher Dropdown (<640px) */}
+          <div className="sm:hidden space-y-2">
+            <label
+              htmlFor="arcade-mobile-switcher"
+              className="text-[11px] font-mono uppercase tracking-wider text-zinc-500 dark:text-zinc-400 font-semibold block"
+            >
+              Switch Game or Tool ({enabledTools.length})
+            </label>
+            <select
+              id="arcade-mobile-switcher"
+              value={activeTool?.id || ''}
+              onChange={(e) => {
+                playClick();
+                setActiveToolId(e.target.value);
+              }}
+              className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 text-sm font-semibold text-zinc-900 dark:text-white focus:border-blue-500 focus:outline-none"
+            >
+              {enabledTools.map((tool) => (
+                <option key={tool.id} value={tool.id}>
+                  {tool.category ? `[${tool.category}] ` : ''}
+                  {tool.label}
+                </option>
+              ))}
+            </select>
+          </div>
 
-      {/* Active Tool/Game Container */}
-      <div className="w-full">
-        {activeTab === 'PALETTE' && <ColorPaletteStudio />}
-        {activeTab === 'REACTION' && <ReactionRushGame />}
-        {activeTab === 'PIXEL' && <PixelArtCreator />}
-        {activeTab === 'TICTACTOE' && <TicTacToeGame />}
-        {activeTab === 'FLEXBOX' && <FlexboxChallenge />}
-        {activeTab === 'DINO' && <DinoRunnerGame />}
-        {activeTab === 'SNAKE' && <SnakeGame />}
-        {activeTab === 'DATE' && <DateConverterTool />}
-      </div>
+          {/* Horizontal Tab Strip (Tablet & Desktop, plus compact swipe strip on mobile if desired) */}
+          <div className="w-full overflow-x-auto no-scrollbar py-1">
+            <div className="flex items-center gap-1.5 p-1.5 rounded-2xl bg-zinc-100 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 shadow-xs w-max min-w-full sm:min-w-0 sm:justify-start">
+              {enabledTools.map((tool) => {
+                const Icon = getArcadeToolIcon(tool.icon);
+                const isActive = activeTool?.id === tool.id;
+                return (
+                  <button
+                    key={tool.id}
+                    type="button"
+                    onClick={() => {
+                      playClick();
+                      setActiveToolId(tool.id);
+                    }}
+                    className={`flex items-center gap-2 px-3.5 sm:px-4 min-h-[42px] rounded-xl text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                      isActive
+                        ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/25'
+                        : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-zinc-800'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                    <span>{tool.shortLabel || tool.label}</span>
+                    {tool.badgeText && (
+                      <span
+                        className={`text-[10px] px-1.5 py-0.5 rounded font-bold uppercase ${
+                          isActive
+                            ? 'bg-white/20 text-white'
+                            : 'bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-sky-300'
+                        }`}
+                      >
+                        {tool.badgeText}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Active Tool/Game Container */}
+          <div className="w-full">{activeTool && renderActiveTool(activeTool)}</div>
+        </>
+      )}
     </div>
   );
 };

@@ -28,6 +28,8 @@ import { NotFoundPage } from './pages/public/NotFoundPage';
 import { SitemapPage } from './pages/public/SitemapPage';
 import { RobotsPage } from './pages/public/RobotsPage';
 import { ResumePage } from './pages/public/ResumePage';
+import { BlogPage } from './pages/public/BlogPage';
+import { BlogPostDetailPage } from './pages/public/BlogPostDetailPage';
 
 // Admin Pages
 import { AdminLoginPage } from './pages/admin/AdminLoginPage';
@@ -45,6 +47,8 @@ import { AnalyticsDashboardPage } from './pages/admin/AnalyticsDashboardPage';
 import { InquiriesPage } from './pages/admin/InquiriesPage';
 import { TestimonialsManagerPage } from './pages/admin/TestimonialsManagerPage';
 import { SiteContentManagerPage } from './pages/admin/SiteContentManagerPage';
+import { BlogManagerPage } from './pages/admin/BlogManagerPage';
+import { ArcadeManagerPage } from './pages/admin/ArcadeManagerPage';
 
 export default function App() {
   const { path } = useRouter();
@@ -135,6 +139,16 @@ export default function App() {
     if (normalizedPath === '/admin/content') {
       return <SiteContentManagerPage />;
     }
+    if (normalizedPath === '/admin/arcade') {
+      return <ArcadeManagerPage />;
+    }
+    if (
+      normalizedPath === '/admin/blog' ||
+      normalizedPath === '/admin/blog/new' ||
+      normalizedPath.startsWith('/admin/blog/')
+    ) {
+      return <BlogManagerPage />;
+    }
     if (normalizedPath === '/admin/settings') {
       return <SettingsPage />;
     }
@@ -167,6 +181,8 @@ export default function App() {
     if (normalizedPath === '/about') return <AboutPage />;
     if (normalizedPath === '/work') return <WorkPage />;
     if (normalizedPath.startsWith('/work/')) return <ProjectDetailPage />;
+    if (normalizedPath === '/blog') return <BlogPage />;
+    if (normalizedPath.startsWith('/blog/')) return <BlogPostDetailPage />;
     if (normalizedPath === '/services') return <ServicesPage />;
     if (normalizedPath === '/skills') return <SkillsPage />;
     if (

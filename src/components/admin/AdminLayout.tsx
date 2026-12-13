@@ -27,6 +27,9 @@ import {
   Moon,
   LayoutList,
   RefreshCw,
+  BookOpen,
+  Gamepad2,
+  AlertTriangle,
 } from 'lucide-react';
 
 export const AdminLayout: React.FC<{
@@ -43,6 +46,8 @@ export const AdminLayout: React.FC<{
     isCloudConnected,
     contactMessages,
     siteSettings,
+    lastSyncError,
+    clearSyncError,
   } = useData();
   const { theme, toggleTheme } = useTheme();
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
@@ -78,6 +83,7 @@ export const AdminLayout: React.FC<{
       group: 'Site Architecture & Words',
       items: [
         { label: 'Site Content & Order', to: '/admin/content', icon: LayoutList },
+        { label: 'Arcade & Tools', to: '/admin/arcade', icon: Gamepad2 },
         { label: 'Profile & Hero CTA', to: '/admin/profile', icon: User },
         { label: 'Social Links', to: '/admin/social-links', icon: Share2 },
       ],
@@ -86,6 +92,7 @@ export const AdminLayout: React.FC<{
       group: 'CMS Collections',
       items: [
         { label: 'Projects Archive', to: '/admin/projects', icon: Briefcase },
+        { label: 'Blog Posts', to: '/admin/blog', icon: BookOpen },
         { label: 'Services', to: '/admin/services', icon: Layers },
         { label: 'Testimonials', to: '/admin/testimonials', icon: Quote },
         { label: 'Skills & Tools', to: '/admin/skills', icon: Wrench },
@@ -164,7 +171,8 @@ export const AdminLayout: React.FC<{
                   const Icon = item.icon;
                   const isActive =
                     path === item.to ||
-                    (item.to === '/admin/projects' && path.startsWith('/admin/projects'));
+                    (item.to === '/admin/projects' && path.startsWith('/admin/projects')) ||
+                    (item.to === '/admin/blog' && path.startsWith('/admin/blog'));
                   return (
                     <Link
                       key={item.to}
@@ -317,7 +325,8 @@ export const AdminLayout: React.FC<{
                   const Icon = item.icon;
                   const isActive =
                     path === item.to ||
-                    (item.to === '/admin/projects' && path.startsWith('/admin/projects'));
+                    (item.to === '/admin/projects' && path.startsWith('/admin/projects')) ||
+                    (item.to === '/admin/blog' && path.startsWith('/admin/blog'));
                   return (
                     <Link
                       key={item.to}
@@ -365,16 +374,16 @@ export const AdminLayout: React.FC<{
       {/* Main Content Area */}
       <main className="flex-1 flex flex-col min-h-screen overflow-x-hidden bg-[#f8fafc] dark:bg-[#121212] transition-colors duration-200">
         {/* Top bar inside dashboard */}
-        <header className="bg-white/90 dark:bg-[#18181b]/90 backdrop-blur-md border-b border-slate-200 dark:border-white/10 px-6 py-4 flex items-center justify-between gap-4 sticky top-0 z-30 transition-colors">
-          <h1 className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">
+        <header className="bg-white/90 dark:bg-[#18181b]/90 backdrop-blur-md border-b border-slate-200 dark:border-white/10 px-4 sm:px-6 py-3 sm:py-4 flex flex-wrap items-center justify-between gap-3 md:sticky md:top-0 z-30 transition-colors">
+          <h1 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white tracking-tight min-w-0 truncate">
             {title}
           </h1>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
             <button
               type="button"
               onClick={toggleTheme}
-              className="hidden sm:inline-flex p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 border border-slate-200 dark:border-white/10 transition-colors"
+              className="hidden sm:inline-flex p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 border border-slate-200 dark:border-white/10 transition-colors cursor-pointer"
               title={`Toggle ${theme === 'dark' ? 'Light' : 'Dark'} mode`}
             >
               {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-700" />}
@@ -382,7 +391,7 @@ export const AdminLayout: React.FC<{
             {actionButton || (
               <Link
                 to="/admin/projects/new"
-                className="px-3.5 py-1.5 text-xs font-bold rounded-lg text-white bg-blue-600 hover:bg-blue-500 shadow-md shadow-blue-600/30 transition-all inline-flex items-center gap-1.5"
+                className="px-3.5 py-2 text-xs font-bold rounded-lg text-white bg-blue-600 hover:bg-blue-500 shadow-md shadow-blue-600/30 transition-all inline-flex items-center gap-1.5 min-h-[38px]"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>New Project</span>
@@ -392,7 +401,28 @@ export const AdminLayout: React.FC<{
         </header>
 
         {/* Content Body */}
-        <div className="p-4 sm:p-6 md:p-8 flex-1 max-w-7xl w-full mx-auto">{children}</div>
+        <div className="p-4 sm:p-6 md:p-8 flex-1 max-w-7xl w-full mx-auto">
+          {lastSyncError && (
+            <div className="mb-5 p-3.5 sm:p-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/50 text-xs text-amber-900 dark:text-amber-200 flex items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                <div className="space-y-0.5">
+                  <span className="font-bold block">Cloud Sync Warning</span>
+                  <p className="leading-relaxed">{lastSyncError}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={clearSyncError}
+                className="p-1.5 rounded-lg text-amber-700 dark:text-amber-300 hover:bg-amber-200/50 dark:hover:bg-white/10 cursor-pointer shrink-0"
+                aria-label="Dismiss sync warning"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+          {children}
+        </div>
       </main>
     </div>
   );

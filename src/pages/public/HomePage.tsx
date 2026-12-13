@@ -20,12 +20,14 @@ import {
   X,
   FileText,
   Download,
+  BookOpen,
 } from 'lucide-react';
 
 export const HomePage: React.FC = () => {
   const {
     profile,
     projects,
+    blogPosts,
     services,
     skills,
     socialLinks,
@@ -54,6 +56,19 @@ export const HomePage: React.FC = () => {
   const publishedProjects = useMemo(
     () => projects.filter((p) => p.published),
     [projects]
+  );
+
+  const publishedBlogPosts = useMemo(
+    () =>
+      (blogPosts || [])
+        .filter((b) => b.published)
+        .sort((a, b) => {
+          if (a.featured !== b.featured) return a.featured ? -1 : 1;
+          const dateA = new Date(a.published_at || a.created_at || 0).getTime();
+          const dateB = new Date(b.published_at || b.created_at || 0).getTime();
+          return dateB - dateA;
+        }),
+    [blogPosts]
   );
 
   const activeServices = useMemo(
@@ -207,7 +222,7 @@ export const HomePage: React.FC = () => {
                 </div>
 
                 {publishedProjects.length > 0 && (
-                  <div className="flex items-center gap-2 pt-2 overflow-x-auto pb-1">
+                  <div className="flex items-center gap-2 pt-2 overflow-x-auto pb-1 no-scrollbar min-w-0 max-w-full">
                     {categories.map((cat) => (
                       <button
                         key={cat}
@@ -338,6 +353,114 @@ export const HomePage: React.FC = () => {
                           className="min-h-[40px] px-2 -mr-2 rounded-lg inline-flex items-center gap-1 text-xs font-bold text-blue-600 dark:text-sky-400 hover:underline"
                         >
                           <span>{siteCopy.projects_case_study_label}</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </Link>
+                      </div>
+                    </SpotlightCard>
+                  ))}
+                </div>
+              )}
+            </Reveal>
+          </section>
+        );
+
+      case 'blog':
+        return (
+          <section
+            key="blog"
+            className="py-16 sm:py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-t border-zinc-200/80 dark:border-white/10"
+          >
+            <Reveal>
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8 sm:mb-10">
+                <div>
+                  <p className="text-xs font-mono uppercase tracking-widest font-semibold text-blue-600 dark:text-sky-400">
+                    {siteCopy.home_blog_eyebrow}
+                  </p>
+                  <h2 className="text-2xl sm:text-4xl font-bold text-zinc-950 dark:text-white tracking-tight mt-1">
+                    {siteCopy.home_blog_heading}
+                  </h2>
+                  <p className="text-zinc-600 dark:text-zinc-400 text-sm mt-1 max-w-xl">
+                    {siteCopy.home_blog_subtitle}
+                  </p>
+                </div>
+                <Link
+                  to="/blog"
+                  onClick={() => playClick()}
+                  className="min-h-[44px] inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-sky-400 hover:underline self-start sm:self-auto"
+                >
+                  <span>{siteCopy.home_blog_view_all_label}</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+
+              {isLoading && publishedBlogPosts.length === 0 ? (
+                <p className="text-xs font-mono text-zinc-500 dark:text-zinc-400 py-6">
+                  {siteCopy.empty_loading_text}
+                </p>
+              ) : publishedBlogPosts.length === 0 ? (
+                <div className="rounded-2xl bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-white/10 p-8 text-center space-y-2">
+                  <BookOpen className="w-6 h-6 text-blue-600 dark:text-sky-400 mx-auto" />
+                  <p className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
+                    {siteCopy.empty_stay_tuned_blog}
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  {publishedBlogPosts.slice(0, 3).map((post) => (
+                    <SpotlightCard key={post.id} className="group flex flex-col justify-between">
+                      <div>
+                        <Link
+                          to={`/blog/${post.slug}`}
+                          onClick={() => playClick()}
+                          className="block aspect-[16/10] overflow-hidden bg-zinc-100 dark:bg-zinc-900 border-b border-zinc-200 dark:border-white/10"
+                        >
+                          {post.cover_image_url ? (
+                            <img
+                              src={post.cover_image_url}
+                              alt={post.alt_text || post.title}
+                              loading="lazy"
+                              className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex flex-col items-center justify-center gap-1 text-zinc-400 bg-gradient-to-br from-blue-600/10 to-transparent">
+                              <BookOpen className="w-6 h-6 text-blue-600 dark:text-sky-400" />
+                              <span className="text-[11px] font-mono uppercase">{post.category}</span>
+                            </div>
+                          )}
+                        </Link>
+                        <div className="p-5 space-y-2 text-left">
+                          <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
+                            <span className="text-blue-600 dark:text-sky-400 font-semibold uppercase tracking-wider truncate">
+                              {post.category}
+                            </span>
+                            <span className="shrink-0 tabular-nums">{post.reading_time || 3} min read</span>
+                          </div>
+                          <h3 className="text-base font-bold text-zinc-950 dark:text-white group-hover:text-blue-600 dark:group-hover:text-sky-400 transition-colors leading-snug">
+                            <Link to={`/blog/${post.slug}`} onClick={() => playClick()}>
+                              {post.title}
+                            </Link>
+                          </h3>
+                          <p className="text-xs text-zinc-600 dark:text-zinc-400 line-clamp-2 leading-relaxed">
+                            {post.excerpt}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="px-5 pb-4 pt-2 border-t border-zinc-100 dark:border-white/10 flex items-center justify-between text-xs">
+                        <span className="text-zinc-500 dark:text-zinc-400 font-mono truncate">
+                          {post.published_at || post.created_at
+                            ? new Date(post.published_at || post.created_at || '').toLocaleDateString(undefined, {
+                                month: 'short',
+                                day: 'numeric',
+                                year: 'numeric',
+                              })
+                            : 'Article'}
+                        </span>
+                        <Link
+                          to={`/blog/${post.slug}`}
+                          onClick={() => playClick()}
+                          className="min-h-[38px] px-2 -mr-2 rounded-lg inline-flex items-center gap-1 font-bold text-blue-600 dark:text-sky-400 hover:underline shrink-0"
+                        >
+                          <span>Read More</span>
                           <ArrowRight className="w-3.5 h-3.5" />
                         </Link>
                       </div>

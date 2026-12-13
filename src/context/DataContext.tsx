@@ -14,6 +14,7 @@ import {
   ActivityLogEntry,
   DatabaseSnapshot,
   Testimonial,
+  BlogPost,
 } from '../types/database';
 import {
   getSupabaseClient,
@@ -34,9 +35,12 @@ interface DataContextType {
   siteSettings: SiteSettings;
   contactMessages: ContactMessage[];
   testimonials: Testimonial[];
+  blogPosts: BlogPost[];
   isLoading: boolean;
   isAuthChecking: boolean;
   isCloudConnected: boolean;
+  lastSyncError: string | null;
+  clearSyncError: () => void;
   user: AuthUser | null;
   isAdmin: boolean;
   login: (email: string, pass: string) => Promise<{ success: boolean; error?: string }>;
@@ -63,6 +67,11 @@ interface DataContextType {
   toggleTestimonialPublish: (id: string) => Promise<boolean>;
   toggleTestimonialFeatured: (id: string) => Promise<boolean>;
   reorderTestimonials: (newOrder: Testimonial[]) => Promise<boolean>;
+  saveBlogPost: (post: BlogPost) => Promise<boolean>;
+  deleteBlogPost: (id: string) => Promise<boolean>;
+  toggleBlogPostPublish: (id: string) => Promise<boolean>;
+  toggleBlogPostFeature: (id: string) => Promise<boolean>;
+  reorderBlogPosts: (newOrder: BlogPost[]) => Promise<boolean>;
   addMediaItem: (item: MediaItem) => Promise<boolean>;
   deleteMediaItem: (id: string) => Promise<boolean>;
   uploadMediaFile: (file: File) => Promise<{ success: boolean; item?: MediaItem; error?: string }>;
@@ -80,6 +89,7 @@ interface DataContextType {
   createDatabaseSnapshot: () => DatabaseSnapshot;
   restoreDatabaseSnapshot: (snapshot: DatabaseSnapshot) => Promise<{ success: boolean; message: string }>;
   // Supabase Global Sync methods
+  refreshData: () => Promise<void>;
   pushAllToSupabase: () => Promise<{ success: boolean; message: string }>;
   pullFromSupabase: () => Promise<{ success: boolean; message: string }>;
   refreshInquiries: () => Promise<ContactMessage[]>;
@@ -100,6 +110,7 @@ const STORAGE_KEYS = {
   SETTINGS: 'as_portfolio_settings',
   MESSAGES: 'as_portfolio_messages',
   TESTIMONIALS: 'as_portfolio_testimonials',
+  BLOG_POSTS: 'as_portfolio_blog_posts',
   AUTH: 'as_portfolio_auth_user',
   COOKIES: 'as_portfolio_cookie_consent',
   ACTIVITY_LOGS: 'as_portfolio_activity_logs',
@@ -159,6 +170,7 @@ function applyExtendedSettings(raw: any): Partial<SiteSettings> {
     nav_items: raw.nav_items ?? ext.nav_items ?? undefined,
     home_sections: raw.home_sections ?? ext.home_sections ?? undefined,
     hero_tools: raw.hero_tools ?? ext.hero_tools ?? undefined,
+    arcade_tools: raw.arcade_tools ?? ext.arcade_tools ?? undefined,
     site_copy: raw.site_copy ?? ext.site_copy ?? undefined,
   };
 }
@@ -184,6 +196,7 @@ function buildDbSettingsPayload(sett: SiteSettings) {
     nav_items: sett.nav_items,
     home_sections: sett.home_sections,
     hero_tools: sett.hero_tools,
+    arcade_tools: sett.arcade_tools,
     site_copy: sett.site_copy,
   };
   return {
@@ -251,10 +264,14 @@ function readSafeObject<T>(key: string, fallback: T): T {
   }
 }
 
-async function getAuthToken(): Promise<string | null> {
+async function getAuthToken(forceRefresh = false): Promise<string | null> {
   try {
     const client = getSupabaseClient();
     if (!client) return null;
+    if (forceRefresh) {
+      const { data } = await client.auth.refreshSession();
+      if (data?.session?.access_token) return data.session.access_token;
+    }
     const { data: { session } } = await client.auth.getSession();
     return session?.access_token || null;
   } catch {
@@ -263,19 +280,24 @@ async function getAuthToken(): Promise<string | null> {
 }
 
 async function apiPost(endpoint: string, body: any): Promise<any> {
-  const token = await getAuthToken();
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
+  let token = await getAuthToken(false);
+  const doPost = async (bearer: string | null) => {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    if (bearer) headers['Authorization'] = `Bearer ${bearer}`;
+    return fetch(endpoint, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+    });
   };
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
 
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(body),
-  });
+  let res = await doPost(token);
+  if (res.status === 401) {
+    token = await getAuthToken(true);
+    if (token) res = await doPost(token);
+  }
   if (!res.ok) {
     const errData = await res.json().catch(() => ({}));
     throw new Error(errData.error || `Request failed with status ${res.status}`);
@@ -284,18 +306,25 @@ async function apiPost(endpoint: string, body: any): Promise<any> {
 }
 
 async function apiFetch(endpoint: string, init?: RequestInit): Promise<any> {
-  const token = await getAuthToken();
-  const headers: Record<string, string> = {
-    ...(init?.headers as Record<string, string> || {}),
+  let token = await getAuthToken(false);
+  const doFetch = async (bearer: string | null) => {
+    const headers: Record<string, string> = {
+      ...((init?.headers as Record<string, string>) || {}),
+    };
+    if (bearer && !headers['Authorization']) {
+      headers['Authorization'] = `Bearer ${bearer}`;
+    }
+    return fetch(endpoint, {
+      ...init,
+      headers,
+    });
   };
-  if (token && !headers['Authorization']) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
 
-  const res = await fetch(endpoint, {
-    ...init,
-    headers,
-  });
+  let res = await doFetch(token);
+  if (res.status === 401) {
+    token = await getAuthToken(true);
+    if (token) res = await doFetch(token);
+  }
   if (!res.ok) {
     const errData = await res.json().catch(() => ({}));
     throw new Error(errData.error || `Request failed with status ${res.status}`);
@@ -344,6 +373,10 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     readSafeArray<Testimonial>(STORAGE_KEYS.TESTIMONIALS)
   );
 
+  const [blogPosts, setBlogPosts] = useState<BlogPost[]>(() =>
+    readSafeArray<BlogPost>(STORAGE_KEYS.BLOG_POSTS)
+  );
+
   const [user, setUser] = useState<AuthUser | null>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.AUTH);
@@ -370,6 +403,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isAuthChecking, setIsAuthChecking] = useState<boolean>(true);
   const [isCloudConnected, setIsCloudConnected] = useState<boolean>(true);
+  const [lastSyncError, setLastSyncError] = useState<string | null>(null);
+
+  const clearSyncError = () => setLastSyncError(null);
 
   // Sync to localStorage as offline cache
   useEffect(() => {
@@ -414,6 +450,10 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [testimonials]);
 
   useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.BLOG_POSTS, JSON.stringify(blogPosts));
+  }, [blogPosts]);
+
+  useEffect(() => {
     if (user) {
       localStorage.setItem(STORAGE_KEYS.AUTH, JSON.stringify(user));
     } else {
@@ -429,82 +469,110 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.setItem(STORAGE_KEYS.ACTIVITY_LOGS, JSON.stringify(activityLogs));
   }, [activityLogs]);
 
+  const applyApiPayload = (apiData: any) => {
+    if (!apiData) return;
+    if (apiData.profile) setProfile((prev) => ({ ...prev, ...apiData.profile }));
+    if (Array.isArray(apiData.projects)) setProjects(apiData.projects.map(normalizeProject));
+    if (Array.isArray(apiData.services)) setServices(apiData.services);
+    if (Array.isArray(apiData.skills)) setSkills(apiData.skills);
+    if (Array.isArray(apiData.experience)) setExperience(apiData.experience);
+    if (Array.isArray(apiData.socialLinks)) setSocialLinks(apiData.socialLinks);
+    if (Array.isArray(apiData.media)) setMedia(apiData.media);
+    if (apiData.siteSettings) {
+      setSiteSettings({
+        ...DEFAULT_SITE_SETTINGS,
+        ...applyExtendedSettings(apiData.siteSettings),
+      });
+    }
+    if (Array.isArray(apiData.contactMessages)) setContactMessages(apiData.contactMessages);
+    if (Array.isArray(apiData.testimonials)) setTestimonials(apiData.testimonials);
+    if (Array.isArray(apiData.blogPosts)) setBlogPosts(apiData.blogPosts);
+  };
+
+  const loadAdminBootstrap = async () => {
+    try {
+      const adminData = await apiFetch('/api/admin/bootstrap', { cache: 'no-store' });
+      applyApiPayload(adminData);
+      setIsCloudConnected(true);
+      setLastSyncError(null);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const loadLiveState = async () => {
+    setIsLoading(true);
+    try {
+      try {
+        const res = await fetch('/api/data', { cache: 'no-store' });
+        if (res.ok) {
+          const apiData = await res.json();
+          applyApiPayload(apiData);
+          setIsCloudConnected(true);
+          return;
+        }
+      } catch (err) {
+        console.warn('[DataContext] /api/data initial load notice, trying direct client:', err);
+      }
+
+      const client = getSupabaseClient();
+      if (client) {
+        try {
+          const [
+            { data: profData },
+            { data: projData },
+            { data: srvData },
+            { data: skData },
+            { data: expData },
+            { data: socData },
+            { data: settsData },
+            { data: msgData },
+            testiRes,
+            blogRes,
+          ] = await Promise.all([
+            client.from('profiles').select('*').limit(1).maybeSingle(),
+            client.from('projects').select('*').order('sort_order', { ascending: true }),
+            client.from('services').select('*').order('sort_order', { ascending: true }),
+            client.from('skills').select('*').order('sort_order', { ascending: true }),
+            client.from('experience').select('*').order('sort_order', { ascending: true }),
+            client.from('social_links').select('*').order('sort_order', { ascending: true }),
+            client.from('site_settings').select('*').order('updated_at', { ascending: false }).limit(1).maybeSingle(),
+            client.from('contact_messages').select('*').order('created_at', { ascending: false }),
+            client.from('testimonials').select('*').order('sort_order', { ascending: true }).then((r) => r, () => ({ data: null })),
+            client.from('blog_posts').select('*').order('sort_order', { ascending: true }).order('published_at', { ascending: false }).then((r) => r, () => ({ data: null })),
+          ]);
+
+          if (profData) setProfile((prev) => ({ ...prev, ...profData }));
+          if (Array.isArray(projData)) setProjects(projData.map(normalizeProject));
+          if (Array.isArray(srvData)) setServices(srvData);
+          if (Array.isArray(skData)) setSkills(skData);
+          if (Array.isArray(expData)) setExperience(expData);
+          if (Array.isArray(socData)) setSocialLinks(socData);
+          if (settsData) {
+            setSiteSettings({
+              ...DEFAULT_SITE_SETTINGS,
+              ...applyExtendedSettings(settsData),
+            });
+          }
+          if (Array.isArray(msgData)) setContactMessages(msgData);
+          const liveTesti = (testiRes as any)?.data;
+          if (Array.isArray(liveTesti)) setTestimonials(liveTesti);
+          const liveBlogs = (blogRes as any)?.data;
+          if (Array.isArray(liveBlogs)) setBlogPosts(liveBlogs);
+          setIsCloudConnected(true);
+        } catch (directErr) {
+          console.warn('[DataContext] Direct Supabase read notice:', directErr);
+          setIsCloudConnected(false);
+        }
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   // Load from Supabase (via backend /api/data and direct Supabase fallback) on mount and subscribe to Realtime
   useEffect(() => {
-    const loadLiveState = async () => {
-      setIsLoading(true);
-      try {
-        try {
-          // 1. Primary path: query live unified backend data endpoint (guaranteed Supabase sync)
-          const res = await fetch('/api/data');
-          if (res.ok) {
-            const apiData = await res.json();
-            if (apiData.profile) setProfile((prev) => ({ ...prev, ...apiData.profile }));
-            if (Array.isArray(apiData.projects)) setProjects(apiData.projects.map(normalizeProject));
-            if (Array.isArray(apiData.services)) setServices(apiData.services);
-            if (Array.isArray(apiData.skills)) setSkills(apiData.skills);
-            if (Array.isArray(apiData.experience)) setExperience(apiData.experience);
-            if (Array.isArray(apiData.socialLinks)) setSocialLinks(apiData.socialLinks);
-            if (Array.isArray(apiData.media)) setMedia(apiData.media);
-            if (apiData.siteSettings) {
-              setSiteSettings((prev) => ({ ...prev, ...applyExtendedSettings(apiData.siteSettings) }));
-            }
-            if (Array.isArray(apiData.contactMessages)) setContactMessages(apiData.contactMessages);
-            if (Array.isArray(apiData.testimonials)) setTestimonials(apiData.testimonials);
-            setIsCloudConnected(true);
-            return;
-          }
-        } catch (err) {
-          console.warn('[DataContext] /api/data initial load notice, trying direct client:', err);
-        }
-
-        // 2. Secondary fallback: direct Supabase Client
-        const client = getSupabaseClient();
-        if (client) {
-          try {
-            const [
-              { data: profData },
-              { data: projData },
-              { data: srvData },
-              { data: skData },
-              { data: expData },
-              { data: socData },
-              { data: settsData },
-              { data: msgData },
-              testiRes,
-            ] = await Promise.all([
-              client.from('profiles').select('*').limit(1).maybeSingle(),
-              client.from('projects').select('*').order('sort_order', { ascending: true }),
-              client.from('services').select('*').order('sort_order', { ascending: true }),
-              client.from('skills').select('*').order('sort_order', { ascending: true }),
-              client.from('experience').select('*').order('sort_order', { ascending: true }),
-              client.from('social_links').select('*').order('sort_order', { ascending: true }),
-              client.from('site_settings').select('*').order('updated_at', { ascending: false }).limit(1).maybeSingle(),
-              client.from('contact_messages').select('*').order('created_at', { ascending: false }),
-              client.from('testimonials').select('*').order('sort_order', { ascending: true }).then((r) => r, () => ({ data: null })),
-            ]);
-
-            if (profData) setProfile((prev) => ({ ...prev, ...profData }));
-            if (Array.isArray(projData)) setProjects(projData.map(normalizeProject));
-            if (Array.isArray(srvData)) setServices(srvData);
-            if (Array.isArray(skData)) setSkills(skData);
-            if (Array.isArray(expData)) setExperience(expData);
-            if (Array.isArray(socData)) setSocialLinks(socData);
-            if (settsData) setSiteSettings((prev) => ({ ...prev, ...applyExtendedSettings(settsData) }));
-            if (Array.isArray(msgData)) setContactMessages(msgData);
-            const liveTesti = (testiRes as any)?.data;
-            if (Array.isArray(liveTesti)) setTestimonials(liveTesti);
-            setIsCloudConnected(true);
-          } catch (directErr) {
-            console.warn('[DataContext] Direct Supabase read notice:', directErr);
-            setIsCloudConnected(false);
-          }
-        }
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
     loadLiveState();
 
     // Setup Supabase Realtime channel for live public synchronization
@@ -651,7 +719,28 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             { event: '*', schema: 'public', table: 'site_settings' },
             (payload) => {
               if (payload.eventType === 'UPDATE' || payload.eventType === 'INSERT') {
-                setSiteSettings((prev) => ({ ...prev, ...applyExtendedSettings(payload.new) }));
+                setSiteSettings({
+                  ...DEFAULT_SITE_SETTINGS,
+                  ...applyExtendedSettings(payload.new),
+                });
+              }
+            }
+          )
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'blog_posts' },
+            (payload) => {
+              if (payload.eventType === 'INSERT') {
+                setBlogPosts((prev) => {
+                  const item = payload.new as BlogPost;
+                  return prev.some((b) => b.id === item.id) ? prev : [item, ...prev];
+                });
+              } else if (payload.eventType === 'UPDATE') {
+                setBlogPosts((prev) =>
+                  prev.map((b) => (b.id === payload.new.id ? (payload.new as BlogPost) : b))
+                );
+              } else if (payload.eventType === 'DELETE') {
+                setBlogPosts((prev) => prev.filter((b) => b.id !== payload.old.id));
               }
             }
           )
@@ -681,6 +770,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (e.key === STORAGE_KEYS.SETTINGS) setSiteSettings(JSON.parse(e.newValue));
         if (e.key === STORAGE_KEYS.MESSAGES) setContactMessages(JSON.parse(e.newValue));
         if (e.key === STORAGE_KEYS.TESTIMONIALS) setTestimonials(JSON.parse(e.newValue));
+        if (e.key === STORAGE_KEYS.BLOG_POSTS) setBlogPosts(JSON.parse(e.newValue));
         if (e.key === STORAGE_KEYS.AUTH) setUser(JSON.parse(e.newValue));
         if (e.key === STORAGE_KEYS.ACTIVITY_LOGS) setActivityLogs(JSON.parse(e.newValue));
       } catch (err) {
@@ -713,6 +803,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
           try {
             localStorage.setItem(STORAGE_KEYS.AUTH, JSON.stringify(authUser));
           } catch {}
+          loadAdminBootstrap().catch(() => {});
         } else {
           setUser(null);
           try {
@@ -737,6 +828,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         try {
           localStorage.setItem(STORAGE_KEYS.AUTH, JSON.stringify(authUser));
         } catch {}
+        loadAdminBootstrap().catch(() => {});
       } else {
         setUser(null);
         try {
@@ -792,6 +884,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       };
       localStorage.setItem(STORAGE_KEYS.AUTH, JSON.stringify(authUser));
       setUser(authUser);
+      await loadAdminBootstrap().catch(() => {});
       return { success: true };
     } catch {
       return {
@@ -830,7 +923,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const createDatabaseSnapshot = (): DatabaseSnapshot => {
     const snapshot: DatabaseSnapshot = {
-      version: '1.0',
+      version: '1.1',
       exportedAt: new Date().toISOString(),
       system: 'Anil Shrestha Portfolio CMS Engine',
       author: user?.email || profile.email || 'Admin',
@@ -842,6 +935,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         socialLinksCount: socialLinks.length,
         mediaCount: media.length,
         testimonialsCount: testimonials.length,
+        blogPostsCount: blogPosts.length,
       },
       data: {
         profile,
@@ -853,6 +947,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         media,
         siteSettings,
         testimonials,
+        blogPosts,
         activityLogs,
       },
     };
@@ -861,7 +956,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       action: 'backup',
       entity: 'settings',
       title: 'Created Manual Database Snapshot Backup',
-      details: `Generated snapshot with ${projects.length} projects, ${services.length} services, ${testimonials.length} reviews, and current state`,
+      details: `Generated snapshot with ${projects.length} projects, ${blogPosts.length} blog posts, ${services.length} services, ${testimonials.length} reviews`,
     });
 
     return snapshot;
@@ -884,6 +979,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (Array.isArray(data.media)) setMedia(data.media);
       if (data.siteSettings) setSiteSettings(data.siteSettings);
       if (Array.isArray(data.testimonials)) setTestimonials(data.testimonials);
+      if (Array.isArray(data.blogPosts)) setBlogPosts(data.blogPosts);
       if (Array.isArray(data.activityLogs)) {
         setActivityLogs(data.activityLogs);
       }
@@ -895,10 +991,16 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         details: `Restored snapshot exported on ${snapshot.exportedAt || 'earlier timestamp'}`,
       });
 
-      return { success: true, message: 'Portfolio state successfully restored from snapshot!' };
+      return { success: true, message: 'Portfolio state restored locally! Click "Push All Changes to Supabase" in Settings to publish to cloud.' };
     } catch (err: any) {
       return { success: false, message: err.message || 'Failed to restore snapshot.' };
     }
+  };
+
+  const reportSyncFailure = (label: string, err: any) => {
+    const msg = err?.message || String(err || 'Cloud synchronization error');
+    setLastSyncError(`${label}: ${msg}`);
+    setIsCloudConnected(false);
   };
 
   const updateProfile = async (newProfile: Profile): Promise<boolean> => {
@@ -911,18 +1013,26 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       details: `${newProfile.name} • Headline: ${newProfile.headline.substring(0, 45)}...`,
     });
     try {
-      await apiPost('/api/admin/update-profile', updated);
+      const res = await apiPost('/api/admin/update-profile', updated);
+      if (res?.profile) setProfile((prev) => ({ ...prev, ...res.profile }));
       setIsCloudConnected(true);
+      setLastSyncError(null);
+      return true;
     } catch (err) {
-      console.warn('[DataContext] Backend update-profile error, trying fallback:', err);
       const client = getSupabaseClient();
       if (client) {
-        try {
-          await client.from('profiles').upsert(updated);
-        } catch {}
+        const { error } = await client.from('profiles').upsert(updated);
+        if (!error) {
+          setIsCloudConnected(true);
+          setLastSyncError(null);
+          return true;
+        }
+        reportSyncFailure('Profile sync failed', error);
+        return false;
       }
+      reportSyncFailure('Profile sync failed', err);
+      return false;
     }
-    return true;
   };
 
   const saveProject = async (project: Project): Promise<boolean> => {
@@ -959,20 +1069,28 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         );
       }
       setIsCloudConnected(true);
+      setLastSyncError(null);
+      return true;
     } catch (err) {
-      console.warn('[DataContext] Backend save-project error, trying fallback:', err);
       const client = getSupabaseClient();
       if (client) {
-        try {
-          await client.from('projects').upsert(updatedProj);
-        } catch {}
+        const { error } = await client.from('projects').upsert(updatedProj);
+        if (!error) {
+          setIsCloudConnected(true);
+          setLastSyncError(null);
+          return true;
+        }
+        reportSyncFailure('Project sync failed', error);
+        return false;
       }
+      reportSyncFailure('Project sync failed', err);
+      return false;
     }
-    return true;
   };
 
   const deleteProject = async (id: string): Promise<boolean> => {
     const target = projects.find((p) => p.id === id);
+    const prevList = [...projects];
     setProjects((prev) => prev.filter((p) => p.id !== id));
     addActivityLog({
       action: 'delete',
@@ -981,16 +1099,26 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
     try {
       await apiPost('/api/admin/delete-project', { id });
+      setIsCloudConnected(true);
+      setLastSyncError(null);
+      return true;
     } catch (err) {
-      console.warn('[DataContext] Backend delete-project error:', err);
       const client = getSupabaseClient();
       if (client) {
-        try {
-          await client.from('projects').delete().eq('id', id);
-        } catch {}
+        const { error } = await client.from('projects').delete().eq('id', id);
+        if (!error) {
+          setIsCloudConnected(true);
+          setLastSyncError(null);
+          return true;
+        }
+        setProjects(prevList);
+        reportSyncFailure('Delete project failed', error);
+        return false;
       }
+      setProjects(prevList);
+      reportSyncFailure('Delete project failed', err);
+      return false;
     }
-    return true;
   };
 
   const toggleProjectPublish = async (id: string): Promise<boolean> => {
@@ -1007,39 +1135,54 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
     try {
       await apiPost('/api/admin/toggle-project-publish', { id, published: newPublished });
+      setIsCloudConnected(true);
+      setLastSyncError(null);
+      return true;
     } catch (err) {
       const client = getSupabaseClient();
       if (client) {
-        try {
-          await client.from('projects').update({ published: newPublished }).eq('id', id);
-        } catch {}
+        const { error } = await client.from('projects').update({ published: newPublished }).eq('id', id);
+        if (!error) {
+          setIsCloudConnected(true);
+          setLastSyncError(null);
+          return true;
+        }
+        setProjects((prev) => prev.map((p) => (p.id === id ? target : p)));
+        reportSyncFailure('Toggle publish failed', error);
+        return false;
       }
+      setProjects((prev) => prev.map((p) => (p.id === id ? target : p)));
+      reportSyncFailure('Toggle publish failed', err);
+      return false;
     }
-    return true;
   };
 
   const reorderTableItems = async (
-    table: 'projects' | 'services' | 'skills' | 'experience' | 'social_links' | 'testimonials',
+    table: 'projects' | 'services' | 'skills' | 'experience' | 'social_links' | 'testimonials' | 'blog_posts',
     items: { id: string; sort_order: number }[]
   ): Promise<boolean> => {
     try {
       await apiPost('/api/admin/reorder-items', { table, items });
       setIsCloudConnected(true);
+      setLastSyncError(null);
       return true;
     } catch (err) {
-      console.warn(`[DataContext] Backend reorder-items (${table}) notice, trying fallback:`, err);
       const client = getSupabaseClient();
       if (client) {
         try {
           for (const it of items) {
-            await client.from(table).update({ sort_order: it.sort_order }).eq('id', it.id);
+            const { error } = await client.from(table).update({ sort_order: it.sort_order }).eq('id', it.id);
+            if (error) throw error;
           }
           setIsCloudConnected(true);
+          setLastSyncError(null);
           return true;
         } catch (dbErr) {
-          console.warn(`[DataContext] Direct Supabase reorder (${table}) error:`, dbErr);
+          reportSyncFailure(`Reorder ${table} failed`, dbErr);
+          return false;
         }
       }
+      reportSyncFailure(`Reorder ${table} failed`, err);
       return false;
     }
   };
@@ -1057,15 +1200,26 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
     try {
       await apiPost('/api/admin/toggle-project-feature', { id, featured: newFeatured });
+      setIsCloudConnected(true);
+      setLastSyncError(null);
+      return true;
     } catch (err) {
       const client = getSupabaseClient();
       if (client) {
-        try {
-          await client.from('projects').update({ featured: newFeatured }).eq('id', id);
-        } catch {}
+        const { error } = await client.from('projects').update({ featured: newFeatured }).eq('id', id);
+        if (!error) {
+          setIsCloudConnected(true);
+          setLastSyncError(null);
+          return true;
+        }
+        setProjects((prev) => prev.map((p) => (p.id === id ? target : p)));
+        reportSyncFailure('Feature toggle failed', error);
+        return false;
       }
+      setProjects((prev) => prev.map((p) => (p.id === id ? target : p)));
+      reportSyncFailure('Feature toggle failed', err);
+      return false;
     }
-    return true;
   };
 
   const reorderProjects = async (newOrder: Project[]): Promise<boolean> => {
@@ -1105,19 +1259,28 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         );
       }
       setIsCloudConnected(true);
+      setLastSyncError(null);
+      return true;
     } catch (err) {
       const client = getSupabaseClient();
       if (client) {
-        try {
-          await client.from('services').upsert(updated);
-        } catch {}
+        const { error } = await client.from('services').upsert(updated);
+        if (!error) {
+          setIsCloudConnected(true);
+          setLastSyncError(null);
+          return true;
+        }
+        reportSyncFailure('Service save failed', error);
+        return false;
       }
+      reportSyncFailure('Service save failed', err);
+      return false;
     }
-    return true;
   };
 
   const deleteService = async (id: string): Promise<boolean> => {
     const target = services.find((s) => s.id === id);
+    const prevList = [...services];
     setServices((prev) => prev.filter((s) => s.id !== id));
     addActivityLog({
       action: 'delete',
@@ -1126,15 +1289,26 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
     try {
       await apiPost('/api/admin/delete-service', { id });
+      setIsCloudConnected(true);
+      setLastSyncError(null);
+      return true;
     } catch (err) {
       const client = getSupabaseClient();
       if (client) {
-        try {
-          await client.from('services').delete().eq('id', id);
-        } catch {}
+        const { error } = await client.from('services').delete().eq('id', id);
+        if (!error) {
+          setIsCloudConnected(true);
+          setLastSyncError(null);
+          return true;
+        }
+        setServices(prevList);
+        reportSyncFailure('Delete service failed', error);
+        return false;
       }
+      setServices(prevList);
+      reportSyncFailure('Delete service failed', err);
+      return false;
     }
-    return true;
   };
 
   const reorderServices = async (newOrder: Service[]): Promise<boolean> => {
@@ -1166,30 +1340,50 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         );
       }
       setIsCloudConnected(true);
+      setLastSyncError(null);
+      return true;
     } catch (err) {
       const client = getSupabaseClient();
       if (client) {
-        try {
-          await client.from('skills').upsert(skill);
-        } catch {}
+        const { error } = await client.from('skills').upsert(skill);
+        if (!error) {
+          setIsCloudConnected(true);
+          setLastSyncError(null);
+          return true;
+        }
+        reportSyncFailure('Skill save failed', error);
+        return false;
       }
+      reportSyncFailure('Skill save failed', err);
+      return false;
     }
-    return true;
   };
 
   const deleteSkill = async (id: string): Promise<boolean> => {
+    const prevList = [...skills];
     setSkills((prev) => prev.filter((s) => s.id !== id));
     try {
       await apiPost('/api/admin/delete-skill', { id });
+      setIsCloudConnected(true);
+      setLastSyncError(null);
+      return true;
     } catch (err) {
       const client = getSupabaseClient();
       if (client) {
-        try {
-          await client.from('skills').delete().eq('id', id);
-        } catch {}
+        const { error } = await client.from('skills').delete().eq('id', id);
+        if (!error) {
+          setIsCloudConnected(true);
+          setLastSyncError(null);
+          return true;
+        }
+        setSkills(prevList);
+        reportSyncFailure('Delete skill failed', error);
+        return false;
       }
+      setSkills(prevList);
+      reportSyncFailure('Delete skill failed', err);
+      return false;
     }
-    return true;
   };
 
   const reorderSkills = async (newOrder: Skill[]): Promise<boolean> => {
@@ -1217,30 +1411,50 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         );
       }
       setIsCloudConnected(true);
+      setLastSyncError(null);
+      return true;
     } catch (err) {
       const client = getSupabaseClient();
       if (client) {
-        try {
-          await client.from('experience').upsert(updated);
-        } catch {}
+        const { error } = await client.from('experience').upsert(updated);
+        if (!error) {
+          setIsCloudConnected(true);
+          setLastSyncError(null);
+          return true;
+        }
+        reportSyncFailure('Experience save failed', error);
+        return false;
       }
+      reportSyncFailure('Experience save failed', err);
+      return false;
     }
-    return true;
   };
 
   const deleteExperience = async (id: string): Promise<boolean> => {
+    const prevList = [...experience];
     setExperience((prev) => prev.filter((e) => e.id !== id));
     try {
       await apiPost('/api/admin/delete-experience', { id });
+      setIsCloudConnected(true);
+      setLastSyncError(null);
+      return true;
     } catch (err) {
       const client = getSupabaseClient();
       if (client) {
-        try {
-          await client.from('experience').delete().eq('id', id);
-        } catch {}
+        const { error } = await client.from('experience').delete().eq('id', id);
+        if (!error) {
+          setIsCloudConnected(true);
+          setLastSyncError(null);
+          return true;
+        }
+        setExperience(prevList);
+        reportSyncFailure('Delete experience failed', error);
+        return false;
       }
+      setExperience(prevList);
+      reportSyncFailure('Delete experience failed', err);
+      return false;
     }
-    return true;
   };
 
   const reorderExperience = async (newOrder: Experience[]): Promise<boolean> => {
@@ -1267,26 +1481,37 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setSocialLinks(res.links);
       }
       setIsCloudConnected(true);
+      setLastSyncError(null);
       return true;
     } catch (err) {
       const client = getSupabaseClient();
       if (client) {
         try {
           const keepIds = new Set(normalized.map((l) => l.id));
-          const { data: existing } = await client.from('social_links').select('id');
+          const { data: existing, error: selErr } = await client.from('social_links').select('id');
+          if (selErr) throw selErr;
           if (Array.isArray(existing)) {
             const toDelete = existing.map((r: any) => r.id).filter((id: string) => !keepIds.has(id));
-            if (toDelete.length > 0) await client.from('social_links').delete().in('id', toDelete);
+            if (toDelete.length > 0) {
+              const { error: delErr } = await client.from('social_links').delete().in('id', toDelete);
+              if (delErr) throw delErr;
+            }
           }
           for (const l of normalized) {
-            await client.from('social_links').upsert(l);
+            const { error: upErr } = await client.from('social_links').upsert(l);
+            if (upErr) throw upErr;
           }
           setIsCloudConnected(true);
+          setLastSyncError(null);
           return true;
-        } catch {}
+        } catch (dbErr) {
+          reportSyncFailure('Social links save failed', dbErr);
+          return false;
+        }
       }
+      reportSyncFailure('Social links save failed', err);
+      return false;
     }
-    return false;
   };
 
   const reorderSocialLinks = async (newOrder: SocialLink[]): Promise<boolean> => {
@@ -1329,22 +1554,28 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         );
       }
       setIsCloudConnected(true);
+      setLastSyncError(null);
+      return true;
     } catch (err) {
-      console.warn('[DataContext] Backend save-testimonial notice, trying direct client:', err);
       const client = getSupabaseClient();
       if (client) {
-        try {
-          await client.from('testimonials').upsert(updated);
-        } catch (dbErr) {
-          console.warn('[DataContext] Direct Supabase testimonial save notice:', dbErr);
+        const { error } = await client.from('testimonials').upsert(updated);
+        if (!error) {
+          setIsCloudConnected(true);
+          setLastSyncError(null);
+          return true;
         }
+        reportSyncFailure('Testimonial save failed', error);
+        return false;
       }
+      reportSyncFailure('Testimonial save failed', err);
+      return false;
     }
-    return true;
   };
 
   const deleteTestimonial = async (id: string): Promise<boolean> => {
     const target = testimonials.find((t) => t.id === id);
+    const prevList = [...testimonials];
     setTestimonials((prev) => prev.filter((t) => t.id !== id));
     addActivityLog({
       action: 'delete',
@@ -1355,18 +1586,26 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
     try {
       await apiPost('/api/admin/delete-testimonial', { id });
+      setIsCloudConnected(true);
+      setLastSyncError(null);
+      return true;
     } catch (err) {
-      console.warn('[DataContext] Backend delete-testimonial notice, trying direct client:', err);
       const client = getSupabaseClient();
       if (client) {
-        try {
-          await client.from('testimonials').delete().eq('id', id);
-        } catch (dbErr) {
-          console.warn('[DataContext] Direct Supabase testimonial delete notice:', dbErr);
+        const { error } = await client.from('testimonials').delete().eq('id', id);
+        if (!error) {
+          setIsCloudConnected(true);
+          setLastSyncError(null);
+          return true;
         }
+        setTestimonials(prevList);
+        reportSyncFailure('Delete testimonial failed', error);
+        return false;
       }
+      setTestimonials(prevList);
+      reportSyncFailure('Delete testimonial failed', err);
+      return false;
     }
-    return true;
   };
 
   const toggleTestimonialPublish = async (id: string): Promise<boolean> => {
@@ -1397,42 +1636,218 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     );
   };
 
+  // Blog Post CRUD actions
+  const saveBlogPost = async (post: BlogPost): Promise<boolean> => {
+    const isNew = !blogPosts.some((b) => b.id === post.id);
+    const updated: BlogPost = {
+      ...post,
+      updated_at: new Date().toISOString(),
+      created_at: post.created_at || new Date().toISOString(),
+      published_at: post.published ? post.published_at || new Date().toISOString() : post.published_at,
+    };
+    setBlogPosts((prev) =>
+      isNew ? [updated, ...prev] : prev.map((b) => (b.id === post.id ? updated : b))
+    );
+    addActivityLog({
+      action: isNew ? 'create' : 'update',
+      entity: 'blog',
+      title: `${isNew ? 'Created' : 'Updated'} Blog Post: ${post.title}`,
+      details: `${post.category} • ${post.published ? 'Published' : 'Draft'}`,
+    });
+    try {
+      const res = await apiPost('/api/admin/save-blog-post', updated);
+      if (res?.post) {
+        setBlogPosts((prev) => prev.map((b) => (b.id === post.id ? { ...b, ...res.post } : b)));
+      }
+      setIsCloudConnected(true);
+      setLastSyncError(null);
+      return true;
+    } catch (err) {
+      const client = getSupabaseClient();
+      if (client) {
+        const { error } = await client.from('blog_posts').upsert(updated);
+        if (!error) {
+          setIsCloudConnected(true);
+          setLastSyncError(null);
+          return true;
+        }
+        reportSyncFailure('Blog post sync failed', error);
+        return false;
+      }
+      reportSyncFailure('Blog post sync failed', err);
+      return false;
+    }
+  };
+
+  const deleteBlogPost = async (id: string): Promise<boolean> => {
+    const target = blogPosts.find((b) => b.id === id);
+    const prevList = [...blogPosts];
+    setBlogPosts((prev) => prev.filter((b) => b.id !== id));
+    addActivityLog({
+      action: 'delete',
+      entity: 'blog',
+      title: `Deleted Blog Post: ${target?.title || id}`,
+    });
+    try {
+      await apiPost('/api/admin/delete-blog-post', { id });
+      setIsCloudConnected(true);
+      setLastSyncError(null);
+      return true;
+    } catch (err) {
+      const client = getSupabaseClient();
+      if (client) {
+        const { error } = await client.from('blog_posts').delete().eq('id', id);
+        if (!error) {
+          setIsCloudConnected(true);
+          setLastSyncError(null);
+          return true;
+        }
+        setBlogPosts(prevList);
+        reportSyncFailure('Delete blog post failed', error);
+        return false;
+      }
+      setBlogPosts(prevList);
+      reportSyncFailure('Delete blog post failed', err);
+      return false;
+    }
+  };
+
+  const toggleBlogPostPublish = async (id: string): Promise<boolean> => {
+    const target = blogPosts.find((b) => b.id === id);
+    if (!target) return false;
+    const newPublished = !target.published;
+    const updated: BlogPost = {
+      ...target,
+      published: newPublished,
+      published_at: newPublished ? target.published_at || new Date().toISOString() : target.published_at,
+      updated_at: new Date().toISOString(),
+    };
+    setBlogPosts((prev) => prev.map((b) => (b.id === id ? updated : b)));
+    addActivityLog({
+      action: 'publish',
+      entity: 'blog',
+      title: `${newPublished ? 'Published' : 'Unpublished'} Article: ${target.title}`,
+    });
+    try {
+      await apiPost('/api/admin/toggle-blog-publish', { id, published: newPublished });
+      setIsCloudConnected(true);
+      setLastSyncError(null);
+      return true;
+    } catch (err) {
+      const client = getSupabaseClient();
+      if (client) {
+        const { error } = await client
+          .from('blog_posts')
+          .update({ published: newPublished, published_at: updated.published_at })
+          .eq('id', id);
+        if (!error) {
+          setIsCloudConnected(true);
+          setLastSyncError(null);
+          return true;
+        }
+        setBlogPosts((prev) => prev.map((b) => (b.id === id ? target : b)));
+        reportSyncFailure('Blog publish toggle failed', error);
+        return false;
+      }
+      setBlogPosts((prev) => prev.map((b) => (b.id === id ? target : b)));
+      reportSyncFailure('Blog publish toggle failed', err);
+      return false;
+    }
+  };
+
+  const toggleBlogPostFeature = async (id: string): Promise<boolean> => {
+    const target = blogPosts.find((b) => b.id === id);
+    if (!target) return false;
+    const newFeatured = !target.featured;
+    setBlogPosts((prev) => prev.map((b) => (b.id === id ? { ...b, featured: newFeatured } : b)));
+    try {
+      await apiPost('/api/admin/toggle-blog-feature', { id, featured: newFeatured });
+      setIsCloudConnected(true);
+      setLastSyncError(null);
+      return true;
+    } catch (err) {
+      const client = getSupabaseClient();
+      if (client) {
+        const { error } = await client.from('blog_posts').update({ featured: newFeatured }).eq('id', id);
+        if (!error) {
+          setIsCloudConnected(true);
+          setLastSyncError(null);
+          return true;
+        }
+        setBlogPosts((prev) => prev.map((b) => (b.id === id ? target : b)));
+        reportSyncFailure('Blog feature toggle failed', error);
+        return false;
+      }
+      setBlogPosts((prev) => prev.map((b) => (b.id === id ? target : b)));
+      reportSyncFailure('Blog feature toggle failed', err);
+      return false;
+    }
+  };
+
+  const reorderBlogPosts = async (newOrder: BlogPost[]): Promise<boolean> => {
+    const ordered = newOrder.map((b, idx) => ({ ...b, sort_order: idx + 1 }));
+    setBlogPosts(ordered);
+    addActivityLog({
+      action: 'update',
+      entity: 'blog',
+      title: 'Reordered Blog Articles',
+    });
+    return await reorderTableItems(
+      'blog_posts',
+      ordered.map((b) => ({ id: b.id, sort_order: b.sort_order }))
+    );
+  };
+
   const addMediaItem = async (item: MediaItem): Promise<boolean> => {
     setMedia((prev) => [item, ...prev]);
     try {
       await apiPost('/api/admin/save-media', item);
       setIsCloudConnected(true);
+      setLastSyncError(null);
+      return true;
     } catch (err) {
-      console.warn('[DataContext] Backend save-media notice, trying client fallback:', err);
       const client = getSupabaseClient();
       if (client) {
-        try {
-          await client.from('media').upsert(item);
-        } catch (dbErr) {
-          console.error('Supabase addMediaItem error:', dbErr);
+        const { error } = await client.from('media').upsert(item);
+        if (!error) {
+          setIsCloudConnected(true);
+          setLastSyncError(null);
+          return true;
         }
+        reportSyncFailure('Media save failed', error);
+        return false;
       }
+      reportSyncFailure('Media save failed', err);
+      return false;
     }
-    return true;
   };
 
   const deleteMediaItem = async (id: string): Promise<boolean> => {
     const target = media.find((m) => m.id === id);
+    const prevList = [...media];
     setMedia((prev) => prev.filter((m) => m.id !== id));
     try {
       await apiPost('/api/admin/delete-media', { id, filename: target?.filename });
+      setIsCloudConnected(true);
+      setLastSyncError(null);
+      return true;
     } catch (err) {
-      console.warn('[DataContext] Backend delete-media notice, trying client fallback:', err);
       const client = getSupabaseClient();
       if (client) {
-        try {
-          await client.from('media').delete().eq('id', id);
-        } catch (dbErr) {
-          console.error('Supabase deleteMediaItem error:', dbErr);
+        const { error } = await client.from('media').delete().eq('id', id);
+        if (!error) {
+          setIsCloudConnected(true);
+          setLastSyncError(null);
+          return true;
         }
+        setMedia(prevList);
+        reportSyncFailure('Media delete failed', error);
+        return false;
       }
+      setMedia(prevList);
+      reportSyncFailure('Media delete failed', err);
+      return false;
     }
-    return true;
   };
 
   const uploadMediaFile = async (
@@ -1453,25 +1868,15 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (res?.item) {
             setMedia((prev) => [res.item, ...prev]);
             setIsCloudConnected(true);
+            setLastSyncError(null);
             resolve({ success: true, item: res.item });
             return;
           }
           resolve({ success: false, error: 'Upload returned empty item' });
         } catch (err: any) {
-          console.warn('[DataContext] upload-media backend error, falling back locally:', err);
-          const fallbackItem: MediaItem = {
-            id: 'med-' + Date.now(),
-            filename: file.name,
-            original_name: file.name,
-            url: base64,
-            file_size: file.size,
-            mime_type: file.type,
-            dimensions: 'Standard',
-            alt_text: file.name.split('.')[0].replace(/[_-]/g, ' '),
-            created_at: new Date().toISOString(),
-          };
-          setMedia((prev) => [fallbackItem, ...prev]);
-          resolve({ success: true, item: fallbackItem });
+          const errMessage = err?.message || 'Upload to Supabase Storage failed.';
+          reportSyncFailure('Media upload failed', err);
+          resolve({ success: false, error: errMessage });
         }
       };
       reader.onerror = () => {
@@ -1491,7 +1896,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       details: `Site Name: ${updated.site_name} • Indexing: ${updated.allow_indexing ? 'Permitted' : 'Disallowed'}`,
     });
 
-    let backendSaved = false;
     try {
       const res = await apiPost('/api/admin/save-settings', updated);
       if (res?.siteSettings) {
@@ -1502,41 +1906,40 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
           localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(mergedState));
         } catch {}
       }
-      backendSaved = true;
       setIsCloudConnected(true);
+      setLastSyncError(null);
+      return true;
     } catch (err) {
-      console.warn('[DataContext] Backend save-settings notice:', err);
-    }
-
-    // Direct Supabase client sync ensures changes hit Supabase immediately across all hosting environments
-    if (!backendSaved) {
       const client = getSupabaseClient();
       if (client) {
-        try {
-          const dbPayload = buildDbSettingsPayload(updated);
-          const { error: fullErr } = await client.from('site_settings').upsert(dbPayload);
-          if (fullErr) {
-            await client.from('site_settings').upsert({
-              id: dbPayload.id,
-              site_name: dbPayload.site_name,
-              ga_id: dbPayload.ga_id,
-              google_site_verification: dbPayload.google_site_verification,
-              contact_email: dbPayload.contact_email,
-              allow_indexing: dbPayload.allow_indexing,
-              maintenance_mode: dbPayload.maintenance_mode,
-              updated_at: dbPayload.updated_at,
-            });
-          }
+        const dbPayload = buildDbSettingsPayload(updated);
+        const { error: fullErr } = await client.from('site_settings').upsert(dbPayload);
+        if (!fullErr) {
           setIsCloudConnected(true);
+          setLastSyncError(null);
           return true;
-        } catch (dbErr) {
-          console.warn('[DataContext] Direct Supabase site_settings sync notice:', dbErr);
-          return false;
         }
+        const { error: baseErr } = await client.from('site_settings').upsert({
+          id: dbPayload.id,
+          site_name: dbPayload.site_name,
+          ga_id: dbPayload.ga_id,
+          google_site_verification: dbPayload.google_site_verification,
+          contact_email: dbPayload.contact_email,
+          allow_indexing: dbPayload.allow_indexing,
+          maintenance_mode: dbPayload.maintenance_mode,
+          updated_at: dbPayload.updated_at,
+        });
+        if (!baseErr) {
+          setIsCloudConnected(true);
+          setLastSyncError(null);
+          return true;
+        }
+        reportSyncFailure('Settings sync failed', baseErr);
+        return false;
       }
+      reportSyncFailure('Settings sync failed', err);
       return false;
     }
-    return true;
   };
 
   const submitContactMessage = async (
@@ -1655,7 +2058,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const pushAllToSupabase = async (): Promise<{ success: boolean; message: string }> => {
     setIsLoading(true);
     try {
-      // 1. Send all state to backend sync route with service role permissions
       const res = await apiPost('/api/admin/push-all', {
         profile,
         projects,
@@ -1666,14 +2068,16 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         siteSettings,
         media,
         testimonials,
+        blogPosts,
       });
 
       setIsCloudConnected(true);
+      setLastSyncError(null);
       return {
         success: true,
         message:
           res.message ||
-          `Successfully pushed all content to Supabase (${projects.length} projects, ${services.length} services, ${skills.length} skills, ${testimonials.length} reviews, profile & settings). Changes are now live everywhere.`,
+          `Successfully pushed all content to Supabase (${projects.length} projects, ${blogPosts.length} blog posts, ${services.length} services, ${skills.length} skills, ${testimonials.length} reviews, profile & settings).`,
       };
     } catch (err: any) {
       console.warn('[DataContext] Backend push-all error, attempting client fallback:', err);
@@ -1685,39 +2089,52 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         };
       }
       try {
-        await client.from('profiles').upsert(profile);
-        if (projects.length > 0) await client.from('projects').upsert(projects);
-        if (services.length > 0) await client.from('services').upsert(services);
-        if (skills.length > 0) await client.from('skills').upsert(skills);
-        if (experience.length > 0) await client.from('experience').upsert(experience);
-        if (socialLinks.length > 0) await client.from('social_links').upsert(socialLinks);
-        if (testimonials.length > 0) {
-          try {
-            await client.from('testimonials').upsert(testimonials);
-          } catch {}
+        const tableErrors: string[] = [];
+        const check = async (table: string, promise: PromiseLike<{ error: any }>) => {
+          const { error } = await promise;
+          if (error) tableErrors.push(`${table}: ${error.message}`);
+        };
+        await check('profiles', client.from('profiles').upsert(profile));
+        if (projects.length > 0) await check('projects', client.from('projects').upsert(projects));
+        if (services.length > 0) await check('services', client.from('services').upsert(services));
+        if (skills.length > 0) await check('skills', client.from('skills').upsert(skills));
+        if (experience.length > 0) await check('experience', client.from('experience').upsert(experience));
+        if (socialLinks.length > 0) await check('social_links', client.from('social_links').upsert(socialLinks));
+        if (testimonials.length > 0) await check('testimonials', client.from('testimonials').upsert(testimonials));
+        if (blogPosts.length > 0) await check('blog_posts', client.from('blog_posts').upsert(blogPosts));
+
+        const dbPayload = buildDbSettingsPayload(siteSettings);
+        const { error: settErr } = await client.from('site_settings').upsert(dbPayload);
+        if (settErr) {
+          const { error: baseErr } = await client.from('site_settings').upsert({
+            id: dbPayload.id,
+            site_name: dbPayload.site_name,
+            ga_id: dbPayload.ga_id,
+            google_site_verification: dbPayload.google_site_verification,
+            contact_email: dbPayload.contact_email,
+            allow_indexing: dbPayload.allow_indexing,
+            maintenance_mode: dbPayload.maintenance_mode,
+            updated_at: dbPayload.updated_at,
+          });
+          if (baseErr) tableErrors.push(`site_settings: ${baseErr.message}`);
         }
-        try {
-          const dbPayload = buildDbSettingsPayload(siteSettings);
-          const { error: settErr } = await client.from('site_settings').upsert(dbPayload);
-          if (settErr) {
-            await client.from('site_settings').upsert({
-              id: dbPayload.id,
-              site_name: dbPayload.site_name,
-              ga_id: dbPayload.ga_id,
-              google_site_verification: dbPayload.google_site_verification,
-              contact_email: dbPayload.contact_email,
-              allow_indexing: dbPayload.allow_indexing,
-              maintenance_mode: dbPayload.maintenance_mode,
-              updated_at: dbPayload.updated_at,
-            });
-          }
-        } catch {}
+
+        if (tableErrors.length > 0) {
+          reportSyncFailure('Push failed', new Error(tableErrors.join(' | ')));
+          return {
+            success: false,
+            message: `Failed tables during Supabase sync: ${tableErrors.join(' | ')}`,
+          };
+        }
+
         setIsCloudConnected(true);
+        setLastSyncError(null);
         return {
           success: true,
           message: 'Pushed to Supabase via direct client connection.',
         };
       } catch (fallbackErr: any) {
+        reportSyncFailure('Push failed', fallbackErr);
         return {
           success: false,
           message: `Failed to push to Supabase: ${fallbackErr.message || err.message}`,
@@ -1732,24 +2149,18 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const pullFromSupabase = async (): Promise<{ success: boolean; message: string }> => {
     setIsLoading(true);
     try {
-      const res = await fetch('/api/data');
+      if (user?.role === 'admin') {
+        const bootOk = await loadAdminBootstrap();
+        if (bootOk) {
+          return { success: true, message: 'Pulled full admin + draft + public state from Supabase!' };
+        }
+      }
+      const res = await fetch('/api/data', { cache: 'no-store' });
       if (res.ok) {
         const apiData = await res.json();
-        if (apiData.profile) setProfile((prev) => ({ ...prev, ...apiData.profile }));
-        if (Array.isArray(apiData.projects)) setProjects(apiData.projects.map(normalizeProject));
-        if (Array.isArray(apiData.services)) setServices(apiData.services);
-        if (Array.isArray(apiData.skills)) setSkills(apiData.skills);
-        if (Array.isArray(apiData.experience)) setExperience(apiData.experience);
-        if (Array.isArray(apiData.socialLinks)) setSocialLinks(apiData.socialLinks);
-        if (Array.isArray(apiData.media)) setMedia(apiData.media);
-        if (apiData.siteSettings) {
-          setSiteSettings((prev) => ({ ...prev, ...applyExtendedSettings(apiData.siteSettings) }));
-        }
-        if (Array.isArray(apiData.testimonials)) setTestimonials(apiData.testimonials);
+        applyApiPayload(apiData);
         setIsCloudConnected(true);
-        if (user?.role === 'admin') {
-          refreshInquiries().catch(() => {});
-        }
+        setLastSyncError(null);
         return { success: true, message: 'Successfully pulled latest live data from Supabase!' };
       }
       throw new Error(`Server returned HTTP ${res.status}`);
@@ -1769,6 +2180,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
           { data: socData },
           { data: settsData },
           testiRes,
+          blogRes,
         ] = await Promise.all([
           client.from('profiles').select('*').limit(1).maybeSingle(),
           client.from('projects').select('*').order('sort_order', { ascending: true }),
@@ -1778,6 +2190,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
           client.from('social_links').select('*').order('sort_order', { ascending: true }),
           client.from('site_settings').select('*').order('updated_at', { ascending: false }).limit(1).maybeSingle(),
           client.from('testimonials').select('*').order('sort_order', { ascending: true }).then((r) => r, () => ({ data: null })),
+          client.from('blog_posts').select('*').order('sort_order', { ascending: true }).order('published_at', { ascending: false }).then((r) => r, () => ({ data: null })),
         ]);
 
         if (profData) setProfile((prev) => ({ ...prev, ...profData }));
@@ -1786,13 +2199,21 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (Array.isArray(skData)) setSkills(skData);
         if (Array.isArray(expData)) setExperience(expData);
         if (Array.isArray(socData)) setSocialLinks(socData);
-        if (settsData) setSiteSettings((prev) => ({ ...prev, ...applyExtendedSettings(settsData) }));
+        if (settsData) {
+          setSiteSettings({
+            ...DEFAULT_SITE_SETTINGS,
+            ...applyExtendedSettings(settsData),
+          });
+        }
         const liveTesti = (testiRes as any)?.data;
         if (Array.isArray(liveTesti)) setTestimonials(liveTesti);
+        const liveBlogs = (blogRes as any)?.data;
+        if (Array.isArray(liveBlogs)) setBlogPosts(liveBlogs);
         if (user?.role === 'admin') {
           refreshInquiries().catch(() => {});
         }
         setIsCloudConnected(true);
+        setLastSyncError(null);
         return { success: true, message: 'Successfully pulled latest live data from Supabase!' };
       } catch (fallbackErr: any) {
         return { success: false, message: `Failed to load from Supabase: ${fallbackErr.message}` };
@@ -1839,10 +2260,13 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const syncAllWithSupabase = async (): Promise<{ success: boolean; message: string }> => {
     setIsLoading(true);
     try {
-      await pushAllToSupabase();
-      await pullFromSupabase();
+      const pushRes = await pushAllToSupabase();
+      if (!pushRes.success) return pushRes;
+      const pullRes = await pullFromSupabase();
+      if (!pullRes.success) return pullRes;
       await refreshInquiries();
       setIsCloudConnected(true);
+      setLastSyncError(null);
       return {
         success: true,
         message: 'Successfully relinked and synchronized all portfolio content and inquiries with Supabase!',
@@ -1863,6 +2287,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const testResult = await testSupabaseConnection(url, key);
     if (testResult.success) {
       setIsCloudConnected(true);
+      setLastSyncError(null);
       await pullFromSupabase();
       await refreshInquiries();
       return { success: true, message: 'Supabase connected and fully synchronized!' };
@@ -1885,9 +2310,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         siteSettings,
         contactMessages,
         testimonials,
+        blogPosts,
         isLoading,
         isAuthChecking,
         isCloudConnected,
+        lastSyncError,
+        clearSyncError,
         user,
         isAdmin: user?.role === 'admin',
         login,
@@ -1914,6 +2342,11 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         toggleTestimonialPublish,
         toggleTestimonialFeatured,
         reorderTestimonials,
+        saveBlogPost,
+        deleteBlogPost,
+        toggleBlogPostPublish,
+        toggleBlogPostFeature,
+        reorderBlogPosts,
         addMediaItem,
         deleteMediaItem,
         uploadMediaFile,
@@ -1928,6 +2361,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         clearActivityLogs,
         createDatabaseSnapshot,
         restoreDatabaseSnapshot,
+        refreshData: loadLiveState,
         pushAllToSupabase,
         pullFromSupabase,
         refreshInquiries,

@@ -107,17 +107,17 @@ export const ResumePage: React.FC = () => {
             </div>
           </div>
 
-          <div className="text-xs space-y-1.5 text-zinc-600 dark:text-zinc-400 print:text-zinc-700 sm:text-right font-mono">
+          <div className="text-xs space-y-1.5 text-zinc-600 dark:text-zinc-400 print:text-zinc-700 sm:text-right font-mono min-w-0">
             <p className="flex items-center sm:justify-end gap-1.5">
-              <MapPin className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400" />
+              <MapPin className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400 shrink-0" />
               <span>{profile.location || 'Pokhara, Nepal'}</span>
             </p>
             <p className="flex items-center sm:justify-end gap-1.5">
-              <Mail className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400" />
-              <span>{profile.email || 'inquiry@anilshrestha11.com.np'}</span>
+              <Mail className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400 shrink-0" />
+              <span className="break-all">{profile.email || 'inquiry@anilshrestha11.com.np'}</span>
             </p>
             <p className="flex items-center sm:justify-end gap-1.5">
-              <Globe className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400" />
+              <Globe className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400 shrink-0" />
               <span>anilshrestha11.com.np</span>
             </p>
           </div>

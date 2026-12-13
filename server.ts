@@ -34,11 +34,16 @@ function sanitizeSupabaseUrl(raw?: string): string {
   return match ? match[0] : raw.replace(/[\]\)\(\[].*$/, '').trim();
 }
 
-const supabaseUrl = sanitizeSupabaseUrl(process.env.VITE_SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL);
-const supabaseKey =
-  process.env.SUPABASE_SERVICE_ROLE_KEY ||
+const supabaseUrl = sanitizeSupabaseUrl(
+  process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL
+);
+const supabaseAnonKey = (
+  process.env.SUPABASE_ANON_KEY ||
   process.env.VITE_SUPABASE_ANON_KEY ||
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZra3JiaGxqZ2tua2FiYW5mYWd0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE0NDk0NjYsImV4cCI6MjEwNzAyNTQ2Nn0.wIYf-wxEKRfOTQ7RHfuI2BEj3VvVkNgpIKEd2W04COQ';
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZra3JiaGxqZ2tua2FiYW5mYWd0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE0NDk0NjYsImV4cCI6MjEwNzAyNTQ2Nn0.wIYf-wxEKRfOTQ7RHfuI2BEj3VvVkNgpIKEd2W04COQ'
+).trim();
+const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+const supabaseKey = serviceRoleKey || supabaseAnonKey;
 
 let supabase: SupabaseClient | null = null;
 if (supabaseUrl && supabaseKey) {
@@ -46,10 +51,29 @@ if (supabaseUrl && supabaseKey) {
     supabase = createClient(supabaseUrl, supabaseKey, {
       auth: { persistSession: false },
     });
-    console.log('[Server] Supabase client initialized with endpoint:', supabaseUrl);
+    console.log(
+      `[Server] Supabase client initialized (${serviceRoleKey ? 'service_role' : 'anon+jwt'} mode) with endpoint:`,
+      supabaseUrl
+    );
   } catch (err) {
     console.warn('[Server] Supabase init warning:', err);
   }
+}
+
+function getScopedSupabase(token: string): SupabaseClient {
+  if (serviceRoleKey && supabase) return supabase;
+  return createClient(supabaseUrl, supabaseAnonKey, {
+    global: {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    },
+    auth: { persistSession: false },
+  });
+}
+
+function getAdminDb(req: Request): SupabaseClient {
+  return (req as any).supabaseAdmin || supabase!;
 }
 
 // Contact form rate-limiting store (sliding 10-minute window)
@@ -90,14 +114,15 @@ export async function authenticateAdmin(req: Request, res: Response, next: NextF
       return res.status(401).json({ success: false, error: 'Session expired or invalid. Please sign in again.' });
     }
 
+    const adminDb = getScopedSupabase(token);
     const adminEmail = (process.env.ADMIN_EMAIL || 'anya.24x7@gmail.com').trim().toLowerCase();
     const userEmail = (user.email || '').trim().toLowerCase();
     const isExplicitAdminRole = user.app_metadata?.role === 'admin' || user.user_metadata?.role === 'admin';
 
-    let isAuthorized = userEmail === adminEmail || isExplicitAdminRole;
+    let isAuthorized = userEmail === adminEmail || userEmail === 'inquiry@anilshrestha11.com.np' || isExplicitAdminRole;
 
     if (!isAuthorized) {
-      const { data: prof } = await supabase.from('profiles').select('email').limit(1).maybeSingle();
+      const { data: prof } = await adminDb.from('profiles').select('email').limit(1).maybeSingle();
       const profEmail = (prof?.email || '').trim().toLowerCase();
       if (profEmail && userEmail === profEmail) {
         isAuthorized = true;
@@ -109,6 +134,8 @@ export async function authenticateAdmin(req: Request, res: Response, next: NextF
     }
 
     (req as any).adminUser = user;
+    (req as any).adminToken = token;
+    (req as any).supabaseAdmin = adminDb;
     next();
   } catch (err: any) {
     console.error('[Server] Admin auth verification exception:', err);
@@ -248,12 +275,98 @@ function sanitizeMedia(m: any) {
   };
 }
 
+function sanitizeSafeUrl(raw?: string | null): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('/') ||
+    trimmed.startsWith('data:image/')
+  ) {
+    return trimmed;
+  }
+  return null;
+}
+
+function sanitizeBlogSlug(raw: string, fallbackTitle?: string): string {
+  const source = (raw || fallbackTitle || `post-${Date.now()}`).trim().toLowerCase();
+  const clean = source
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/-{2,}/g, '-')
+    .replace(/(^-|-$)/g, '');
+  return clean || `post-${Date.now()}`;
+}
+
+function sanitizeBlogPost(b: any) {
+  const title = typeof b?.title === 'string' && b.title.trim() ? b.title.trim() : 'Untitled Article';
+  const content = typeof b?.content === 'string' ? b.content : '';
+  const wordCount = content.trim() ? content.trim().split(/\s+/).length : 0;
+  const computedReadingTime = Math.max(1, Math.min(120, Math.round(wordCount / 200) || 1));
+  const published = b?.published !== false;
+  return {
+    id: toUUID(b?.id),
+    title,
+    slug: sanitizeBlogSlug(b?.slug || '', title),
+    excerpt: typeof b?.excerpt === 'string' ? b.excerpt.trim() : '',
+    content,
+    category: typeof b?.category === 'string' && b.category.trim() ? b.category.trim() : 'Tips & Tricks',
+    tags: Array.isArray(b?.tags)
+      ? b.tags.map((t: any) => String(t).trim()).filter(Boolean)
+      : [],
+    cover_image_url: sanitizeSafeUrl(b?.cover_image_url),
+    alt_text: typeof b?.alt_text === 'string' && b.alt_text.trim() ? b.alt_text.trim() : title,
+    author_name: typeof b?.author_name === 'string' && b.author_name.trim() ? b.author_name.trim() : 'Anil Shrestha',
+    reading_time:
+      typeof b?.reading_time === 'number' && b.reading_time > 0
+        ? Math.min(120, Math.round(b.reading_time))
+        : computedReadingTime,
+    featured: Boolean(b?.featured),
+    published,
+    published_at: b?.published_at || (published ? new Date().toISOString() : null),
+    sort_order: typeof b?.sort_order === 'number' ? b.sort_order : 0,
+    seo_title: typeof b?.seo_title === 'string' && b.seo_title.trim() ? b.seo_title.trim() : null,
+    seo_description:
+      typeof b?.seo_description === 'string' && b.seo_description.trim()
+        ? b.seo_description.trim()
+        : null,
+    og_image_url: sanitizeSafeUrl(b?.og_image_url),
+    updated_at: new Date().toISOString(),
+  };
+}
+
+function sanitizeArcadeToolsList(raw: any): any[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  return raw
+    .filter((item) => item && typeof item === 'object' && typeof item.id === 'string')
+    .map((item, idx) => ({
+      id: String(item.id).trim(),
+      kind: item.kind === 'link' || item.kind === 'embed' ? item.kind : 'builtin',
+      ...(item.builtinKey ? { builtinKey: String(item.builtinKey) } : {}),
+      label: typeof item.label === 'string' && item.label.trim() ? item.label.trim() : 'Creative Tool',
+      shortLabel: typeof item.shortLabel === 'string' ? item.shortLabel.trim() : undefined,
+      subtitle: typeof item.subtitle === 'string' ? item.subtitle.trim() : undefined,
+      description: typeof item.description === 'string' ? item.description.trim() : undefined,
+      icon: typeof item.icon === 'string' ? item.icon.trim() : 'wrench',
+      url:
+        item.kind === 'link' || item.kind === 'embed'
+          ? sanitizeSafeUrl(item.url) || undefined
+          : undefined,
+      category: item.category === 'Game' ? 'Game' : 'Tool',
+      badgeText: typeof item.badgeText === 'string' ? item.badgeText.trim() : undefined,
+      enabled: item.enabled !== false,
+      sort_order: typeof item.sort_order === 'number' ? item.sort_order : idx + 1,
+    }));
+}
+
 function extractExtendedSettingsPayload(sett: any): Record<string, any> {
   const existingExt =
     sett?.extended_settings && typeof sett.extended_settings === 'object'
       ? sett.extended_settings
       : {};
   const whatsappTarget = sett?.whatsapp_target || sett?.whatsapp_number || 'https://wa.me/anilstha.pkr';
+  const cleanArcadeTools = sanitizeArcadeToolsList(sett?.arcade_tools ?? existingExt.arcade_tools);
   return {
     ...existingExt,
     logo_url: sett?.logo_url ?? existingExt.logo_url ?? null,
@@ -275,6 +388,7 @@ function extractExtendedSettingsPayload(sett: any): Record<string, any> {
     nav_items: Array.isArray(sett?.nav_items) ? sett.nav_items : existingExt.nav_items ?? undefined,
     home_sections: Array.isArray(sett?.home_sections) ? sett.home_sections : existingExt.home_sections ?? undefined,
     hero_tools: Array.isArray(sett?.hero_tools) ? sett.hero_tools : existingExt.hero_tools ?? undefined,
+    arcade_tools: cleanArcadeTools,
     site_copy:
       sett?.site_copy && typeof sett.site_copy === 'object'
         ? sett.site_copy
@@ -416,6 +530,13 @@ async function startServer() {
     next();
   });
 
+  app.use('/api', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    next();
+  });
+
   app.use(express.json({ limit: '20mb' }));
   app.use(express.urlencoded({ extended: true, limit: '20mb' }));
 
@@ -432,6 +553,7 @@ async function startServer() {
         { count: expCount },
         { count: socCount },
         testiRes,
+        blogRes,
       ] = await Promise.all([
         supabase.from('projects').select('*', { count: 'exact', head: true }).eq('published', true),
         supabase.from('services').select('*', { count: 'exact', head: true }).eq('active', true),
@@ -439,6 +561,7 @@ async function startServer() {
         supabase.from('experience').select('*', { count: 'exact', head: true }),
         supabase.from('social_links').select('*', { count: 'exact', head: true }).eq('active', true),
         supabase.from('testimonials').select('*', { count: 'exact', head: true }).eq('published', true).then((r) => r, () => ({ count: null })),
+        supabase.from('blog_posts').select('*', { count: 'exact', head: true }).eq('published', true).then((r) => r, () => ({ count: null })),
       ]);
       const testimonialsFromFile = getTestimonialsFromFile().filter((t: any) => t.published !== false);
       return res.json({
@@ -450,6 +573,7 @@ async function startServer() {
           experience: expCount || 0,
           social_links: socCount || 0,
           testimonials: (testiRes as any)?.count ?? testimonialsFromFile.length,
+          blog_posts: (blogRes as any)?.count ?? 0,
         },
       });
     } catch (err: any) {
@@ -458,10 +582,11 @@ async function startServer() {
   });
 
   // API Route: Admin Schema & Backend Link Health Inspector
-  app.get('/api/admin/schema-health', authenticateAdmin, async (_req: Request, res: Response) => {
+  app.get('/api/admin/schema-health', authenticateAdmin, async (req: Request, res: Response) => {
     if (!supabase) {
       return res.status(503).json({ connected: false, error: 'Supabase client not initialized' });
     }
+    const db = getAdminDb(req);
     try {
       const tables = [
         'profiles',
@@ -474,11 +599,12 @@ async function startServer() {
         'site_settings',
         'contact_messages',
         'testimonials',
+        'blog_posts',
       ];
       const tableResults: Record<string, { ok: boolean; count: number | null; error?: string }> = {};
       await Promise.all(
         tables.map(async (table) => {
-          const { count, error } = await supabase!.from(table).select('*', { count: 'exact', head: true });
+          const { count, error } = await db.from(table).select('*', { count: 'exact', head: true });
           tableResults[table] = {
             ok: !error,
             count: count ?? null,
@@ -487,7 +613,7 @@ async function startServer() {
         })
       );
 
-      const { error: extColErr } = await supabase
+      const { error: extColErr } = await db
         .from('site_settings')
         .select('id, extended_settings, page_meta, fav_icon_url, logo_url, theme_color')
         .limit(1);
@@ -495,7 +621,14 @@ async function startServer() {
       return res.json({
         connected: true,
         supabaseUrl,
-        serviceRoleConfigured: Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY),
+        authMode: serviceRoleKey ? 'service_role' : 'jwt_forwarded',
+        serviceRoleConfigured: Boolean(serviceRoleKey),
+        envFlags: {
+          hasSupabaseUrl: Boolean(process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL),
+          hasAnonKey: Boolean(process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY),
+          hasServiceRoleKey: Boolean(serviceRoleKey),
+          hasAdminEmail: Boolean(process.env.ADMIN_EMAIL),
+        },
         extendedSettingsColumnReady: !extColErr,
         extendedColumnError: extColErr?.message || null,
         tables: tableResults,
@@ -506,6 +639,65 @@ async function startServer() {
     }
   });
 
+  // Helper to unpack site_settings rows consistently for both public & admin endpoints
+  function buildMergedPublicSettings(siteSettings: any, fileExtendedSettings: Record<string, any>) {
+    const dbExtendedSettings =
+      siteSettings?.extended_settings && typeof siteSettings.extended_settings === 'object'
+        ? siteSettings.extended_settings
+        : {};
+
+    const mergedSettings = siteSettings
+      ? {
+          ...fileExtendedSettings,
+          ...dbExtendedSettings,
+          ...siteSettings,
+          logo_url: siteSettings.logo_url || dbExtendedSettings.logo_url || fileExtendedSettings.logo_url || null,
+          fav_icon_url: siteSettings.fav_icon_url || dbExtendedSettings.fav_icon_url || fileExtendedSettings.fav_icon_url || null,
+          logo_text: siteSettings.logo_text || dbExtendedSettings.logo_text || fileExtendedSettings.logo_text || 'AS',
+          fav_name: siteSettings.fav_name || dbExtendedSettings.fav_name || fileExtendedSettings.fav_name || 'Anil Shrestha Portfolio & CMS',
+          page_meta: siteSettings.page_meta || dbExtendedSettings.page_meta || fileExtendedSettings.page_meta || {},
+          nav_items: dbExtendedSettings.nav_items || fileExtendedSettings.nav_items || undefined,
+          home_sections: dbExtendedSettings.home_sections || fileExtendedSettings.home_sections || undefined,
+          hero_tools: dbExtendedSettings.hero_tools || fileExtendedSettings.hero_tools || undefined,
+          arcade_tools: dbExtendedSettings.arcade_tools || fileExtendedSettings.arcade_tools || undefined,
+          site_copy: dbExtendedSettings.site_copy || fileExtendedSettings.site_copy || undefined,
+        }
+      : Object.keys(fileExtendedSettings).length > 0
+      ? fileExtendedSettings
+      : null;
+
+    if (!mergedSettings) return null;
+
+    return {
+      id: mergedSettings.id || 'settings-1',
+      site_name: mergedSettings.site_name,
+      logo_url: mergedSettings.logo_url,
+      logo_text: mergedSettings.logo_text,
+      fav_icon_url: mergedSettings.fav_icon_url,
+      fav_name: mergedSettings.fav_name,
+      theme_color: mergedSettings.theme_color,
+      meta_title: mergedSettings.meta_title,
+      meta_description: mergedSettings.meta_description,
+      footer_text: mergedSettings.footer_text,
+      contact_email: mergedSettings.contact_email,
+      enable_gmail_inquiry: mergedSettings.enable_gmail_inquiry !== false,
+      gmail_inquiry_email: mergedSettings.gmail_inquiry_email || mergedSettings.contact_email,
+      enable_whatsapp_inquiry: mergedSettings.enable_whatsapp_inquiry !== false,
+      whatsapp_number: mergedSettings.whatsapp_number || mergedSettings.whatsapp_target,
+      whatsapp_target: mergedSettings.whatsapp_target,
+      allow_indexing: mergedSettings.allow_indexing !== false,
+      maintenance_mode: Boolean(mergedSettings.maintenance_mode),
+      ga_id: mergedSettings.ga_id,
+      google_site_verification: mergedSettings.google_site_verification,
+      page_meta: mergedSettings.page_meta || {},
+      nav_items: mergedSettings.nav_items,
+      home_sections: mergedSettings.home_sections,
+      hero_tools: mergedSettings.hero_tools,
+      arcade_tools: mergedSettings.arcade_tools,
+      site_copy: mergedSettings.site_copy,
+    };
+  }
+
   // API Route: Public Unified Data Feed (reads live from Supabase, NO contact messages or drafts)
   app.get('/api/data', async (_req: Request, res: Response) => {
     if (!supabase) {
@@ -515,13 +707,14 @@ async function startServer() {
       const [
         { data: profile, error: profErr },
         { data: projects, error: projErr },
-        { data: services, error: srvErr },
-        { data: skills, error: skErr },
-        { data: experience, error: expErr },
-        { data: socialLinks, error: socErr },
+        { data: services },
+        { data: skills },
+        { data: experience },
+        { data: socialLinks },
         { data: siteSettings, error: settsErr },
-        { data: media, error: mediaErr },
+        { data: media },
         testiRes,
+        blogRes,
       ] = await Promise.all([
         supabase.from('profiles').select('*').limit(1).maybeSingle(),
         supabase.from('projects').select('*').eq('published', true).order('sort_order', { ascending: true }),
@@ -532,72 +725,21 @@ async function startServer() {
         supabase.from('site_settings').select('*').order('updated_at', { ascending: false }).limit(1).maybeSingle(),
         supabase.from('media').select('*').order('created_at', { ascending: false }),
         supabase.from('testimonials').select('*').eq('published', true).order('sort_order', { ascending: true }).then((r) => r, () => ({ data: null })),
+        supabase.from('blog_posts').select('*').eq('published', true).order('sort_order', { ascending: true }).order('published_at', { ascending: false }).then((r) => r, () => ({ data: null })),
       ]);
 
       if (profErr || projErr || settsErr) {
         console.warn('[Server] Supabase data read notice:', profErr || projErr || settsErr);
       }
 
-      const fileExtendedSettings = getExtendedSettings();
-      const dbExtendedSettings =
-        siteSettings?.extended_settings && typeof siteSettings.extended_settings === 'object'
-          ? siteSettings.extended_settings
-          : {};
-
-      const mergedSettings = siteSettings
-        ? {
-            ...fileExtendedSettings,
-            ...dbExtendedSettings,
-            ...siteSettings,
-            logo_url: siteSettings.logo_url || dbExtendedSettings.logo_url || fileExtendedSettings.logo_url || null,
-            fav_icon_url: siteSettings.fav_icon_url || dbExtendedSettings.fav_icon_url || fileExtendedSettings.fav_icon_url || null,
-            logo_text: siteSettings.logo_text || dbExtendedSettings.logo_text || fileExtendedSettings.logo_text || 'AS',
-            fav_name: siteSettings.fav_name || dbExtendedSettings.fav_name || fileExtendedSettings.fav_name || 'Anil Shrestha Portfolio & CMS',
-            page_meta: siteSettings.page_meta || dbExtendedSettings.page_meta || fileExtendedSettings.page_meta || {},
-            nav_items: dbExtendedSettings.nav_items || fileExtendedSettings.nav_items || undefined,
-            home_sections: dbExtendedSettings.home_sections || fileExtendedSettings.home_sections || undefined,
-            hero_tools: dbExtendedSettings.hero_tools || fileExtendedSettings.hero_tools || undefined,
-            site_copy: dbExtendedSettings.site_copy || fileExtendedSettings.site_copy || undefined,
-          }
-        : Object.keys(fileExtendedSettings).length > 0
-        ? fileExtendedSettings
-        : null;
-
-      // Safe public site settings: strip internal private tokens/credentials
-      const publicSettings = mergedSettings
-        ? {
-            id: mergedSettings.id || 'settings-1',
-            site_name: mergedSettings.site_name,
-            logo_url: mergedSettings.logo_url,
-            logo_text: mergedSettings.logo_text,
-            fav_icon_url: mergedSettings.fav_icon_url,
-            fav_name: mergedSettings.fav_name,
-            theme_color: mergedSettings.theme_color,
-            meta_title: mergedSettings.meta_title,
-            meta_description: mergedSettings.meta_description,
-            footer_text: mergedSettings.footer_text,
-            contact_email: mergedSettings.contact_email,
-            enable_gmail_inquiry: mergedSettings.enable_gmail_inquiry !== false,
-            gmail_inquiry_email: mergedSettings.gmail_inquiry_email || mergedSettings.contact_email,
-            enable_whatsapp_inquiry: mergedSettings.enable_whatsapp_inquiry !== false,
-            whatsapp_number: mergedSettings.whatsapp_number || mergedSettings.whatsapp_target,
-            whatsapp_target: mergedSettings.whatsapp_target,
-            allow_indexing: mergedSettings.allow_indexing !== false,
-            maintenance_mode: Boolean(mergedSettings.maintenance_mode),
-            ga_id: mergedSettings.ga_id,
-            google_site_verification: mergedSettings.google_site_verification,
-            page_meta: mergedSettings.page_meta || {},
-            nav_items: mergedSettings.nav_items,
-            home_sections: mergedSettings.home_sections,
-            hero_tools: mergedSettings.hero_tools,
-            site_copy: mergedSettings.site_copy,
-          }
-        : null;
+      const publicSettings = buildMergedPublicSettings(siteSettings, getExtendedSettings());
 
       const liveTestimonials = (testiRes as any)?.data;
       const resolvedTestimonials = Array.isArray(liveTestimonials)
         ? liveTestimonials
         : getTestimonialsFromFile().filter((t: any) => t.published !== false);
+
+      const liveBlogs = (blogRes as any)?.data;
 
       return res.json({
         profile: profile || null,
@@ -609,6 +751,7 @@ async function startServer() {
         siteSettings: publicSettings,
         media: media || [],
         testimonials: resolvedTestimonials || [],
+        blogPosts: Array.isArray(liveBlogs) ? liveBlogs : [],
       });
     } catch (err: any) {
       console.error('[Server] /api/data error:', err);
@@ -616,21 +759,74 @@ async function startServer() {
     }
   });
 
+  // API Route: Authenticated Admin Full Bootstrap (includes drafts, inactive links, inquiries, blog drafts)
+  app.get('/api/admin/bootstrap', authenticateAdmin, async (req: Request, res: Response) => {
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    const db = getAdminDb(req);
+    try {
+      const [
+        { data: profile },
+        { data: projects },
+        { data: services },
+        { data: skills },
+        { data: experience },
+        { data: socialLinks },
+        { data: siteSettings },
+        { data: media },
+        testiRes,
+        blogRes,
+        { data: contactMessages },
+      ] = await Promise.all([
+        db.from('profiles').select('*').limit(1).maybeSingle(),
+        db.from('projects').select('*').order('sort_order', { ascending: true }),
+        db.from('services').select('*').order('sort_order', { ascending: true }),
+        db.from('skills').select('*').order('sort_order', { ascending: true }),
+        db.from('experience').select('*').order('sort_order', { ascending: true }),
+        db.from('social_links').select('*').order('sort_order', { ascending: true }),
+        db.from('site_settings').select('*').order('updated_at', { ascending: false }).limit(1).maybeSingle(),
+        db.from('media').select('*').order('created_at', { ascending: false }),
+        db.from('testimonials').select('*').order('sort_order', { ascending: true }).then((r) => r, () => ({ data: null })),
+        db.from('blog_posts').select('*').order('sort_order', { ascending: true }).order('published_at', { ascending: false }).then((r) => r, () => ({ data: null })),
+        db.from('contact_messages').select('*').order('created_at', { ascending: false }),
+      ]);
+
+      const mergedSettings = buildMergedPublicSettings(siteSettings, getExtendedSettings());
+
+      return res.json({
+        success: true,
+        profile: profile || null,
+        projects: (projects || []).map(normalizeProjectOut),
+        services: services || [],
+        skills: skills || [],
+        experience: experience || [],
+        socialLinks: socialLinks || [],
+        siteSettings: mergedSettings,
+        media: media || [],
+        testimonials: Array.isArray((testiRes as any)?.data) ? (testiRes as any).data : getTestimonialsFromFile(),
+        blogPosts: Array.isArray((blogRes as any)?.data) ? (blogRes as any).data : [],
+        contactMessages: contactMessages || [],
+      });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
   // API Route: Admin Save Project
   app.post('/api/admin/save-project', authenticateAdmin, async (req: Request, res: Response) => {
-    if (!supabase) return res.status(503).json({ error: 'Supabase not connected' });
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    const db = getAdminDb(req);
     try {
       const rawProject = req.body;
       const cleanProject = sanitizeProject(rawProject);
 
-      const { data, error } = await supabase.from('projects').upsert(cleanProject).select().single();
+      const { data, error } = await db.from('projects').upsert(cleanProject).select().single();
       if (error) {
         console.error('[Server] save-project error:', error);
         return res.status(400).json({ success: false, error: error.message });
       }
 
       console.log(`[Server] Project "${cleanProject.title}" (${cleanProject.slug}) saved to Supabase!`);
-      return res.json({ success: true, project: data || cleanProject });
+      return res.json({ success: true, project: data ? normalizeProjectOut(data) : cleanProject });
     } catch (err: any) {
       console.error('[Server] save-project exception:', err);
       return res.status(500).json({ success: false, error: err.message });
@@ -639,15 +835,15 @@ async function startServer() {
 
   // API Route: Admin Delete Project
   app.post('/api/admin/delete-project', authenticateAdmin, async (req: Request, res: Response) => {
-    if (!supabase) return res.status(503).json({ error: 'Supabase not connected' });
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    const db = getAdminDb(req);
     try {
       const { id } = req.body;
       const uuid = toUUID(id);
-      const { error } = await supabase.from('projects').delete().eq('id', uuid);
+      const { error } = await db.from('projects').delete().eq('id', uuid);
       if (error) {
         return res.status(400).json({ success: false, error: error.message });
       }
-      console.log(`[Server] Project ${uuid} deleted from Supabase`);
       return res.json({ success: true, id });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err.message });
@@ -656,11 +852,12 @@ async function startServer() {
 
   // API Route: Toggle Project Publish
   app.post('/api/admin/toggle-project-publish', authenticateAdmin, async (req: Request, res: Response) => {
-    if (!supabase) return res.status(503).json({ error: 'Supabase not connected' });
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    const db = getAdminDb(req);
     try {
       const { id, published } = req.body;
       const uuid = toUUID(id);
-      const { error } = await supabase
+      const { error } = await db
         .from('projects')
         .update({ published: Boolean(published), updated_at: new Date().toISOString() })
         .eq('id', uuid);
@@ -673,11 +870,12 @@ async function startServer() {
 
   // API Route: Toggle Project Feature
   app.post('/api/admin/toggle-project-feature', authenticateAdmin, async (req: Request, res: Response) => {
-    if (!supabase) return res.status(503).json({ error: 'Supabase not connected' });
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    const db = getAdminDb(req);
     try {
       const { id, featured } = req.body;
       const uuid = toUUID(id);
-      const { error } = await supabase
+      const { error } = await db
         .from('projects')
         .update({ featured: Boolean(featured), updated_at: new Date().toISOString() })
         .eq('id', uuid);
@@ -688,14 +886,85 @@ async function startServer() {
     }
   });
 
+  // API Route: Admin Save Blog Post
+  app.post('/api/admin/save-blog-post', authenticateAdmin, async (req: Request, res: Response) => {
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    const db = getAdminDb(req);
+    try {
+      const clean = sanitizeBlogPost(req.body);
+      const { data, error } = await db.from('blog_posts').upsert(clean).select().single();
+      if (error) {
+        return res.status(400).json({ success: false, error: error.message });
+      }
+      return res.json({ success: true, post: data || clean });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // API Route: Admin Delete Blog Post
+  app.post('/api/admin/delete-blog-post', authenticateAdmin, async (req: Request, res: Response) => {
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    const db = getAdminDb(req);
+    try {
+      const { id } = req.body;
+      const uuid = toUUID(id);
+      const { error } = await db.from('blog_posts').delete().eq('id', uuid);
+      if (error) return res.status(400).json({ success: false, error: error.message });
+      return res.json({ success: true, id });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // API Route: Toggle Blog Post Publish
+  app.post('/api/admin/toggle-blog-publish', authenticateAdmin, async (req: Request, res: Response) => {
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    const db = getAdminDb(req);
+    try {
+      const { id, published } = req.body;
+      const uuid = toUUID(id);
+      const updates: Record<string, any> = {
+        published: Boolean(published),
+        updated_at: new Date().toISOString(),
+      };
+      if (published) {
+        updates.published_at = new Date().toISOString();
+      }
+      const { error } = await db.from('blog_posts').update(updates).eq('id', uuid);
+      if (error) return res.status(400).json({ success: false, error: error.message });
+      return res.json({ success: true, id, published: Boolean(published) });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // API Route: Toggle Blog Post Feature
+  app.post('/api/admin/toggle-blog-feature', authenticateAdmin, async (req: Request, res: Response) => {
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    const db = getAdminDb(req);
+    try {
+      const { id, featured } = req.body;
+      const uuid = toUUID(id);
+      const { error } = await db
+        .from('blog_posts')
+        .update({ featured: Boolean(featured), updated_at: new Date().toISOString() })
+        .eq('id', uuid);
+      if (error) return res.status(400).json({ success: false, error: error.message });
+      return res.json({ success: true, id, featured: Boolean(featured) });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
   // API Route: Admin Update Profile
   app.post('/api/admin/update-profile', authenticateAdmin, async (req: Request, res: Response) => {
-    if (!supabase) return res.status(503).json({ error: 'Supabase not connected' });
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    const db = getAdminDb(req);
     try {
       const clean = sanitizeProfile(req.body);
-      const { data, error } = await supabase.from('profiles').upsert(clean).select().single();
+      const { data, error } = await db.from('profiles').upsert(clean).select().single();
       if (error) return res.status(400).json({ success: false, error: error.message });
-      console.log('[Server] Profile updated in Supabase');
       return res.json({ success: true, profile: data || clean });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err.message });
@@ -704,10 +973,11 @@ async function startServer() {
 
   // API Route: Admin Save Service
   app.post('/api/admin/save-service', authenticateAdmin, async (req: Request, res: Response) => {
-    if (!supabase) return res.status(503).json({ error: 'Supabase not connected' });
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    const db = getAdminDb(req);
     try {
       const clean = sanitizeService(req.body);
-      const { data, error } = await supabase.from('services').upsert(clean).select().single();
+      const { data, error } = await db.from('services').upsert(clean).select().single();
       if (error) return res.status(400).json({ success: false, error: error.message });
       return res.json({ success: true, service: data || clean });
     } catch (err: any) {
@@ -717,11 +987,12 @@ async function startServer() {
 
   // API Route: Admin Delete Service
   app.post('/api/admin/delete-service', authenticateAdmin, async (req: Request, res: Response) => {
-    if (!supabase) return res.status(503).json({ error: 'Supabase not connected' });
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    const db = getAdminDb(req);
     try {
       const { id } = req.body;
       const uuid = toUUID(id);
-      const { error } = await supabase.from('services').delete().eq('id', uuid);
+      const { error } = await db.from('services').delete().eq('id', uuid);
       if (error) return res.status(400).json({ success: false, error: error.message });
       return res.json({ success: true, id });
     } catch (err: any) {
@@ -731,10 +1002,11 @@ async function startServer() {
 
   // API Route: Admin Save Skill
   app.post('/api/admin/save-skill', authenticateAdmin, async (req: Request, res: Response) => {
-    if (!supabase) return res.status(503).json({ error: 'Supabase not connected' });
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    const db = getAdminDb(req);
     try {
       const clean = sanitizeSkill(req.body);
-      const { data, error } = await supabase.from('skills').upsert(clean).select().single();
+      const { data, error } = await db.from('skills').upsert(clean).select().single();
       if (error) return res.status(400).json({ success: false, error: error.message });
       return res.json({ success: true, skill: data || clean });
     } catch (err: any) {
@@ -744,11 +1016,12 @@ async function startServer() {
 
   // API Route: Admin Delete Skill
   app.post('/api/admin/delete-skill', authenticateAdmin, async (req: Request, res: Response) => {
-    if (!supabase) return res.status(503).json({ error: 'Supabase not connected' });
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    const db = getAdminDb(req);
     try {
       const { id } = req.body;
       const uuid = toUUID(id);
-      const { error } = await supabase.from('skills').delete().eq('id', uuid);
+      const { error } = await db.from('skills').delete().eq('id', uuid);
       if (error) return res.status(400).json({ success: false, error: error.message });
       return res.json({ success: true, id });
     } catch (err: any) {
@@ -758,10 +1031,11 @@ async function startServer() {
 
   // API Route: Admin Save Experience
   app.post('/api/admin/save-experience', authenticateAdmin, async (req: Request, res: Response) => {
-    if (!supabase) return res.status(503).json({ error: 'Supabase not connected' });
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    const db = getAdminDb(req);
     try {
       const clean = sanitizeExperience(req.body);
-      const { data, error } = await supabase.from('experience').upsert(clean).select().single();
+      const { data, error } = await db.from('experience').upsert(clean).select().single();
       if (error) return res.status(400).json({ success: false, error: error.message });
       return res.json({ success: true, experience: data || clean });
     } catch (err: any) {
@@ -771,11 +1045,12 @@ async function startServer() {
 
   // API Route: Admin Delete Experience
   app.post('/api/admin/delete-experience', authenticateAdmin, async (req: Request, res: Response) => {
-    if (!supabase) return res.status(503).json({ error: 'Supabase not connected' });
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    const db = getAdminDb(req);
     try {
       const { id } = req.body;
       const uuid = toUUID(id);
-      const { error } = await supabase.from('experience').delete().eq('id', uuid);
+      const { error } = await db.from('experience').delete().eq('id', uuid);
       if (error) return res.status(400).json({ success: false, error: error.message });
       return res.json({ success: true, id });
     } catch (err: any) {
@@ -786,6 +1061,7 @@ async function startServer() {
   // API Route: Admin Batch Reorder Items across tables
   app.post('/api/admin/reorder-items', authenticateAdmin, async (req: Request, res: Response) => {
     if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    const db = getAdminDb(req);
     try {
       const ALLOWED_TABLES = new Set([
         'projects',
@@ -794,6 +1070,7 @@ async function startServer() {
         'experience',
         'social_links',
         'testimonials',
+        'blog_posts',
       ]);
       const { table, items } = req.body;
       if (!table || !ALLOWED_TABLES.has(table) || !Array.isArray(items)) {
@@ -813,13 +1090,19 @@ async function startServer() {
       for (const item of normalized) {
         const updatePayload: Record<string, any> = { sort_order: item.sort_order };
         if (hasUpdatedAt) updatePayload.updated_at = now;
-        const { data: updatedById } = await supabase
+        const { data: updatedById, error: updErr } = await db
           .from(table)
           .update(updatePayload)
           .eq('id', item.id)
           .select('id');
+        if (updErr) {
+          return res.status(400).json({ success: false, error: updErr.message });
+        }
         if ((!updatedById || updatedById.length === 0) && item.uuid !== item.id) {
-          await supabase.from(table).update(updatePayload).eq('id', item.uuid);
+          const { error: uuidErr } = await db.from(table).update(updatePayload).eq('id', item.uuid);
+          if (uuidErr) {
+            return res.status(400).json({ success: false, error: uuidErr.message });
+          }
         }
       }
 
@@ -845,27 +1128,31 @@ async function startServer() {
 
   // API Route: Admin Save Social Links (upserts & removes deleted links from Supabase)
   app.post('/api/admin/save-social', authenticateAdmin, async (req: Request, res: Response) => {
-    if (!supabase) return res.status(503).json({ error: 'Supabase not connected' });
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    const db = getAdminDb(req);
     try {
       const links = Array.isArray(req.body) ? req.body : req.body.links;
-      if (!Array.isArray(links)) return res.status(400).json({ error: 'Invalid links array' });
+      if (!Array.isArray(links)) return res.status(400).json({ success: false, error: 'Invalid links array' });
 
       const cleanedLinks = links.map((link, idx) =>
         sanitizeSocialLink({ ...link, sort_order: typeof link.sort_order === 'number' ? link.sort_order : idx + 1 })
       );
       const keepIds = new Set(cleanedLinks.map((l) => l.id));
 
-      const { data: existingRows } = await supabase.from('social_links').select('id');
+      const { data: existingRows, error: selErr } = await db.from('social_links').select('id');
+      if (selErr) return res.status(400).json({ success: false, error: selErr.message });
+
       if (Array.isArray(existingRows)) {
         const toDelete = existingRows.map((r: any) => r.id).filter((id: string) => !keepIds.has(id));
         if (toDelete.length > 0) {
-          await supabase.from('social_links').delete().in('id', toDelete);
+          const { error: delErr } = await db.from('social_links').delete().in('id', toDelete);
+          if (delErr) return res.status(400).json({ success: false, error: delErr.message });
         }
       }
 
       const savedRows: any[] = [];
       for (const clean of cleanedLinks) {
-        const { data, error } = await supabase.from('social_links').upsert(clean).select().single();
+        const { data, error } = await db.from('social_links').upsert(clean).select().single();
         if (error) {
           return res.status(400).json({ success: false, error: error.message });
         }
@@ -877,51 +1164,67 @@ async function startServer() {
     }
   });
 
-  // API Route: Admin Update Settings (persists dynamic nav, section order, site copy, branding & SEO)
+  // API Route: Admin Update Settings (persists dynamic nav, section order, arcade tools, site copy, branding & SEO)
   app.post('/api/admin/save-settings', authenticateAdmin, async (req: Request, res: Response) => {
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    const db = getAdminDb(req);
     try {
       const raw = req.body;
       const extended = extractExtendedSettingsPayload(raw);
       const full = sanitizeFullSettings({ ...raw, ...extended });
       const base = sanitizeBaseSettings(raw);
 
+      let savedSettings: any = full;
+      let supabaseSynced = false;
+
+      const { data, error } = await db.from('site_settings').upsert(full).select().single();
+      if (error) {
+        const isSchemaMissingCol =
+          error.code === '42703' ||
+          error.code === 'PGRST204' ||
+          /column|schema cache/i.test(error.message || '');
+        if (!isSchemaMissingCol) {
+          return res.status(400).json({
+            success: false,
+            supabaseSynced: false,
+            error: `Supabase site_settings save failed: ${error.message}`,
+          });
+        }
+        console.warn('[Server] Supabase full save-settings schema fallback notice:', error.message);
+        const { data: baseData, error: baseError } = await db.from('site_settings').upsert(base).select().single();
+        if (baseError) {
+          return res.status(400).json({
+            success: false,
+            supabaseSynced: false,
+            error: `Supabase base site_settings save failed: ${baseError.message}`,
+          });
+        }
+        savedSettings = { ...full, ...baseData };
+        supabaseSynced = true;
+      } else if (data) {
+        savedSettings = { ...extended, ...data };
+        supabaseSynced = true;
+      }
+
       saveExtendedSettings({
         ...extended,
         extended_settings: extended,
       });
 
-      let savedSettings: any = full;
-      let supabaseSynced = false;
-      if (supabase) {
-        const { data, error } = await supabase.from('site_settings').upsert(full).select().single();
-        if (error) {
-          console.warn('[Server] Supabase full save-settings notice (retrying with base columns):', error.message);
-          const { data: baseData, error: baseError } = await supabase.from('site_settings').upsert(base).select().single();
-          if (baseError) {
-            console.warn('[Server] Supabase base save-settings notice:', baseError.message);
-          } else if (baseData) {
-            savedSettings = { ...full, ...baseData };
-            supabaseSynced = true;
-          }
-        } else if (data) {
-          savedSettings = { ...extended, ...data };
-          supabaseSynced = true;
-        }
-      }
-
-      const merged = { ...getExtendedSettings(), ...savedSettings, ...extended };
+      const merged = buildMergedPublicSettings(savedSettings, extended) || { ...savedSettings, ...extended };
       return res.json({ success: true, supabaseSynced, siteSettings: merged });
     } catch (err: any) {
-      return res.status(500).json({ success: false, error: err.message });
+      return res.status(500).json({ success: false, supabaseSynced: false, error: err.message });
     }
   });
 
   // API Route: Admin Save Media Record
   app.post('/api/admin/save-media', authenticateAdmin, async (req: Request, res: Response) => {
-    if (!supabase) return res.status(503).json({ error: 'Supabase not connected' });
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    const db = getAdminDb(req);
     try {
       const clean = sanitizeMedia(req.body);
-      const { data, error } = await supabase.from('media').upsert(clean).select().single();
+      const { data, error } = await db.from('media').upsert(clean).select().single();
       if (error) return res.status(400).json({ success: false, error: error.message });
       return res.json({ success: true, item: data || clean });
     } catch (err: any) {
@@ -931,15 +1234,16 @@ async function startServer() {
 
   // API Route: Admin Delete Media Record & Storage file
   app.post('/api/admin/delete-media', authenticateAdmin, async (req: Request, res: Response) => {
-    if (!supabase) return res.status(503).json({ error: 'Supabase not connected' });
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    const db = getAdminDb(req);
     try {
       const { id, filename } = req.body;
       const uuid = toUUID(id);
-      const { error } = await supabase.from('media').delete().eq('id', uuid);
+      const { error } = await db.from('media').delete().eq('id', uuid);
       if (error) return res.status(400).json({ success: false, error: error.message });
-      if (filename) {
+      if (filename && !String(filename).includes('..') && !String(filename).includes('/')) {
         try {
-          await supabase.storage.from('portfolio-media').remove([filename]);
+          await db.storage.from('portfolio-media').remove([filename]);
         } catch {}
       }
       return res.json({ success: true, id });
@@ -950,33 +1254,60 @@ async function startServer() {
 
   // API Route: Admin Upload Media directly to Supabase Storage & Database
   app.post('/api/admin/upload-media', authenticateAdmin, async (req: Request, res: Response) => {
-    if (!supabase) return res.status(503).json({ error: 'Supabase not connected' });
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    const db = getAdminDb(req);
     try {
       const { filename, mime_type, base64, alt_text, dimensions } = req.body;
       if (!base64 || !filename) {
         return res.status(400).json({ success: false, error: 'Missing file content' });
       }
-      const rawBase64 = base64.replace(/^data:.*?;base64,/, '');
-      const buffer = Buffer.from(rawBase64, 'base64');
-      const cleanFileName = `${Date.now()}-${filename.replace(/[^a-zA-Z0-9.-]/g, '_')}`;
+      const allowedMimes = new Set([
+        'image/jpeg',
+        'image/png',
+        'image/webp',
+        'image/gif',
+        'image/svg+xml',
+        'application/pdf',
+      ]);
+      const normalizedMime = String(mime_type || 'image/jpeg').toLowerCase().trim();
+      if (!allowedMimes.has(normalizedMime)) {
+        return res.status(400).json({ success: false, error: `Unsupported file type: ${normalizedMime}` });
+      }
 
-      // Upload to Supabase Storage public bucket
-      const { error: uploadErr } = await supabase.storage
+      const rawBase64 = String(base64).replace(/^data:.*?;base64,/, '');
+      const buffer = Buffer.from(rawBase64, 'base64');
+      if (buffer.length > 10 * 1024 * 1024) {
+        return res.status(400).json({ success: false, error: 'File exceeds 10 MB upload limit.' });
+      }
+
+      const cleanFileName = `${Date.now()}-${String(filename).replace(/[^a-zA-Z0-9.-]/g, '_')}`;
+
+      // Upload to Supabase Storage public bucket using authenticated client
+      const { error: uploadErr } = await db.storage
         .from('portfolio-media')
         .upload(cleanFileName, buffer, {
-          contentType: mime_type || 'image/jpeg',
+          contentType: normalizedMime,
           upsert: true,
         });
 
       if (uploadErr) {
-        console.warn('[Server] Supabase Storage upload notice, falling back:', uploadErr);
+        return res.status(400).json({
+          success: false,
+          error: `Supabase Storage upload failed: ${uploadErr.message}`,
+        });
       }
 
-      const { data: urlData } = supabase.storage
+      const { data: urlData } = db.storage
         .from('portfolio-media')
         .getPublicUrl(cleanFileName);
 
-      const publicUrl = urlData?.publicUrl || base64;
+      const publicUrl = urlData?.publicUrl;
+      if (!publicUrl) {
+        return res.status(500).json({
+          success: false,
+          error: 'Upload succeeded but public URL could not be resolved.',
+        });
+      }
 
       const mediaRecord = sanitizeMedia({
         id: toUUID(Date.now().toString()),
@@ -984,19 +1315,22 @@ async function startServer() {
         original_name: filename,
         url: publicUrl,
         file_size: buffer.length,
-        mime_type: mime_type || 'image/jpeg',
+        mime_type: normalizedMime,
         dimensions: dimensions || 'Standard',
-        alt_text: alt_text || filename.split('.')[0],
+        alt_text: alt_text || String(filename).split('.')[0],
       });
 
-      const { data: savedData, error: dbErr } = await supabase
+      const { data: savedData, error: dbErr } = await db
         .from('media')
         .upsert(mediaRecord)
         .select()
         .single();
 
       if (dbErr) {
-        console.warn('[Server] Media DB write notice:', dbErr);
+        return res.status(400).json({
+          success: false,
+          error: `Media metadata save failed: ${dbErr.message}`,
+        });
       }
 
       console.log(`[Server] Uploaded media "${cleanFileName}" to Supabase Storage:`, publicUrl);
@@ -1009,35 +1343,42 @@ async function startServer() {
 
   // API Route: Push ALL Local State to Supabase
   app.post('/api/admin/push-all', authenticateAdmin, async (req: Request, res: Response) => {
-    if (!supabase) return res.status(503).json({ error: 'Supabase not connected' });
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    const db = getAdminDb(req);
     try {
-      const { profile, projects, services, skills, experience, socialLinks, siteSettings, media } = req.body;
+      const { profile, projects, services, skills, experience, socialLinks, siteSettings, media, testimonials, blogPosts } = req.body;
+      const errors: string[] = [];
 
       if (profile) {
-        await supabase.from('profiles').upsert(sanitizeProfile(profile));
+        const { error } = await db.from('profiles').upsert(sanitizeProfile(profile));
+        if (error) errors.push(`profiles: ${error.message}`);
       }
 
       if (Array.isArray(projects) && projects.length > 0) {
         for (const p of projects) {
-          await supabase.from('projects').upsert(sanitizeProject(p));
+          const { error } = await db.from('projects').upsert(sanitizeProject(p));
+          if (error) { errors.push(`projects: ${error.message}`); break; }
         }
       }
 
       if (Array.isArray(services) && services.length > 0) {
         for (const s of services) {
-          await supabase.from('services').upsert(sanitizeService(s));
+          const { error } = await db.from('services').upsert(sanitizeService(s));
+          if (error) { errors.push(`services: ${error.message}`); break; }
         }
       }
 
       if (Array.isArray(skills) && skills.length > 0) {
         for (const sk of skills) {
-          await supabase.from('skills').upsert(sanitizeSkill(sk));
+          const { error } = await db.from('skills').upsert(sanitizeSkill(sk));
+          if (error) { errors.push(`skills: ${error.message}`); break; }
         }
       }
 
       if (Array.isArray(experience) && experience.length > 0) {
         for (const exp of experience) {
-          await supabase.from('experience').upsert(sanitizeExperience(exp));
+          const { error } = await db.from('experience').upsert(sanitizeExperience(exp));
+          if (error) { errors.push(`experience: ${error.message}`); break; }
         }
       }
 
@@ -1046,32 +1387,39 @@ async function startServer() {
           sanitizeSocialLink({ ...soc, sort_order: typeof soc.sort_order === 'number' ? soc.sort_order : idx + 1 })
         );
         const keepIds = new Set(cleanedSocials.map((s) => s.id));
-        const { data: existingSocials } = await supabase.from('social_links').select('id');
-        if (Array.isArray(existingSocials)) {
+        const { data: existingSocials, error: exSocErr } = await db.from('social_links').select('id');
+        if (exSocErr) {
+          errors.push(`social_links: ${exSocErr.message}`);
+        } else if (Array.isArray(existingSocials)) {
           const toDelete = existingSocials.map((r: any) => r.id).filter((id: string) => !keepIds.has(id));
-          if (toDelete.length > 0) await supabase.from('social_links').delete().in('id', toDelete);
+          if (toDelete.length > 0) await db.from('social_links').delete().in('id', toDelete);
         }
         for (const clean of cleanedSocials) {
-          await supabase.from('social_links').upsert(clean);
+          const { error } = await db.from('social_links').upsert(clean);
+          if (error) { errors.push(`social_links: ${error.message}`); break; }
         }
       }
 
       if (Array.isArray(media) && media.length > 0) {
         for (const m of media) {
-          await supabase.from('media').upsert(sanitizeMedia(m));
+          const { error } = await db.from('media').upsert(sanitizeMedia(m));
+          if (error) { errors.push(`media: ${error.message}`); break; }
         }
       }
 
-      const { testimonials } = req.body;
       if (Array.isArray(testimonials) && testimonials.length > 0) {
         const cleanedList = testimonials.map(sanitizeTestimonial);
         saveTestimonialsToFile(cleanedList);
         for (const t of cleanedList) {
-          try {
-            await supabase.from('testimonials').upsert(t);
-          } catch (tErr) {
-            console.warn('[Server] push-all testimonial Supabase warning:', tErr);
-          }
+          const { error } = await db.from('testimonials').upsert(t);
+          if (error) { errors.push(`testimonials: ${error.message}`); break; }
+        }
+      }
+
+      if (Array.isArray(blogPosts) && blogPosts.length > 0) {
+        for (const b of blogPosts) {
+          const { error } = await db.from('blog_posts').upsert(sanitizeBlogPost(b));
+          if (error) { errors.push(`blog_posts: ${error.message}`); break; }
         }
       }
 
@@ -1080,16 +1428,19 @@ async function startServer() {
         const full = sanitizeFullSettings({ ...siteSettings, ...extended });
         const base = sanitizeBaseSettings(siteSettings);
         saveExtendedSettings({ ...extended, extended_settings: extended });
-        try {
-          const { error: settErr } = await supabase.from('site_settings').upsert(full);
-          if (settErr) {
-            await supabase.from('site_settings').upsert(base);
-          }
-        } catch {
-          try {
-            await supabase.from('site_settings').upsert(base);
-          } catch {}
+        const { error: settErr } = await db.from('site_settings').upsert(full);
+        if (settErr) {
+          const { error: baseErr } = await db.from('site_settings').upsert(base);
+          if (baseErr) errors.push(`site_settings: ${baseErr.message}`);
         }
+      }
+
+      if (errors.length > 0) {
+        return res.status(400).json({
+          success: false,
+          error: `Some tables failed to sync: ${errors.join(' | ')}`,
+          failedTables: errors,
+        });
       }
 
       console.log('[Server] push-all completed successfully!');
@@ -1103,51 +1454,55 @@ async function startServer() {
     }
   });
 
-  // API Route: Testimonials GET
+  // API Route: Testimonials GET (public published only)
   app.get('/api/testimonials', async (_req: Request, res: Response) => {
     try {
       if (supabase) {
         try {
-          const { data, error } = await supabase.from('testimonials').select('*').order('sort_order', { ascending: true });
-          if (!error && Array.isArray(data) && data.length > 0) {
+          const { data, error } = await supabase
+            .from('testimonials')
+            .select('*')
+            .eq('published', true)
+            .order('sort_order', { ascending: true });
+          if (!error && Array.isArray(data)) {
             return res.json({ success: true, testimonials: data });
           }
         } catch (dbErr) {
           console.warn('[Server] Supabase get-testimonials notice:', dbErr);
         }
       }
-      return res.json({ success: true, testimonials: getTestimonialsFromFile() });
-    } catch (err: any) {
-      return res.json({ success: true, testimonials: getTestimonialsFromFile() });
+      return res.json({
+        success: true,
+        testimonials: getTestimonialsFromFile().filter((t: any) => t.published !== false),
+      });
+    } catch {
+      return res.json({
+        success: true,
+        testimonials: getTestimonialsFromFile().filter((t: any) => t.published !== false),
+      });
     }
   });
 
   // API Route: Admin Save Testimonial
   app.post('/api/admin/save-testimonial', authenticateAdmin, async (req: Request, res: Response) => {
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    const db = getAdminDb(req);
     try {
       const clean = sanitizeTestimonial(req.body);
+      const { data, error } = await db.from('testimonials').upsert(clean).select().single();
+      if (error) {
+        return res.status(400).json({ success: false, error: error.message });
+      }
+
       const currentList = getTestimonialsFromFile();
       const existingIdx = currentList.findIndex((t) => toUUID(t.id) === clean.id);
-      let updatedList: any[];
-      if (existingIdx >= 0) {
-        updatedList = [...currentList];
-        updatedList[existingIdx] = { ...currentList[existingIdx], ...clean };
-      } else {
-        updatedList = [...currentList, clean];
-      }
+      const updatedList =
+        existingIdx >= 0
+          ? currentList.map((t, i) => (i === existingIdx ? { ...t, ...clean } : t))
+          : [...currentList, clean];
       saveTestimonialsToFile(updatedList);
 
-      if (supabase) {
-        try {
-          const { data, error } = await supabase.from('testimonials').upsert(clean).select().single();
-          if (!error && data) {
-            return res.json({ success: true, testimonial: data });
-          }
-        } catch (dbErr) {
-          console.warn('[Server] Supabase save-testimonial warning:', dbErr);
-        }
-      }
-      return res.json({ success: true, testimonial: clean });
+      return res.json({ success: true, testimonial: data || clean });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err.message });
     }
@@ -1155,20 +1510,19 @@ async function startServer() {
 
   // API Route: Admin Delete Testimonial
   app.post('/api/admin/delete-testimonial', authenticateAdmin, async (req: Request, res: Response) => {
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    const db = getAdminDb(req);
     try {
       const { id } = req.body;
       const uuid = toUUID(id);
-      const currentList = getTestimonialsFromFile();
-      const updatedList = currentList.filter((t) => toUUID(t.id) !== uuid && t.id !== id);
-      saveTestimonialsToFile(updatedList);
-
-      if (supabase) {
-        try {
-          await supabase.from('testimonials').delete().eq('id', uuid);
-        } catch (dbErr) {
-          console.warn('[Server] Supabase delete-testimonial warning:', dbErr);
-        }
+      const { error } = await db.from('testimonials').delete().eq('id', uuid);
+      if (error) {
+        return res.status(400).json({ success: false, error: error.message });
       }
+
+      const currentList = getTestimonialsFromFile();
+      saveTestimonialsToFile(currentList.filter((t) => toUUID(t.id) !== uuid && t.id !== id));
+
       return res.json({ success: true, id });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err.message });
@@ -1237,10 +1591,11 @@ async function startServer() {
   });
 
   // API Route: Admin Get Inquiries (PROTECTED — requires Supabase auth bearer token)
-  app.get('/api/admin/inquiries', authenticateAdmin, async (_req: Request, res: Response) => {
+  app.get('/api/admin/inquiries', authenticateAdmin, async (req: Request, res: Response) => {
     if (!supabase) return res.status(503).json({ error: 'Supabase not connected' });
+    const db = getAdminDb(req);
     try {
-      const { data, error } = await supabase
+      const { data, error } = await db
         .from('contact_messages')
         .select('*')
         .order('created_at', { ascending: false });
@@ -1254,9 +1609,10 @@ async function startServer() {
   // API Route: Update inquiry status (PROTECTED)
   app.patch('/api/admin/inquiry-status', authenticateAdmin, async (req: Request, res: Response) => {
     if (!supabase) return res.status(503).json({ error: 'Supabase not connected' });
+    const db = getAdminDb(req);
     try {
       const { id, status } = req.body;
-      const { data, error } = await supabase
+      const { data, error } = await db
         .from('contact_messages')
         .update({ status })
         .eq('id', id)
@@ -1272,9 +1628,10 @@ async function startServer() {
   // API Route: Delete inquiry (PROTECTED)
   app.post('/api/admin/delete-inquiry', authenticateAdmin, async (req: Request, res: Response) => {
     if (!supabase) return res.status(503).json({ error: 'Supabase not connected' });
+    const db = getAdminDb(req);
     try {
       const { id } = req.body;
-      const { error } = await supabase.from('contact_messages').delete().eq('id', id);
+      const { error } = await db.from('contact_messages').delete().eq('id', id);
       if (error) return res.status(400).json({ success: false, error: error.message });
       return res.json({ success: true });
     } catch (err: any) {
@@ -1286,17 +1643,20 @@ async function startServer() {
   app.get('/sitemap.xml', async (_req: Request, res: Response) => {
     const DOMAIN = 'https://anilshrestha11.com.np';
     let projects: any[] = [];
+    let blogPosts: any[] = [];
     if (supabase) {
-      const { data } = await supabase
-        .from('projects')
-        .select('slug, updated_at')
-        .eq('published', true);
-      projects = data || [];
+      const [{ data: projData }, blogRes] = await Promise.all([
+        supabase.from('projects').select('slug, updated_at').eq('published', true),
+        supabase.from('blog_posts').select('slug, updated_at').eq('published', true).then((r) => r, () => ({ data: [] })),
+      ]);
+      projects = projData || [];
+      blogPosts = (blogRes as any)?.data || [];
     }
 
     const staticRoutes = [
       { url: `${DOMAIN}/`, priority: '1.0', changefreq: 'weekly' },
       { url: `${DOMAIN}/work`, priority: '0.9', changefreq: 'weekly' },
+      { url: `${DOMAIN}/blog`, priority: '0.9', changefreq: 'weekly' },
       { url: `${DOMAIN}/about`, priority: '0.8', changefreq: 'monthly' },
       { url: `${DOMAIN}/services`, priority: '0.8', changefreq: 'monthly' },
       { url: `${DOMAIN}/skills`, priority: '0.8', changefreq: 'monthly' },
@@ -1332,6 +1692,17 @@ ${projects
     <loc>${escapeXml(`${DOMAIN}/work/${p.slug}`)}</loc>
     <lastmod>${p.updated_at ? escapeXml(p.updated_at.split('T')[0]) : todayDate}</lastmod>
     <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>`
+  )
+  .join('\n')}
+${blogPosts
+  .filter((b) => b?.slug)
+  .map(
+    (b) => `  <url>
+    <loc>${escapeXml(`${DOMAIN}/blog/${b.slug}`)}</loc>
+    <lastmod>${b.updated_at ? escapeXml(b.updated_at.split('T')[0]) : todayDate}</lastmod>
+    <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>`
   )

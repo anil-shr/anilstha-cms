@@ -993,7 +993,7 @@ export const PixelArtCreator: React.FC = () => {
                           showToast(`Selected ${c}`);
                         }}
                         style={{ backgroundColor: c }}
-                        className={`w-6 h-6 rounded-md border border-black/10 dark:border-white/15 cursor-pointer transition-transform hover:scale-110 active:scale-95 ${
+                        className={`w-8 h-8 sm:w-6 sm:h-6 rounded-md border border-black/10 dark:border-white/15 cursor-pointer transition-transform hover:scale-110 active:scale-95 ${
                           currentColor.toLowerCase() === c.toLowerCase()
                             ? 'ring-2 ring-blue-500 scale-105'
                             : ''

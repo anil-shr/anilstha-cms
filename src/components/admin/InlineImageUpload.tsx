@@ -73,8 +73,11 @@ export const InlineImageUpload: React.FC<InlineImageUploadProps> = ({
       if (uploadRes.success && uploadRes.item) {
         onChange(uploadRes.item.url);
       } else {
-        // Fallback to optimized dataUrl
-        onChange(optimized.dataUrl);
+        setErrorNotice(
+          uploadRes.error ||
+            'Upload to Supabase Storage failed. Please verify your admin session and Storage bucket policies in Settings -> Backend SQL.'
+        );
+        return;
       }
 
       if (onAltChange && !altText) {

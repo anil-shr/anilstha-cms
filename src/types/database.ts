@@ -132,8 +132,58 @@ export type HomeSectionId =
   | 'marquee'
   | 'socials'
   | 'projects'
+  | 'blog'
   | 'testimonials'
   | 'resume';
+
+export type BuiltinArcadeKey =
+  | 'PALETTE'
+  | 'REACTION'
+  | 'PIXEL'
+  | 'TICTACTOE'
+  | 'FLEXBOX'
+  | 'DINO'
+  | 'SNAKE'
+  | 'DATE';
+
+export interface ArcadeToolItem {
+  id: string;
+  kind: 'builtin' | 'link' | 'embed';
+  builtinKey?: BuiltinArcadeKey;
+  label: string;
+  shortLabel?: string;
+  subtitle?: string;
+  description?: string;
+  icon?: string;
+  url?: string;
+  category?: 'Tool' | 'Game';
+  badgeText?: string;
+  enabled: boolean;
+  sort_order: number;
+}
+
+export interface BlogPost {
+  id: string;
+  title: string;
+  slug: string;
+  excerpt: string;
+  content: string;
+  category: string;
+  tags: string[];
+  cover_image_url?: string;
+  alt_text?: string;
+  author_name: string;
+  reading_time: number;
+  featured: boolean;
+  published: boolean;
+  published_at?: string;
+  sort_order: number;
+  seo_title?: string;
+  seo_description?: string;
+  og_image_url?: string;
+  created_at?: string;
+  updated_at?: string;
+}
 
 export interface NavItemConfig {
   id: string;
@@ -234,11 +284,20 @@ export interface SiteCopyConfig {
   arcade_eyebrow: string;
   arcade_heading: string;
   arcade_subtitle: string;
+  // Blog Page & Home Journal Section
+  blog_eyebrow: string;
+  blog_heading: string;
+  blog_subtitle: string;
+  home_blog_eyebrow: string;
+  home_blog_heading: string;
+  home_blog_subtitle: string;
+  home_blog_view_all_label: string;
   // Loading & Empty Messages
   empty_loading_text: string;
   empty_stay_tuned_projects: string;
   empty_stay_tuned_socials: string;
   empty_stay_tuned_testimonials: string;
+  empty_stay_tuned_blog: string;
 }
 
 export interface SiteSettings {
@@ -261,6 +320,7 @@ export interface SiteSettings {
   nav_items?: NavItemConfig[];
   home_sections?: HomeSectionConfig[];
   hero_tools?: HeroToolBadge[];
+  arcade_tools?: ArcadeToolItem[];
   site_copy?: Partial<SiteCopyConfig>;
   extended_settings?: Record<string, any>;
   updated_at?: string;
@@ -319,7 +379,18 @@ export interface AuthUser {
 export interface ActivityLogEntry {
   id: string;
   action: 'create' | 'update' | 'delete' | 'publish' | 'backup' | 'sync';
-  entity: 'project' | 'service' | 'profile' | 'skill' | 'experience' | 'social' | 'media' | 'settings' | 'testimonial';
+  entity:
+    | 'project'
+    | 'service'
+    | 'profile'
+    | 'skill'
+    | 'experience'
+    | 'social'
+    | 'media'
+    | 'settings'
+    | 'testimonial'
+    | 'blog'
+    | 'arcade';
   title: string;
   details?: string;
   timestamp: string;
@@ -339,6 +410,7 @@ export interface DatabaseSnapshot {
     socialLinksCount: number;
     mediaCount: number;
     testimonialsCount?: number;
+    blogPostsCount?: number;
   };
   data: {
     profile: Profile;
@@ -350,6 +422,7 @@ export interface DatabaseSnapshot {
     media: MediaItem[];
     siteSettings: SiteSettings;
     testimonials?: Testimonial[];
+    blogPosts?: BlogPost[];
     activityLogs?: ActivityLogEntry[];
   };
 }

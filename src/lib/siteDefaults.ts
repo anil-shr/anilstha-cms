@@ -1,4 +1,5 @@
 import {
+  ArcadeToolItem,
   HeroToolBadge,
   HomeSectionConfig,
   NavItemConfig,
@@ -12,9 +13,10 @@ export const DEFAULT_NAV_ITEMS: NavItemConfig[] = [
   { id: 'services', label: 'Services', to: '/services', icon: 'layers', visible: true, sort_order: 3 },
   { id: 'skills', label: 'Skills', to: '/skills', icon: 'wrench', visible: true, sort_order: 4 },
   { id: 'about', label: 'About', to: '/about', icon: 'user', visible: true, sort_order: 5 },
-  { id: 'arcade', label: 'Arcade', to: '/arcade', icon: 'gamepad', visible: true, sort_order: 6 },
-  { id: 'resume', label: 'Resume', to: '/resume', icon: 'file', visible: true, sort_order: 7 },
-  { id: 'contact', label: 'Contact', to: '/contact', icon: 'mail', visible: true, sort_order: 8 },
+  { id: 'blog', label: 'Blog', to: '/blog', icon: 'book', visible: true, sort_order: 6 },
+  { id: 'arcade', label: 'Arcade', to: '/arcade', icon: 'gamepad', visible: true, sort_order: 7 },
+  { id: 'resume', label: 'Resume', to: '/resume', icon: 'file', visible: true, sort_order: 8 },
+  { id: 'contact', label: 'Contact', to: '/contact', icon: 'mail', visible: true, sort_order: 9 },
 ];
 
 export const DEFAULT_HOME_SECTIONS: HomeSectionConfig[] = [
@@ -22,8 +24,9 @@ export const DEFAULT_HOME_SECTIONS: HomeSectionConfig[] = [
   { id: 'marquee', label: 'Scrolling Capabilities Marquee', visible: true, sort_order: 2 },
   { id: 'socials', label: 'Portfolios & Social Channels Grid', visible: true, sort_order: 3 },
   { id: 'projects', label: 'Featured Design Case Studies', visible: true, sort_order: 4 },
-  { id: 'testimonials', label: 'Client Feedback Slider', visible: true, sort_order: 5 },
-  { id: 'resume', label: 'Curriculum Vitae / Resume Callout', visible: true, sort_order: 6 },
+  { id: 'blog', label: 'Latest Blog News, Tips & Tricks', visible: true, sort_order: 5 },
+  { id: 'testimonials', label: 'Client Feedback Slider', visible: true, sort_order: 6 },
+  { id: 'resume', label: 'Curriculum Vitae / Resume Callout', visible: true, sort_order: 7 },
 ];
 
 export const DEFAULT_HERO_TOOLS: HeroToolBadge[] = [
@@ -32,6 +35,105 @@ export const DEFAULT_HERO_TOOLS: HeroToolBadge[] = [
   { id: 'id', label: 'Id', fullName: 'Adobe InDesign', linkTo: '/skills', visible: true, sort_order: 3 },
   { id: 'ae', label: 'Ae', fullName: 'Adobe After Effects', linkTo: '/skills', visible: true, sort_order: 4 },
   { id: 'figma', label: 'Figma', fullName: 'Figma UI/UX', linkTo: '/skills', visible: true, sort_order: 5 },
+];
+
+export const DEFAULT_ARCADE_TOOLS: ArcadeToolItem[] = [
+  {
+    id: 'tool-palette',
+    kind: 'builtin',
+    builtinKey: 'PALETTE',
+    label: 'Color Palette Studio',
+    shortLabel: 'Color Palette',
+    subtitle: 'Generate harmonious color palettes & inspect WCAG contrast ratios.',
+    icon: 'palette',
+    category: 'Tool',
+    enabled: true,
+    sort_order: 1,
+  },
+  {
+    id: 'game-reaction',
+    kind: 'builtin',
+    builtinKey: 'REACTION',
+    label: 'Reaction Rush',
+    shortLabel: 'Reaction Rush',
+    subtitle: 'Test visual reflex latency down to the millisecond across 5 rounds.',
+    icon: 'zap',
+    category: 'Game',
+    enabled: true,
+    sort_order: 2,
+  },
+  {
+    id: 'tool-pixel',
+    kind: 'builtin',
+    builtinKey: 'PIXEL',
+    label: 'Pixel Art Creator',
+    shortLabel: 'Pixel Art',
+    subtitle: 'Sketch crisp sprites with flood-fill, palettes & lossless PNG export.',
+    icon: 'grid',
+    category: 'Tool',
+    enabled: true,
+    sort_order: 3,
+  },
+  {
+    id: 'game-tictactoe',
+    kind: 'builtin',
+    builtinKey: 'TICTACTOE',
+    label: 'Tic-Tac-Toe',
+    shortLabel: 'Tic-Tac-Toe',
+    subtitle: 'Play 2-player local matches or challenge an unbeatable Minimax AI.',
+    icon: 'swords',
+    category: 'Game',
+    enabled: true,
+    sort_order: 4,
+  },
+  {
+    id: 'tool-flexbox',
+    kind: 'builtin',
+    builtinKey: 'FLEXBOX',
+    label: 'Flexbox Challenge',
+    shortLabel: 'Flexbox Lab',
+    subtitle: 'Interactive CSS layout puzzles for aligning UI containers in real time.',
+    icon: 'code',
+    category: 'Tool',
+    enabled: true,
+    sort_order: 5,
+  },
+  {
+    id: 'game-dino',
+    kind: 'builtin',
+    builtinKey: 'DINO',
+    label: 'Chrome Dino Runner',
+    shortLabel: 'Dino Runner',
+    subtitle: 'Endless desert runner with Classic, Minimal, Retro & Cyberpunk themes.',
+    icon: 'trophy',
+    category: 'Game',
+    enabled: true,
+    sort_order: 6,
+  },
+  {
+    id: 'game-snake',
+    kind: 'builtin',
+    builtinKey: 'SNAKE',
+    label: 'Snake Arcade',
+    shortLabel: 'Snake Arcade',
+    subtitle: 'Multi-theme retro grid arcade with responsive D-pad & keyboard play.',
+    icon: 'gamepad',
+    category: 'Game',
+    enabled: true,
+    sort_order: 7,
+  },
+  {
+    id: 'tool-date',
+    kind: 'builtin',
+    builtinKey: 'DATE',
+    label: 'Nepal BS Date',
+    shortLabel: 'BS Date Tool',
+    subtitle: 'Convert Bikram Sambat (B.S.) and Gregorian (A.D.) dates instantly.',
+    icon: 'calendar',
+    category: 'Tool',
+    enabled: true,
+    sort_order: 8,
+  },
 ];
 
 export const DEFAULT_SITE_COPY: SiteCopyConfig = {
@@ -143,11 +245,22 @@ export const DEFAULT_SITE_COPY: SiteCopyConfig = {
   arcade_heading: 'Games & Creative Tools',
   arcade_subtitle:
     'Take a creative break. Explore responsive browser mini-games with authentic themes, pixel art creation, flexbox challenges, color design utilities, and regional date converters.',
+  // Blog Page & Home Journal Section
+  blog_eyebrow: 'Design Journal & Playbook',
+  blog_heading: 'News, Tips & Creative Tricks',
+  blog_subtitle:
+    'Practical branding workflows, typography insights, print pre-press checklists, UI/UX lessons, and studio updates.',
+  home_blog_eyebrow: 'Notes & Resources',
+  home_blog_heading: 'Latest Tips, Tricks & News',
+  home_blog_subtitle:
+    'Short field guides on graphic craft, Figma shortcuts, packaging precision, and studio releases.',
+  home_blog_view_all_label: 'Read All Articles',
   // Loading & Empty Messages
   empty_loading_text: 'Data is still loading...',
   empty_stay_tuned_projects: 'Stay tuned — portfolio pieces are coming soon.',
   empty_stay_tuned_socials: 'Stay tuned — social links will appear here soon.',
   empty_stay_tuned_testimonials: 'Stay tuned — client feedback will appear here soon.',
+  empty_stay_tuned_blog: 'Stay tuned — new articles, tips, and tricks are coming soon.',
 };
 
 export function getNavItems(siteSettings?: SiteSettings | null): NavItemConfig[] {
@@ -178,6 +291,22 @@ export function getHeroTools(siteSettings?: SiteSettings | null): HeroToolBadge[
     return [...custom].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
   }
   return DEFAULT_HERO_TOOLS;
+}
+
+export function getArcadeTools(siteSettings?: SiteSettings | null): ArcadeToolItem[] {
+  const custom = siteSettings?.arcade_tools;
+  if (Array.isArray(custom) && custom.length > 0) {
+    const existingKeys = new Set(
+      custom.map((t) => t.builtinKey).filter((k): k is NonNullable<typeof k> => Boolean(k))
+    );
+    const missingBuiltins = DEFAULT_ARCADE_TOOLS.filter(
+      (def) => def.builtinKey && !existingKeys.has(def.builtinKey)
+    );
+    return [...custom, ...missingBuiltins].sort(
+      (a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)
+    );
+  }
+  return DEFAULT_ARCADE_TOOLS;
 }
 
 export function getSiteCopy(siteSettings?: SiteSettings | null): SiteCopyConfig {

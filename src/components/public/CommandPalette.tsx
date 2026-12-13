@@ -25,7 +25,12 @@ import {
   Trophy,
   Code,
   Palette,
+  BookOpen,
+  Swords,
+  Globe,
+  ExternalLink,
 } from 'lucide-react';
+import { getArcadeTools } from '../../lib/siteDefaults';
 
 interface PaletteItem {
   id: string;
@@ -33,20 +38,51 @@ interface PaletteItem {
   subtitle: string;
   path: string;
   icon: React.ComponentType<{ className?: string }>;
-  category: 'Pages' | 'Projects' | 'Tools' | 'Games';
+  category: 'Pages' | 'Projects' | 'Blog' | 'Tools' | 'Games';
   keywords?: string[];
   action?: () => void;
 }
+
+const mapArcadeIcon = (iconName?: string): React.ComponentType<{ className?: string }> => {
+  switch ((iconName || '').toLowerCase()) {
+    case 'palette':
+      return Palette;
+    case 'zap':
+      return Zap;
+    case 'grid':
+      return Grid;
+    case 'swords':
+      return Swords;
+    case 'code':
+      return Code;
+    case 'trophy':
+      return Trophy;
+    case 'gamepad':
+      return Gamepad2;
+    case 'calendar':
+      return Calendar;
+    case 'wrench':
+      return Wrench;
+    case 'globe':
+      return Globe;
+    case 'external':
+      return ExternalLink;
+    default:
+      return Sparkles;
+  }
+};
 
 export const CommandPalette: React.FC<{
   isOpen: boolean;
   onClose: () => void;
 }> = ({ isOpen, onClose }) => {
   const { navigate } = useRouter();
-  const { projects } = useData();
+  const { projects, blogPosts, siteSettings } = useData();
   const { theme, toggleTheme } = useTheme();
   const [query, setQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<'All' | 'Pages' | 'Projects' | 'Tools' | 'Games'>('All');
+  const [selectedCategory, setSelectedCategory] = useState<
+    'All' | 'Pages' | 'Projects' | 'Blog' | 'Tools' | 'Games'
+  >('All');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
@@ -61,6 +97,8 @@ export const CommandPalette: React.FC<{
   }, [isOpen]);
 
   const publishedProjects = (projects || []).filter((p) => p.published);
+  const publishedBlogs = (blogPosts || []).filter((b) => b.published);
+  const enabledArcadeTools = getArcadeTools(siteSettings).filter((t) => t.enabled);
 
   const navigationItems: PaletteItem[] = [
     {
@@ -118,6 +156,15 @@ export const CommandPalette: React.FC<{
       keywords: ['cv', 'resume', 'experience', 'career', 'education'],
     },
     {
+      id: 'page-blog',
+      label: 'Design Blog & Tips',
+      subtitle: 'News, design tips, branding workflows & creative tricks',
+      path: '/blog',
+      icon: BookOpen,
+      category: 'Pages',
+      keywords: ['blog', 'articles', 'news', 'tips', 'tricks', 'journal'],
+    },
+    {
       id: 'page-contact',
       label: 'Contact Studio',
       subtitle: 'Start a project inquiry via form, email, or WhatsApp',
@@ -126,79 +173,37 @@ export const CommandPalette: React.FC<{
       category: 'Pages',
       keywords: ['hire', 'message', 'email', 'whatsapp', 'inquiry'],
     },
-    {
-      id: 'tool-date',
-      label: 'Nepali Date Converter (B.S. ↔ A.D.)',
-      subtitle: 'Bikram Sambat & Gregorian calendar converter',
-      path: '/arcade#date',
-      icon: Calendar,
-      category: 'Tools',
-      keywords: ['nepal', 'bikram', 'sambat', 'bs', 'ad', 'converter', 'calendar'],
-    },
-    {
-      id: 'tool-pixel',
-      label: 'Pixel Art Creator',
-      subtitle: 'Interactive grid canvas, flood fill & PNG export',
-      path: '/arcade#pixel',
-      icon: Grid,
-      category: 'Tools',
-      keywords: ['draw', 'pixel', 'paint', 'canvas', 'retro', 'export'],
-    },
-    {
-      id: 'tool-palette',
-      label: 'Color Palette Studio',
-      subtitle: 'Generate harmonious color schemes & hex codes',
-      path: '/arcade#palette',
-      icon: Palette,
-      category: 'Tools',
-      keywords: ['colors', 'swatches', 'hex', 'generator', 'scheme'],
-    },
-    {
-      id: 'game-tictactoe',
-      label: 'Tic-Tac-Toe Arena',
-      subtitle: 'Play vs AI or local 2-player',
-      path: '/arcade#tictactoe',
-      icon: Trophy,
-      category: 'Games',
-      keywords: ['game', 'xo', 'ai', 'multiplayer', 'board'],
-    },
-    {
-      id: 'game-reaction',
-      label: 'Reaction Rush',
-      subtitle: 'Measure reflex latency in milliseconds',
-      path: '/arcade#reaction',
-      icon: Zap,
-      category: 'Games',
-      keywords: ['speed', 'reflex', 'reaction', 'latency'],
-    },
-    {
-      id: 'game-flexbox',
-      label: 'CSS Flexbox Challenge',
-      subtitle: 'Interactive visual layout alignment puzzle',
-      path: '/arcade#flexbox',
-      icon: Code,
-      category: 'Games',
-      keywords: ['css', 'flexbox', 'justify', 'align', 'puzzle'],
-    },
-    {
-      id: 'game-dino',
-      label: 'Chrome Dino Runner',
-      subtitle: 'Endless runner with keyboard and tap controls',
-      path: '/arcade#dino',
-      icon: Gamepad2,
-      category: 'Games',
-      keywords: ['runner', 'jump', 'dinosaur', 'arcade'],
-    },
-    {
-      id: 'game-snake',
-      label: 'Snake Arcade',
-      subtitle: 'Classic retro snake with swipe & keyboard controls',
-      path: '/arcade#snake',
-      icon: Sparkles,
-      category: 'Games',
-      keywords: ['snake', 'retro', 'arcade', 'classic'],
-    },
   ];
+
+  const arcadePaletteItems: PaletteItem[] = enabledArcadeTools.map((tool) => ({
+    id: `arcade-${tool.id}`,
+    label: tool.label,
+    subtitle: tool.subtitle || tool.description || `${tool.category || 'Tool'} on /arcade`,
+    path: `/arcade#${encodeURIComponent(tool.id)}`,
+    icon: mapArcadeIcon(tool.icon),
+    category: tool.category === 'Game' ? 'Games' : 'Tools',
+    keywords: [
+      tool.label.toLowerCase(),
+      (tool.shortLabel || '').toLowerCase(),
+      (tool.builtinKey || '').toLowerCase(),
+      'arcade',
+      tool.category === 'Game' ? 'game' : 'tool',
+    ],
+  }));
+
+  const blogItems: PaletteItem[] = publishedBlogs.map((b) => ({
+    id: `blog-${b.id}`,
+    label: b.title,
+    subtitle: `${b.category} • ${b.reading_time || 3} min read`,
+    path: `/blog/${b.slug}`,
+    icon: BookOpen,
+    category: 'Blog',
+    keywords: [
+      b.category.toLowerCase(),
+      b.excerpt.toLowerCase(),
+      ...(b.tags || []).map((t) => t.toLowerCase()),
+    ],
+  }));
 
   const projectItems: PaletteItem[] = publishedProjects.map((p) => ({
     id: `project-${p.id}`,
@@ -231,8 +236,8 @@ export const CommandPalette: React.FC<{
   };
 
   const allItems = useMemo(() => {
-    return [...navigationItems, quickThemeItem, ...projectItems];
-  }, [projectItems, theme]);
+    return [...navigationItems, ...arcadePaletteItems, quickThemeItem, ...projectItems, ...blogItems];
+  }, [projectItems, blogItems, arcadePaletteItems, theme]);
 
   const filteredItems = useMemo(() => {
     const cleanQuery = query.trim().toLowerCase();
@@ -363,8 +368,8 @@ export const CommandPalette: React.FC<{
               </div>
             </div>
 
-            <div className="px-3.5 py-2 bg-zinc-50 dark:bg-white/[0.02] border-b border-zinc-200/80 dark:border-white/10 flex items-center gap-1.5 overflow-x-auto shrink-0 text-xs">
-              {(['All', 'Pages', 'Projects', 'Tools', 'Games'] as const).map((cat) => (
+            <div className="px-3.5 py-2 bg-zinc-50 dark:bg-white/[0.02] border-b border-zinc-200/80 dark:border-white/10 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0 text-xs">
+              {(['All', 'Pages', 'Projects', 'Blog', 'Tools', 'Games'] as const).map((cat) => (
                 <button
                   key={cat}
                   type="button"

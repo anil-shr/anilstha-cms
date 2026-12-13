@@ -63,10 +63,20 @@ export const RouterProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (workMatch) {
       return { slug: workMatch[1] };
     }
+    // Check /blog/:slug
+    const blogMatch = path.match(/^\/blog\/([a-zA-Z0-9_-]+)$/);
+    if (blogMatch) {
+      return { slug: blogMatch[1] };
+    }
     // Check /admin/projects/:id
     const adminProjMatch = path.match(/^\/admin\/projects\/([a-zA-Z0-9_-]+)$/);
     if (adminProjMatch && adminProjMatch[1] !== 'new') {
       return { id: adminProjMatch[1] };
+    }
+    // Check /admin/blog/:id
+    const adminBlogMatch = path.match(/^\/admin\/blog\/([a-zA-Z0-9_-]+)$/);
+    if (adminBlogMatch && adminBlogMatch[1] !== 'new') {
+      return { id: adminBlogMatch[1] };
     }
     return {};
   };

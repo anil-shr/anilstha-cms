@@ -420,7 +420,7 @@ export const TicTacToeGame: React.FC = () => {
         </div>
 
         {/* Theme Pills */}
-        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
           {(Object.keys(THEMES) as UiTheme[]).map((tKey) => {
             const t = THEMES[tKey];
             const isActive = currentTheme === tKey;
@@ -528,7 +528,7 @@ export const TicTacToeGame: React.FC = () => {
       </div>
 
       {/* Live Turn & Status Banner */}
-      <div className={`p-4 rounded-2xl border transition-colors flex items-center justify-between ${themeConfig.containerBg}`}>
+      <div className={`p-4 rounded-2xl border transition-colors flex flex-wrap items-center justify-between gap-2 ${themeConfig.containerBg}`}>
         <div className="flex items-center gap-3">
           {winner ? (
             <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-bold text-sm sm:text-base animate-bounce">

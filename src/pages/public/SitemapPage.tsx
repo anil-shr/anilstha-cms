@@ -3,7 +3,7 @@ import { useData } from '../../context/DataContext';
 import { SITE_DOMAIN } from '../../lib/seo';
 
 export const SitemapPage: React.FC = () => {
-  const { projects } = useData();
+  const { projects, blogPosts } = useData();
   const baseUrl = SITE_DOMAIN;
   const todayDate = new Date().toISOString().split('T')[0];
 
@@ -13,10 +13,12 @@ export const SitemapPage: React.FC = () => {
     );
 
   const publishedProjects = projects.filter((p) => p.published && p.slug);
+  const publishedBlogs = (blogPosts || []).filter((b) => b.published && b.slug);
 
   const staticRoutes = [
     { url: `${baseUrl}/`, priority: '1.0', changefreq: 'weekly' },
     { url: `${baseUrl}/work`, priority: '0.9', changefreq: 'weekly' },
+    { url: `${baseUrl}/blog`, priority: '0.9', changefreq: 'weekly' },
     { url: `${baseUrl}/about`, priority: '0.8', changefreq: 'monthly' },
     { url: `${baseUrl}/services`, priority: '0.8', changefreq: 'monthly' },
     { url: `${baseUrl}/skills`, priority: '0.8', changefreq: 'monthly' },
@@ -35,6 +37,15 @@ export const SitemapPage: React.FC = () => {
     lastmod: p.updated_at ? p.updated_at.split('T')[0] : todayDate,
   }));
 
+  const blogRoutes = publishedBlogs.map((b) => ({
+    url: `${baseUrl}/blog/${b.slug}`,
+    priority: '0.7',
+    changefreq: 'weekly',
+    lastmod: (b.updated_at || b.published_at || todayDate).split('T')[0],
+  }));
+
+  const dynamicRoutes = [...projectRoutes, ...blogRoutes];
+
   const xmlContent = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${staticRoutes
@@ -46,7 +57,7 @@ ${staticRoutes
   </url>`
   )
   .join('\n')}
-${projectRoutes
+${dynamicRoutes
   .map(
     (r) => `  <url>
     <loc>${escapeXml(r.url)}</loc>
@@ -64,7 +75,7 @@ ${projectRoutes
         <div className="pb-4 border-b border-zinc-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-2 text-zinc-500 dark:text-zinc-400">
           <span>Generated sitemap.xml — {SITE_DOMAIN}</span>
           <span className="tabular-nums">
-            {staticRoutes.length + projectRoutes.length} live URLs
+            {staticRoutes.length + dynamicRoutes.length} live URLs
           </span>
         </div>
         <pre className="whitespace-pre leading-relaxed select-all bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-white/10 p-5 rounded-xl overflow-x-auto">

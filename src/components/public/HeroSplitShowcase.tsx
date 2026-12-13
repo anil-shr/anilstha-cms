@@ -109,7 +109,7 @@ const StylusPenGraphic: React.FC<{ isDark: boolean }> = ({ isDark }) => (
     viewBox="0 0 140 140"
     fill="none"
     xmlns="http://www.w3.org/2000/svg"
-    className="w-24 h-24 sm:w-32 sm:h-32 drop-shadow-[0_18px_24px_rgba(0,0,0,0.35)]"
+    className="w-16 h-16 sm:w-28 sm:h-28 lg:w-32 lg:h-32 drop-shadow-[0_18px_24px_rgba(0,0,0,0.35)]"
     aria-hidden="true"
   >
     <defs>
@@ -215,14 +215,14 @@ const FloatingBadgeItem: React.FC<FloatingBadgeItemProps> = ({
           transition: { duration: 0.18, ease: EASE_EDITORIAL },
         }}
         whileTap={{ scale: 0.96 }}
-        className={`group relative w-12 h-12 sm:w-14 sm:h-14 rounded-2xl border backdrop-blur-md flex items-center justify-center font-sans font-extrabold text-lg sm:text-xl tracking-tight cursor-pointer select-none transition-shadow ${
+        className={`group relative w-10 h-10 sm:w-14 sm:h-14 rounded-xl sm:rounded-2xl border backdrop-blur-md flex items-center justify-center font-sans font-extrabold text-sm sm:text-xl tracking-tight cursor-pointer select-none transition-shadow ${
           isDark ? tool.darkSurface : tool.lightSurface
         }`}
       >
         {tool.id === 'figma' && tool.label.toLowerCase() === 'figma' ? (
           <FigmaMark />
         ) : (
-          <span className="text-sm sm:text-base">{tool.label}</span>
+          <span className="text-xs sm:text-base">{tool.label}</span>
         )}
 
         {/* Subtle tooltip on hover */}
@@ -415,15 +415,15 @@ export const HeroSplitShowcase: React.FC<HeroSplitShowcaseProps> = ({
       {/* Main Centered Two-Column Content */}
       <div className="relative z-10 max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 items-stretch">
         {/* LEFT COLUMN: Editorial Typographic Hierarchy & Live Stats */}
-        <div className="lg:col-span-6 px-4 sm:px-6 lg:px-8 lg:pr-10 py-12 sm:py-16 lg:py-20 flex flex-col justify-between">
+        <div className="lg:col-span-6 px-4 sm:px-6 lg:px-8 lg:pr-10 py-10 sm:py-16 lg:py-20 flex flex-col justify-between">
           <motion.div
             initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.45, ease: EASE_EDITORIAL }}
-            className="space-y-6 text-left"
+            className="space-y-5 sm:space-y-6 text-left"
           >
             {/* Unboxed Eyebrow with Architectural Hairline */}
-            <div className="flex items-center gap-3 text-[11px] sm:text-xs font-mono uppercase tracking-[0.16em]">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] sm:text-xs font-mono uppercase tracking-[0.14em] sm:tracking-[0.16em]">
               <span className="font-semibold text-zinc-950 dark:text-white">
                 {profile.name || 'Anil Shrestha'}
               </span>
@@ -440,7 +440,7 @@ export const HeroSplitShowcase: React.FC<HeroSplitShowcaseProps> = ({
             </div>
 
             {/* Oversized Balanced Headline */}
-            <h1 className="text-4xl sm:text-5xl xl:text-[3.5rem] font-extrabold tracking-tight leading-[1.05] text-balance text-zinc-950 dark:text-white">
+            <h1 className="text-[2.15rem] sm:text-5xl xl:text-[3.5rem] font-extrabold tracking-tight leading-[1.06] text-balance text-zinc-950 dark:text-white">
               {renderHeadline()}
             </h1>
 
@@ -477,30 +477,30 @@ export const HeroSplitShowcase: React.FC<HeroSplitShowcaseProps> = ({
 
           {/* Clean Hairline-Divided Live Telemetry Row (100% Real Data) */}
           {siteCopy.show_hero_stats !== false && (
-            <div className="mt-10 pt-6 border-t border-zinc-200 dark:border-white/10 grid grid-cols-3 gap-4 text-left">
-              <div className="pr-3 border-r border-zinc-200 dark:border-white/10">
-                <span className="text-xl sm:text-2xl font-extrabold tabular-nums block text-zinc-950 dark:text-white">
+            <div className="mt-8 sm:mt-10 pt-5 sm:pt-6 border-t border-zinc-200 dark:border-white/10 grid grid-cols-3 gap-2.5 sm:gap-4 text-left">
+              <div className="pr-2 sm:pr-3 border-r border-zinc-200 dark:border-white/10">
+                <span className="text-lg sm:text-2xl font-extrabold tabular-nums block text-zinc-950 dark:text-white">
                   {isLoading && publishedCount === 0 ? '...' : publishedCount}
                 </span>
-                <span className="text-[11px] font-medium block mt-0.5 text-zinc-600 dark:text-zinc-400">
+                <span className="text-[10px] sm:text-[11px] font-medium block mt-0.5 leading-tight text-zinc-600 dark:text-zinc-400">
                   {siteCopy.hero_stats_projects_label || 'Published Works'}
                 </span>
               </div>
 
-              <div className="pr-3 border-r border-zinc-200 dark:border-white/10">
-                <span className="text-xl sm:text-2xl font-extrabold tabular-nums block text-zinc-950 dark:text-white">
+              <div className="pr-2 sm:pr-3 border-r border-zinc-200 dark:border-white/10">
+                <span className="text-lg sm:text-2xl font-extrabold tabular-nums block text-zinc-950 dark:text-white">
                   {isLoading && servicesCount === 0 ? '...' : servicesCount}
                 </span>
-                <span className="text-[11px] font-medium block mt-0.5 text-zinc-600 dark:text-zinc-400">
+                <span className="text-[10px] sm:text-[11px] font-medium block mt-0.5 leading-tight text-zinc-600 dark:text-zinc-400">
                   {siteCopy.hero_stats_services_label || 'Core Services'}
                 </span>
               </div>
 
               <div>
-                <span className="text-xl sm:text-2xl font-extrabold tabular-nums block text-zinc-950 dark:text-white">
+                <span className="text-lg sm:text-2xl font-extrabold tabular-nums block text-zinc-950 dark:text-white">
                   {isLoading && skillsCount === 0 ? '...' : skillsCount}
                 </span>
-                <span className="text-[11px] font-medium block mt-0.5 text-zinc-600 dark:text-zinc-400">
+                <span className="text-[10px] sm:text-[11px] font-medium block mt-0.5 leading-tight text-zinc-600 dark:text-zinc-400">
                   {siteCopy.hero_stats_skills_label || 'Design Tools'}
                 </span>
               </div>
@@ -513,7 +513,7 @@ export const HeroSplitShowcase: React.FC<HeroSplitShowcaseProps> = ({
           ref={stageRef}
           onPointerMove={handlePointerMove}
           onPointerLeave={handlePointerLeave}
-          className="lg:col-span-6 relative min-h-[430px] sm:min-h-[500px] lg:min-h-[560px] px-4 sm:px-6 lg:px-8 py-12 flex items-center justify-center"
+          className="lg:col-span-6 relative min-h-[340px] sm:min-h-[480px] lg:min-h-[560px] px-4 sm:px-6 lg:px-8 py-8 sm:py-12 flex items-center justify-center overflow-hidden"
           style={{ perspective: 1100 }}
         >
           {/* Layer 1: Elliptical Orbit & Studio Drafting Registration Marks */}
@@ -576,7 +576,7 @@ export const HeroSplitShowcase: React.FC<HeroSplitShowcaseProps> = ({
               rotateZ: { duration: 6, repeat: Infinity, ease: 'easeInOut' },
             }}
             whileHover={{ scale: 1.03 }}
-            className={`relative z-20 w-[238px] sm:w-[272px] aspect-square rounded-3xl border overflow-hidden flex flex-col items-center justify-end p-6 sm:p-7 select-none transition-colors duration-300 ${
+            className={`relative z-20 w-[200px] sm:w-[272px] aspect-square rounded-3xl border overflow-hidden flex flex-col items-center justify-end p-5 sm:p-7 select-none transition-colors duration-300 ${
               isDark
                 ? 'bg-[#0c0e13]/90 border-white/15 text-white shadow-[0_30px_70px_rgba(0,0,0,0.75)] backdrop-blur-xl'
                 : 'bg-white/94 border-zinc-200/90 text-zinc-950 shadow-[0_28px_65px_rgba(15,23,42,0.16)] backdrop-blur-xl'
@@ -611,9 +611,9 @@ export const HeroSplitShowcase: React.FC<HeroSplitShowcaseProps> = ({
             </div>
 
             {/* Crisp AS Monogram + Studio Name Lockup */}
-            <div className="relative z-20 flex flex-col items-center text-center gap-2.5 pb-1">
+            <div className="relative z-20 flex flex-col items-center text-center gap-2 sm:gap-2.5 pb-1">
               <BrandMonogram
-                className={`w-24 h-16 sm:w-28 sm:h-[72px] ${
+                className={`w-20 h-14 sm:w-28 sm:h-[72px] ${
                   isDark ? 'text-white' : 'text-zinc-950'
                 }`}
                 label={profile.name || 'AS Monogram'}

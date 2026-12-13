@@ -875,6 +875,34 @@ export const SiteContentManagerPage: React.FC = () => {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-slate-100 dark:border-white/10">
+                {renderCopyInput('Blog Page Eyebrow', 'blog_eyebrow')}
+                {renderCopyInput('Blog Page Heading', 'blog_heading')}
+                {renderCopyInput('Blog Page Subtitle', 'blog_subtitle', true)}
+                {renderCopyInput('Home Blog Section Eyebrow', 'home_blog_eyebrow')}
+                {renderCopyInput('Home Blog Section Heading', 'home_blog_heading')}
+                {renderCopyInput('Home Blog Section Subtitle', 'home_blog_subtitle', true)}
+                {renderCopyInput('Home Blog View-All Label', 'home_blog_view_all_label')}
+              </div>
+
+              <div className="p-4 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-bold text-slate-900 dark:text-white">
+                    Arcade &amp; Creative Tools Order / Enable &amp; Disable
+                  </p>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                    Reorder built-in mini-games &amp; tools, disable unused items, or add new custom tools in the Arcade Manager.
+                  </p>
+                </div>
+                <Link
+                  to="/admin/arcade"
+                  className="px-3.5 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-500 rounded-xl inline-flex items-center gap-1.5 shrink-0 self-start sm:self-auto"
+                >
+                  <span>Open Arcade &amp; Tools Manager</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-slate-100 dark:border-white/10">
                 {renderCopyInput('Arcade Page Eyebrow', 'arcade_eyebrow')}
                 {renderCopyInput('Arcade Page Heading', 'arcade_heading')}
                 {renderCopyInput('Arcade Page Subtitle', 'arcade_subtitle', true)}
@@ -882,6 +910,7 @@ export const SiteContentManagerPage: React.FC = () => {
                 {renderCopyInput('Empty Projects Message', 'empty_stay_tuned_projects')}
                 {renderCopyInput('Empty Socials Message', 'empty_stay_tuned_socials')}
                 {renderCopyInput('Empty Testimonials Message', 'empty_stay_tuned_testimonials')}
+                {renderCopyInput('Empty Blog Message', 'empty_stay_tuned_blog')}
               </div>
             </div>
           </div>

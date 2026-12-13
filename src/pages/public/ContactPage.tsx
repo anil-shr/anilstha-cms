@@ -185,12 +185,12 @@ export const ContactPage: React.FC = () => {
         {/* Form Column */}
         <div className="lg:col-span-7">
           <SpotlightCard className="p-6 sm:p-8 space-y-6">
-            <div className="flex items-center justify-between pb-3 border-b border-zinc-200/80 dark:border-white/10">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-zinc-200/80 dark:border-white/10">
               <h2 className="text-lg font-bold text-zinc-950 dark:text-white tracking-tight">
                 {siteCopy.contact_form_heading}
               </h2>
               <span className="text-[11px] text-zinc-500 dark:text-zinc-400 flex items-center gap-1">
-                <Lock className="w-3.5 h-3.5 text-emerald-500" />
+                <Lock className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                 <span>{siteCopy.contact_security_badge}</span>
               </span>
             </div>

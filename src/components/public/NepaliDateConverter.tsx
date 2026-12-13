@@ -330,12 +330,12 @@ export const NepaliDateConverter: React.FC = () => {
       {/* 2. CONVERTER CONTROLS & INTERFACE */}
       <div className="space-y-6">
         {/* Mode Selector Tabs & Direction Swap */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 p-2 rounded-2xl bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-white/10">
-          <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-200/70 dark:bg-white/5">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-2 rounded-2xl bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-white/10">
+          <div className="grid grid-cols-1 sm:flex items-center gap-1.5 p-1 rounded-xl bg-slate-200/70 dark:bg-white/5">
             <button
               type="button"
               onClick={() => setMode('AD_TO_BS')}
-              className={`flex-1 sm:flex-none px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`min-h-[40px] px-3 sm:px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 mode === 'AD_TO_BS'
                   ? 'bg-blue-600 text-white shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -346,7 +346,7 @@ export const NepaliDateConverter: React.FC = () => {
             <button
               type="button"
               onClick={() => setMode('BS_TO_AD')}
-              className={`flex-1 sm:flex-none px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`min-h-[40px] px-3 sm:px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 mode === 'BS_TO_AD'
                   ? 'bg-blue-600 text-white shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -360,7 +360,7 @@ export const NepaliDateConverter: React.FC = () => {
             <button
               type="button"
               onClick={handleSwapMode}
-              className="px-3.5 py-2 rounded-xl bg-white dark:bg-white/10 hover:bg-slate-100 dark:hover:bg-white/15 border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-2 cursor-pointer transition-colors shadow-xs active:scale-95"
+              className="w-full sm:w-auto min-h-[40px] justify-center px-3.5 py-2 rounded-xl bg-white dark:bg-white/10 hover:bg-slate-100 dark:hover:bg-white/15 border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-2 cursor-pointer transition-colors shadow-xs active:scale-95"
               title="Swap conversion direction"
             >
               <ArrowRightLeft className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400" />
@@ -371,9 +371,9 @@ export const NepaliDateConverter: React.FC = () => {
 
         {/* Input Form Controls */}
         <div className="bg-slate-50/80 dark:bg-[#121212]/80 border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <label className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-2">
-              <CalendarIcon className="w-4 h-4 text-blue-600 dark:text-sky-400" />
+              <CalendarIcon className="w-4 h-4 text-blue-600 dark:text-sky-400 shrink-0" />
               <span>
                 {mode === 'AD_TO_BS'
                   ? 'Select Gregorian (A.D.) Date to Convert'
@@ -382,11 +382,11 @@ export const NepaliDateConverter: React.FC = () => {
             </label>
 
             {/* Day step buttons */}
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1.5 ml-auto">
               <button
                 type="button"
                 onClick={() => handleStepDay(-1)}
-                className="p-1.5 rounded-lg bg-white dark:bg-white/10 hover:bg-slate-100 dark:hover:bg-white/15 border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 text-xs cursor-pointer"
+                className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-lg bg-white dark:bg-white/10 hover:bg-slate-100 dark:hover:bg-white/15 border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 text-xs cursor-pointer"
                 title="Previous Day"
               >
                 <ChevronLeft className="w-4 h-4" />
@@ -394,7 +394,7 @@ export const NepaliDateConverter: React.FC = () => {
               <button
                 type="button"
                 onClick={() => handleStepDay(1)}
-                className="p-1.5 rounded-lg bg-white dark:bg-white/10 hover:bg-slate-100 dark:hover:bg-white/15 border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 text-xs cursor-pointer"
+                className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-lg bg-white dark:bg-white/10 hover:bg-slate-100 dark:hover:bg-white/15 border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 text-xs cursor-pointer"
                 title="Next Day"
               >
                 <ChevronRight className="w-4 h-4" />

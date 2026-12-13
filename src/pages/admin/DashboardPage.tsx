@@ -19,10 +19,14 @@ import {
   ExternalLink,
   LayoutList,
   Database,
+  BookOpen,
+  Gamepad2,
 } from 'lucide-react';
+import { getArcadeTools } from '../../lib/siteDefaults';
 
 export const DashboardPage: React.FC = () => {
-  const { profile, projects, services, skills, contactMessages, testimonials } = useData();
+  const { profile, projects, blogPosts, siteSettings, contactMessages, testimonials } = useData();
+  const enabledArcadeCount = getArcadeTools(siteSettings).filter((t) => t.enabled).length;
 
   const totalProjects = projects.length;
   const publishedProjects = projects.filter((p) => p.published).length;
@@ -155,6 +159,36 @@ export const DashboardPage: React.FC = () => {
               <p className="text-xs text-slate-500 dark:text-slate-400">Reorder homepage sections, menus, hero tools & every page label.</p>
             </div>
             <LayoutList className="w-5 h-5 text-blue-600 dark:text-sky-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
+          </Link>
+
+          <Link
+            to="/admin/blog"
+            className="p-5 rounded-2xl bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 hover:border-indigo-500/40 dark:hover:border-indigo-400/30 transition-all flex items-center justify-between group shadow-xs"
+          >
+            <div className="space-y-1">
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+                Blog News &amp; Tips
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {blogPosts.filter((b) => b.published).length} published &bull; {blogPosts.filter((b) => !b.published).length} drafts.
+              </p>
+            </div>
+            <BookOpen className="w-5 h-5 text-indigo-600 dark:text-indigo-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
+          </Link>
+
+          <Link
+            to="/admin/arcade"
+            className="p-5 rounded-2xl bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 hover:border-purple-500/40 dark:hover:border-purple-400/30 transition-all flex items-center justify-between group shadow-xs"
+          >
+            <div className="space-y-1">
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-purple-600 dark:group-hover:text-purple-400 transition-colors">
+                Arcade &amp; Tools
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {enabledArcadeCount} live games &amp; tools &bull; reorder or add custom tools.
+              </p>
+            </div>
+            <Gamepad2 className="w-5 h-5 text-purple-600 dark:text-purple-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
           </Link>
 
           <Link

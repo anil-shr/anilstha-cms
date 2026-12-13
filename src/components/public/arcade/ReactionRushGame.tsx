@@ -369,9 +369,9 @@ export const ReactionRushGame: React.FC = () => {
 
       {/* Rounds Progression Bar */}
       <div className="p-4 rounded-2xl bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-bold text-slate-700 dark:text-slate-300">Rounds Progress:</span>
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             {Array.from({ length: TOTAL_ROUNDS }).map((_, idx) => {
               const rNum = idx + 1;
               const completed = rounds.find((r) => r.round === rNum);
@@ -379,7 +379,7 @@ export const ReactionRushGame: React.FC = () => {
               return (
                 <div
                   key={rNum}
-                  className={`w-7 h-7 rounded-lg text-xs font-mono font-bold flex items-center justify-center transition-all ${
+                  className={`min-w-[34px] px-1.5 h-8 rounded-lg text-[11px] font-mono font-bold flex items-center justify-center transition-all ${
                     completed
                       ? 'bg-emerald-500 text-white shadow-xs'
                       : isCurrent
@@ -388,7 +388,7 @@ export const ReactionRushGame: React.FC = () => {
                   }`}
                   title={completed ? `Round ${rNum}: ${completed.timeMs}ms` : `Round ${rNum}`}
                 >
-                  {completed ? completed.timeMs : rNum}
+                  {completed ? `${completed.timeMs}` : rNum}
                 </div>
               );
             })}

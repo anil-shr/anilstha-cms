@@ -352,12 +352,12 @@ export const FlexboxChallenge: React.FC = () => {
               gap: level.targetConfig.gap,
               minHeight: '220px',
             }}
-            className="w-full p-4 rounded-2xl bg-amber-50/50 dark:bg-amber-950/10 border-2 border-dashed border-amber-300 dark:border-amber-800/40 relative overflow-hidden"
+            className="w-full p-3 sm:p-4 rounded-2xl bg-amber-50/50 dark:bg-amber-950/10 border-2 border-dashed border-amber-300 dark:border-amber-800/40 relative overflow-x-auto no-scrollbar"
           >
             {level.items.map((item) => (
               <div
                 key={item.id}
-                className="px-3.5 py-2.5 rounded-xl border border-dashed border-amber-400 dark:border-amber-600/60 text-amber-800 dark:text-amber-200 text-xs font-bold shadow-xs bg-amber-100/60 dark:bg-amber-900/30 shrink-0"
+                className="px-2.5 sm:px-3.5 py-2 sm:py-2.5 rounded-xl border border-dashed border-amber-400 dark:border-amber-600/60 text-amber-800 dark:text-amber-200 text-xs font-bold shadow-xs bg-amber-100/60 dark:bg-amber-900/30 shrink-0"
               >
                 {item.label} (Target)
               </div>
@@ -390,12 +390,12 @@ export const FlexboxChallenge: React.FC = () => {
               gap: userGap,
               minHeight: '220px',
             }}
-            className="w-full p-4 rounded-2xl bg-slate-50 dark:bg-[#121212] border-2 border-blue-500/40 dark:border-sky-500/40 relative overflow-hidden transition-all"
+            className="w-full p-3 sm:p-4 rounded-2xl bg-slate-50 dark:bg-[#121212] border-2 border-blue-500/40 dark:border-sky-500/40 relative overflow-x-auto no-scrollbar transition-all"
           >
             {level.items.map((item) => (
               <div
                 key={item.id}
-                className={`px-3.5 py-2.5 rounded-xl text-white text-xs font-bold shadow-md shrink-0 transition-all ${item.color}`}
+                className={`px-2.5 sm:px-3.5 py-2 sm:py-2.5 rounded-xl text-white text-xs font-bold shadow-md shrink-0 transition-all ${item.color}`}
               >
                 {item.label}
               </div>
@@ -519,7 +519,7 @@ export const FlexboxChallenge: React.FC = () => {
 
         {/* Validation result feedback & Actions */}
         <div className="pt-3 border-t border-zinc-100 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
               onClick={handleCheckAnswer}

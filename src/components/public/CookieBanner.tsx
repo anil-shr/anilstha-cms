@@ -74,23 +74,23 @@ export const CookieBanner: React.FC<{
             transition={{ duration: 0.25, ease: EASE_EDITORIAL }}
             role="region"
             aria-label="Cookie and Privacy Consent"
-            className="fixed bottom-0 left-0 right-0 z-50 bg-white/95 dark:bg-[#18181b]/95 backdrop-blur-xl text-zinc-900 dark:text-zinc-200 border-t border-zinc-200 dark:border-white/10 px-4 sm:px-6 py-4 shadow-xl"
+            className="fixed bottom-3 left-3 right-3 sm:bottom-0 sm:left-0 sm:right-0 z-50 rounded-2xl sm:rounded-none bg-white/95 dark:bg-[#18181b]/95 backdrop-blur-xl text-zinc-900 dark:text-zinc-200 border sm:border-x-0 sm:border-b-0 border-zinc-200 dark:border-white/10 px-4 sm:px-6 py-3 sm:py-4 shadow-xl"
           >
-            <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-              <div className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed max-w-2xl">
-                <span className="font-semibold text-zinc-950 dark:text-white block mb-0.5">
-                  Privacy &amp; Cookie Preferences
+            <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-start md:items-center justify-between gap-3 sm:gap-4">
+              <div className="text-[11px] sm:text-xs text-zinc-600 dark:text-zinc-400 leading-snug sm:leading-relaxed max-w-2xl">
+                <span className="font-semibold text-zinc-950 dark:text-white inline sm:block mr-1.5 sm:mr-0 sm:mb-0.5">
+                  Privacy &amp; Cookies:
                 </span>
-                Strictly necessary storage keeps essential site functions running, while optional analytics help improve performance anonymously.
+                Essential storage keeps the site running smoothly, while optional analytics help improve performance.
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+              <div className="grid grid-cols-3 sm:flex items-center gap-1.5 sm:gap-2 w-full md:w-auto shrink-0">
                 <button
                   type="button"
                   onClick={handleRejectOptional}
-                  className="min-h-[42px] px-3.5 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-300 rounded-lg border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                  className="min-h-[40px] sm:min-h-[42px] px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-medium text-zinc-700 dark:text-zinc-300 rounded-lg border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
                 >
-                  Reject Optional
+                  Essential
                 </button>
                 <button
                   type="button"
@@ -98,14 +98,14 @@ export const CookieBanner: React.FC<{
                     playModal();
                     setShowModal(true);
                   }}
-                  className="min-h-[42px] px-3.5 py-2 text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white transition-colors underline cursor-pointer"
+                  className="min-h-[40px] sm:min-h-[42px] px-2.5 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white transition-colors underline cursor-pointer"
                 >
-                  Customize
+                  Settings
                 </button>
                 <button
                   type="button"
                   onClick={handleAcceptAll}
-                  className="min-h-[42px] px-4 py-2 text-xs font-semibold rounded-lg text-white bg-blue-600 hover:bg-blue-700 dark:bg-sky-400 dark:text-zinc-950 dark:hover:bg-sky-300 transition-colors cursor-pointer"
+                  className="min-h-[40px] sm:min-h-[42px] px-3 sm:px-4 py-1.5 text-[11px] sm:text-xs font-semibold rounded-lg text-white bg-blue-600 hover:bg-blue-700 dark:bg-sky-400 dark:text-zinc-950 dark:hover:bg-sky-300 transition-colors cursor-pointer"
                 >
                   Accept All
                 </button>

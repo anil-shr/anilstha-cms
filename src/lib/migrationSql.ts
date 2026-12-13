@@ -336,7 +336,55 @@ ALTER TABLE public.testimonials ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ 
 
 CREATE INDEX IF NOT EXISTS idx_testimonials_sort_order ON public.testimonials(sort_order);
 
--- 11. Automatic updated_at Triggers
+-- 11. Blog Posts Table (News, Tips & Tricks)
+CREATE TABLE IF NOT EXISTS public.blog_posts (
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
+  title TEXT NOT NULL,
+  slug TEXT NOT NULL UNIQUE,
+  excerpt TEXT NOT NULL DEFAULT '',
+  content TEXT NOT NULL DEFAULT '',
+  category TEXT NOT NULL DEFAULT 'Tips & Tricks',
+  tags TEXT[] DEFAULT '{}',
+  cover_image_url TEXT,
+  alt_text TEXT,
+  author_name TEXT NOT NULL DEFAULT 'Anil Shrestha',
+  reading_time INT NOT NULL DEFAULT 3,
+  featured BOOLEAN NOT NULL DEFAULT false,
+  published BOOLEAN NOT NULL DEFAULT true,
+  published_at TIMESTAMPTZ DEFAULT NOW(),
+  sort_order INT NOT NULL DEFAULT 0,
+  seo_title TEXT,
+  seo_description TEXT,
+  og_image_url TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.blog_posts ADD COLUMN IF NOT EXISTS excerpt TEXT NOT NULL DEFAULT '';
+ALTER TABLE public.blog_posts ADD COLUMN IF NOT EXISTS content TEXT NOT NULL DEFAULT '';
+ALTER TABLE public.blog_posts ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT 'Tips & Tricks';
+ALTER TABLE public.blog_posts ADD COLUMN IF NOT EXISTS tags TEXT[] DEFAULT '{}';
+ALTER TABLE public.blog_posts ADD COLUMN IF NOT EXISTS cover_image_url TEXT;
+ALTER TABLE public.blog_posts ADD COLUMN IF NOT EXISTS alt_text TEXT;
+ALTER TABLE public.blog_posts ADD COLUMN IF NOT EXISTS author_name TEXT NOT NULL DEFAULT 'Anil Shrestha';
+ALTER TABLE public.blog_posts ADD COLUMN IF NOT EXISTS reading_time INT NOT NULL DEFAULT 3;
+ALTER TABLE public.blog_posts ADD COLUMN IF NOT EXISTS featured BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE public.blog_posts ADD COLUMN IF NOT EXISTS published BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE public.blog_posts ADD COLUMN IF NOT EXISTS published_at TIMESTAMPTZ DEFAULT NOW();
+ALTER TABLE public.blog_posts ADD COLUMN IF NOT EXISTS sort_order INT NOT NULL DEFAULT 0;
+ALTER TABLE public.blog_posts ADD COLUMN IF NOT EXISTS seo_title TEXT;
+ALTER TABLE public.blog_posts ADD COLUMN IF NOT EXISTS seo_description TEXT;
+ALTER TABLE public.blog_posts ADD COLUMN IF NOT EXISTS og_image_url TEXT;
+ALTER TABLE public.blog_posts ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE public.blog_posts ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+
+CREATE INDEX IF NOT EXISTS idx_blog_posts_slug ON public.blog_posts(slug);
+CREATE INDEX IF NOT EXISTS idx_blog_posts_published ON public.blog_posts(published);
+CREATE INDEX IF NOT EXISTS idx_blog_posts_featured ON public.blog_posts(featured);
+CREATE INDEX IF NOT EXISTS idx_blog_posts_sort_order ON public.blog_posts(sort_order);
+CREATE INDEX IF NOT EXISTS idx_blog_posts_published_at ON public.blog_posts(published_at DESC);
+
+-- 12. Automatic updated_at Triggers
 DROP TRIGGER IF EXISTS trg_profiles_updated_at ON public.profiles;
 CREATE TRIGGER trg_profiles_updated_at BEFORE UPDATE ON public.profiles FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
@@ -355,7 +403,10 @@ CREATE TRIGGER trg_site_settings_updated_at BEFORE UPDATE ON public.site_setting
 DROP TRIGGER IF EXISTS trg_testimonials_updated_at ON public.testimonials;
 CREATE TRIGGER trg_testimonials_updated_at BEFORE UPDATE ON public.testimonials FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
--- 12. ROW LEVEL SECURITY (RLS) HARDENING
+DROP TRIGGER IF EXISTS trg_blog_posts_updated_at ON public.blog_posts;
+CREATE TRIGGER trg_blog_posts_updated_at BEFORE UPDATE ON public.blog_posts FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+-- 13. ROW LEVEL SECURITY (RLS) HARDENING
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.projects ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.services ENABLE ROW LEVEL SECURITY;
@@ -366,6 +417,7 @@ ALTER TABLE public.media ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.site_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.contact_messages ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.testimonials ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.blog_posts ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Full Access Profiles" ON public.profiles;
 DROP POLICY IF EXISTS "Full Access Projects" ON public.projects;
@@ -377,6 +429,7 @@ DROP POLICY IF EXISTS "Full Access Media" ON public.media;
 DROP POLICY IF EXISTS "Full Access Settings" ON public.site_settings;
 DROP POLICY IF EXISTS "Full Access Messages" ON public.contact_messages;
 DROP POLICY IF EXISTS "Full Access Testimonials" ON public.testimonials;
+DROP POLICY IF EXISTS "Full Access Blog Posts" ON public.blog_posts;
 
 DROP POLICY IF EXISTS "Public Read Profiles" ON public.profiles;
 DROP POLICY IF EXISTS "Public Read Projects" ON public.projects;
@@ -391,6 +444,7 @@ DROP POLICY IF EXISTS "Public Read Media" ON public.media;
 DROP POLICY IF EXISTS "Public Read Settings" ON public.site_settings;
 DROP POLICY IF EXISTS "Public Read Testimonials" ON public.testimonials;
 DROP POLICY IF EXISTS "Public Read Published Testimonials" ON public.testimonials;
+DROP POLICY IF EXISTS "Public Read Published Blog Posts" ON public.blog_posts;
 DROP POLICY IF EXISTS "Public Read Contact Messages" ON public.contact_messages;
 DROP POLICY IF EXISTS "Public Read Messages" ON public.contact_messages;
 DROP POLICY IF EXISTS "Public Submit Contact Inquiries" ON public.contact_messages;
@@ -404,6 +458,7 @@ CREATE POLICY "Public Read Active Social" ON public.social_links FOR SELECT USIN
 CREATE POLICY "Public Read Media" ON public.media FOR SELECT USING (true);
 CREATE POLICY "Public Read Settings" ON public.site_settings FOR SELECT USING (true);
 CREATE POLICY "Public Read Published Testimonials" ON public.testimonials FOR SELECT USING (published = true);
+CREATE POLICY "Public Read Published Blog Posts" ON public.blog_posts FOR SELECT USING (published = true);
 
 CREATE POLICY "Public Submit Contact Inquiries" ON public.contact_messages
   FOR INSERT TO anon, authenticated
@@ -457,7 +512,10 @@ CREATE POLICY "Admin Manage Inquiries" ON public.contact_messages FOR ALL TO aut
 DROP POLICY IF EXISTS "Admin Manage Testimonials" ON public.testimonials;
 CREATE POLICY "Admin Manage Testimonials" ON public.testimonials FOR ALL TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin());
 
--- 13. Storage Bucket & Policies
+DROP POLICY IF EXISTS "Admin Manage Blog Posts" ON public.blog_posts;
+CREATE POLICY "Admin Manage Blog Posts" ON public.blog_posts FOR ALL TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+-- 14. Storage Bucket & Policies
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 VALUES (
   'portfolio-media',
@@ -486,7 +544,7 @@ CREATE POLICY "Admin Upload Media Storage" ON storage.objects FOR INSERT TO auth
 CREATE POLICY "Admin Update Media Storage" ON storage.objects FOR UPDATE TO authenticated USING (bucket_id = 'portfolio-media' AND public.is_admin());
 CREATE POLICY "Admin Delete Media Storage" ON storage.objects FOR DELETE TO authenticated USING (bucket_id = 'portfolio-media' AND public.is_admin());
 
--- 14. Realtime Publication
+-- 15. Realtime Publication
 DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.profiles; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.projects; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.services; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
@@ -496,11 +554,12 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.social_links; E
 DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.media; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.site_settings; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.testimonials; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.blog_posts; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 `;
 
 export const VERIFICATION_SQL = `-- READ-ONLY SCHEMA, COLUMNS, RLS & REALTIME AUDIT SCRIPT
 
--- 1. Check all 10 tables & RLS status
+-- 1. Check all 11 tables & RLS status
 SELECT
   schemaname,
   tablename,
@@ -509,7 +568,7 @@ FROM pg_tables
 WHERE schemaname = 'public'
   AND tablename IN (
     'profiles', 'projects', 'services', 'skills', 'experience',
-    'social_links', 'media', 'site_settings', 'contact_messages', 'testimonials'
+    'social_links', 'media', 'site_settings', 'contact_messages', 'testimonials', 'blog_posts'
   )
 ORDER BY tablename;
 

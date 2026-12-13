@@ -69,16 +69,16 @@ export const Footer: React.FC<{ onOpenCookieSettings?: () => void }> = ({
                 : 'Graphic Designer & UI/UX Specialist crafting brand systems and digital products.'}
             </p>
 
-            <div className="flex flex-wrap items-center gap-4 text-xs text-zinc-600 dark:text-zinc-400 pt-1">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-zinc-600 dark:text-zinc-400 pt-1">
               <span className="inline-flex items-center gap-1.5">
                 <MapPin className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400 shrink-0" />
                 <span>{profile.location || 'Pokhara, Nepal'}</span>
               </span>
-              <span className="inline-flex items-center gap-1.5">
+              <span className="inline-flex items-center gap-1.5 min-w-0">
                 <Mail className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400 shrink-0" />
                 <a
                   href={`mailto:${contactEmail}`}
-                  className="hover:text-zinc-950 dark:hover:text-white transition-colors"
+                  className="hover:text-zinc-950 dark:hover:text-white transition-colors break-all"
                 >
                   {contactEmail}
                 </a>
@@ -91,13 +91,13 @@ export const Footer: React.FC<{ onOpenCookieSettings?: () => void }> = ({
             <h4 className="text-xs font-semibold uppercase tracking-wider text-zinc-950 dark:text-zinc-200">
               {siteCopy.footer_nav_heading || 'Navigation'}
             </h4>
-            <ul className="grid grid-cols-2 sm:grid-cols-1 gap-2 text-xs">
+            <ul className="grid grid-cols-2 sm:grid-cols-1 gap-x-4 gap-y-1 text-xs">
               {visibleNavItems.map((item) => (
                 <li key={item.id || item.to}>
                   <Link
                     to={item.to}
                     onClick={() => playNav()}
-                    className="inline-flex py-1 hover:text-blue-600 dark:hover:text-sky-400 transition-colors"
+                    className="inline-flex items-center min-h-[36px] sm:min-h-[30px] hover:text-blue-600 dark:hover:text-sky-400 transition-colors"
                   >
                     {item.label}
                   </Link>
@@ -119,7 +119,7 @@ export const Footer: React.FC<{ onOpenCookieSettings?: () => void }> = ({
                     href={link.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="min-h-[40px] px-3 py-1.5 rounded-lg bg-white dark:bg-[#18181b] hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-medium text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-white/10 transition-colors inline-flex items-center gap-1.5 group"
+                    className="min-h-[42px] px-3 py-1.5 rounded-lg bg-white dark:bg-[#18181b] hover:bg-zinc-100 dark:hover:bg-white/10 text-xs font-medium text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-white/10 transition-colors inline-flex items-center gap-1.5 group"
                   >
                     <SocialIcon
                       platform={link.platform}
@@ -142,27 +142,27 @@ export const Footer: React.FC<{ onOpenCookieSettings?: () => void }> = ({
         </div>
 
         {/* Bottom Legal & Audio Controls Row */}
-        <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-zinc-500 dark:text-zinc-400">
+        <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-zinc-500 dark:text-zinc-400 text-center sm:text-left">
           <div>
             {siteSettings?.footer_text
               ? siteSettings.footer_text
               : `© ${currentYear} ${brandName}. ${siteCopy.footer_copyright || 'All rights reserved.'}`}
           </div>
-          <div className="flex flex-wrap items-center justify-center gap-4">
-            <Link to="/privacy" className="py-1 hover:text-zinc-900 dark:hover:text-white transition-colors">
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+            <Link to="/privacy" className="min-h-[36px] inline-flex items-center py-1 hover:text-zinc-900 dark:hover:text-white transition-colors">
               Privacy
             </Link>
-            <Link to="/terms" className="py-1 hover:text-zinc-900 dark:hover:text-white transition-colors">
+            <Link to="/terms" className="min-h-[36px] inline-flex items-center py-1 hover:text-zinc-900 dark:hover:text-white transition-colors">
               Terms
             </Link>
-            <Link to="/cookies" className="py-1 hover:text-zinc-900 dark:hover:text-white transition-colors">
+            <Link to="/cookies" className="min-h-[36px] inline-flex items-center py-1 hover:text-zinc-900 dark:hover:text-white transition-colors">
               Cookies
             </Link>
             {onOpenCookieSettings && (
               <button
                 type="button"
                 onClick={onOpenCookieSettings}
-                className="py-1 hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer"
+                className="min-h-[36px] inline-flex items-center py-1 hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer"
               >
                 Preferences
               </button>
@@ -171,14 +171,14 @@ export const Footer: React.FC<{ onOpenCookieSettings?: () => void }> = ({
               href="/sitemap.xml"
               target="_blank"
               rel="noopener noreferrer"
-              className="py-1 hover:text-zinc-900 dark:hover:text-white transition-colors"
+              className="min-h-[36px] inline-flex items-center py-1 hover:text-zinc-900 dark:hover:text-white transition-colors"
             >
               Sitemap
             </a>
             <button
               type="button"
               onClick={handleToggleSound}
-              className="min-h-[36px] inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium text-zinc-700 dark:text-zinc-300 bg-zinc-200/70 dark:bg-white/5 hover:bg-zinc-200 dark:hover:bg-white/10 transition-colors cursor-pointer"
+              className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-[11px] font-medium text-zinc-700 dark:text-zinc-300 bg-zinc-200/70 dark:bg-white/5 hover:bg-zinc-200 dark:hover:bg-white/10 transition-colors cursor-pointer"
               title={soundOn ? 'Sound Effects On (Click to Mute)' : 'Sound Effects Off (Click to Enable)'}
               aria-label={soundOn ? 'Mute sound effects' : 'Enable sound effects'}
             >

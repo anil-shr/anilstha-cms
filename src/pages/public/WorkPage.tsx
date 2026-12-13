@@ -72,7 +72,7 @@ export const WorkPage: React.FC = () => {
 
       {/* Filter & Search Bar */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 pb-6 border-b border-zinc-200 dark:border-white/10">
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar min-w-0 max-w-full">
           {categories.map((cat) => (
             <button
               key={cat}

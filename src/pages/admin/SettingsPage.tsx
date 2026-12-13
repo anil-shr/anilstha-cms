@@ -65,6 +65,8 @@ export const SettingsPage: React.FC = () => {
     experience,
     socialLinks,
     media,
+    blogPosts,
+    testimonials,
     profile,
     createDatabaseSnapshot,
     restoreDatabaseSnapshot,
@@ -97,6 +99,13 @@ export const SettingsPage: React.FC = () => {
     connected?: boolean;
     supabaseUrl?: string;
     serviceRoleConfigured?: boolean;
+    authMode?: 'service_role' | 'jwt_forwarded';
+    envFlags?: {
+      hasSupabaseUrl?: boolean;
+      hasAnonKey?: boolean;
+      hasServiceRoleKey?: boolean;
+      hasAdminEmail?: boolean;
+    };
     extendedSettingsColumnReady?: boolean;
     extendedColumnError?: string | null;
     tables?: Record<string, { ok: boolean; count: number | null; error?: string }>;
@@ -540,7 +549,7 @@ export const SettingsPage: React.FC = () => {
                   <strong className="text-slate-800 dark:text-slate-200">5. Authorize Admin Account:</strong> Ensure an admin user with email <code className="px-1 py-0.5 bg-black/5 dark:bg-black/30 rounded text-[10px]">anya.24x7@gmail.com</code> exists in Supabase Authentication.
                 </li>
                 <li>
-                  <strong className="text-slate-800 dark:text-slate-200">6. Verify &amp; Deploy:</strong> Re-run the read-only verification script to ensure 10 tables are RLS-enabled and Realtime is active.
+                  <strong className="text-slate-800 dark:text-slate-200">6. Verify &amp; Deploy:</strong> Re-run the read-only verification script and click <em>Inspect Backend Tables</em> below to ensure all 11 tables are RLS-enabled and Realtime is active.
                 </li>
               </ol>
             </div>
@@ -591,13 +600,17 @@ export const SettingsPage: React.FC = () => {
                         <div className="p-2.5 rounded-lg bg-white dark:bg-[#121212] border border-slate-200 dark:border-white/10 flex items-center justify-between">
                           <div>
                             <span className="text-slate-500 dark:text-slate-400 block text-[10px] uppercase font-bold">
-                              Service Role Env
+                              Server Write Auth Mode
                             </span>
                             <span className="font-semibold text-slate-900 dark:text-slate-100 mt-0.5 block">
-                              {schemaHealth.serviceRoleConfigured ? 'Configured (Server)' : 'Anon Key Mode'}
+                              {schemaHealth.serviceRoleConfigured
+                                ? 'Service Role Key (Full Server)'
+                                : schemaHealth.authMode === 'jwt_forwarded'
+                                ? 'Admin JWT Forwarded (RLS)'
+                                : 'Anon Key Mode'}
                             </span>
                           </div>
-                          {schemaHealth.serviceRoleConfigured ? (
+                          {schemaHealth.serviceRoleConfigured || schemaHealth.authMode === 'jwt_forwarded' ? (
                             <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
                           ) : (
                             <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
@@ -621,7 +634,7 @@ export const SettingsPage: React.FC = () => {
                       </div>
 
                       {schemaHealth.tables && (
-                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                        <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2">
                           {Object.entries(schemaHealth.tables).map(([tableName, info]) => (
                             <div
                               key={tableName}
@@ -802,19 +815,24 @@ export const SettingsPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Cloudflare Pages Environment Variable Notice */}
-          <div className="p-4 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800/40 text-xs text-slate-700 dark:text-slate-300 space-y-2">
+          {/* AI Studio <-> Supabase Connection Checklist */}
+          <div className="p-4 rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800/40 text-xs text-slate-700 dark:text-slate-300 space-y-2.5">
             <div className="flex items-center gap-2 font-bold text-blue-700 dark:text-sky-300">
               <Cloud className="w-4 h-4" />
-              <span>Hosting on Cloudflare Pages?</span>
+              <span>AI Studio &amp; Production Environment Checklist</span>
             </div>
             <p className="leading-relaxed text-[11px]">
-              To guarantee that every public visitor across the globe automatically reads from Supabase on first page load, add these two Environment Variables in your <strong>Cloudflare Pages Dashboard &rarr; Project Settings &rarr; Environment variables</strong>:
+              Add these environment variables / secrets in <strong>AI Studio Secrets</strong> (or Cloudflare / Render / Node server env) and run <code className="font-mono">20261213_complete_cms_repair.sql</code> in your Supabase SQL Editor so public visitors &amp; admin edits sync globally:
             </p>
-            <div className="font-mono text-[10px] space-y-1 bg-white/80 dark:bg-black/40 p-2.5 rounded-lg border border-blue-200/60 dark:border-white/10">
-              <p>VITE_SUPABASE_URL = {supabaseUrl || 'https://your-project.supabase.co'}</p>
-              <p>VITE_SUPABASE_ANON_KEY = {supabaseKey ? '••••••••••••••••••••••••' : 'your-anon-public-key'}</p>
+            <div className="font-mono text-[10px] space-y-1 bg-white/80 dark:bg-black/40 p-2.5 rounded-lg border border-blue-200/60 dark:border-white/10 overflow-x-auto">
+              <p>VITE_SUPABASE_URL = {supabaseUrl || 'https://fkkrbhljgknkabanfagt.supabase.co'}</p>
+              <p>VITE_SUPABASE_ANON_KEY = {supabaseKey ? '••••••••••••••••••••••••' : 'your-supabase-anon-key'}</p>
+              <p>SUPABASE_SERVICE_ROLE_KEY = your-server-only-service-role-key (Server Secret)</p>
+              <p>ADMIN_EMAIL = anya.24x7@gmail.com</p>
             </div>
+            <p className="text-[11px] text-slate-600 dark:text-slate-400">
+              Also verify in <strong>Supabase Dashboard &rarr; Authentication &rarr; URL Configuration</strong> that your live domain &amp; AI Studio preview URL are added to <em>Redirect URLs</em>.
+            </p>
           </div>
         </div>
 
@@ -875,12 +893,18 @@ export const SettingsPage: React.FC = () => {
             <span className="text-[11px] uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 block">
               Entities Included in Snapshot
             </span>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-8 gap-2.5">
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 text-center">
                 <span className="text-xl font-mono font-bold text-slate-900 dark:text-white block">
                   {projects.length}
                 </span>
                 <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Projects</span>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 text-center">
+                <span className="text-xl font-mono font-bold text-slate-900 dark:text-white block">
+                  {blogPosts.length}
+                </span>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Blog Posts</span>
               </div>
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 text-center">
                 <span className="text-xl font-mono font-bold text-slate-900 dark:text-white block">
@@ -899,6 +923,12 @@ export const SettingsPage: React.FC = () => {
                   {experience.length}
                 </span>
                 <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Experience</span>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 text-center">
+                <span className="text-xl font-mono font-bold text-slate-900 dark:text-white block">
+                  {testimonials.length}
+                </span>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Testimonials</span>
               </div>
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 text-center">
                 <span className="text-xl font-mono font-bold text-slate-900 dark:text-white block">

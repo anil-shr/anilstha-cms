@@ -186,6 +186,11 @@ export const updateSEOByRoute = (
       description: 'Interactive designer arcade featuring Chrome Dino Runner with classic/minimal/retro/cyberpunk themes, Snake Game, Color Palette Generator, and Nepal BS Date Converter.',
       ogType: 'website',
     },
+    '/blog': {
+      title: 'Blog, News & Creative Tips — Anil Shrestha',
+      description: 'Design news, practical branding workflows, typography insights, print pre-press checklists, and studio tutorials by Anil Shrestha.',
+      ogType: 'website',
+    },
     '/contact': {
       title: 'Contact & Project Inquiries — Anil Shrestha Design Studio',
       description: 'Get in touch with Anil Shrestha for freelance projects, full-time opportunities, branding consultations, and creative collaborations.',
