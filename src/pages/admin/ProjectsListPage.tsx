@@ -19,7 +19,7 @@ export const ProjectsListPage: React.FC = () => {
     deleteProject,
     toggleProjectPublish,
     toggleProjectFeature,
-    saveProject,
+    reorderProjects,
   } = useData();
 
   const [search, setSearch] = useState('');
@@ -47,17 +47,18 @@ export const ProjectsListPage: React.FC = () => {
     setDeleteModalProject(null);
   };
 
+  const isFiltered = filterCat !== 'All' || search.trim() !== '';
+
   const handleMoveOrder = async (project: Project, direction: 'up' | 'down') => {
+    if (isFiltered) return;
     const currentIndex = projects.findIndex((p) => p.id === project.id);
     const targetIndex = direction === 'up' ? currentIndex - 1 : currentIndex + 1;
     if (targetIndex < 0 || targetIndex >= projects.length) return;
 
-    const targetProject = projects[targetIndex];
-    const currentOrder = project.sort_order;
-    const targetOrder = targetProject.sort_order;
-
-    await saveProject({ ...project, sort_order: targetOrder });
-    await saveProject({ ...targetProject, sort_order: currentOrder });
+    const next = [...projects];
+    const [moved] = next.splice(currentIndex, 1);
+    next.splice(targetIndex, 0, moved);
+    await reorderProjects(next);
   };
 
   return (
@@ -135,20 +136,20 @@ export const ProjectsListPage: React.FC = () => {
                         <div className="flex items-center gap-1 font-mono">
                           <button
                             type="button"
-                            disabled={idx === 0}
+                            disabled={isFiltered || idx === 0}
                             onClick={() => handleMoveOrder(project, 'up')}
                             className="p-1 hover:text-slate-900 dark:hover:text-white disabled:opacity-20 cursor-pointer"
-                            title="Move up in order"
+                            title={isFiltered ? 'Clear filters to reorder' : 'Move up in order'}
                           >
                             ▲
                           </button>
                           <span>{project.sort_order || idx + 1}</span>
                           <button
                             type="button"
-                            disabled={idx === filteredProjects.length - 1}
+                            disabled={isFiltered || idx === filteredProjects.length - 1}
                             onClick={() => handleMoveOrder(project, 'down')}
                             className="p-1 hover:text-slate-900 dark:hover:text-white disabled:opacity-20 cursor-pointer"
-                            title="Move down in order"
+                            title={isFiltered ? 'Clear filters to reorder' : 'Move down in order'}
                           >
                             ▼
                           </button>

@@ -2,11 +2,11 @@ import React, { useState } from 'react';
 import { AdminLayout } from '../../components/admin/AdminLayout';
 import { useData } from '../../context/DataContext';
 import { Service } from '../../types/database';
-import { Plus, Edit, Trash2, Check, X, Layers, Palette, Layout, Sparkles, Upload, Image as ImageIcon } from 'lucide-react';
+import { Plus, Edit, Trash2, Check, X, Layers, Palette, Layout, Sparkles, Upload, Image as ImageIcon, ArrowUp, ArrowDown } from 'lucide-react';
 import { optimizeImageFile } from '../../lib/imageOptimizer';
 
 export const ServicesManagerPage: React.FC = () => {
-  const { services, saveService, deleteService } = useData();
+  const { services, saveService, deleteService, reorderServices } = useData();
 
   const [editingService, setEditingService] = useState<Service | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -85,6 +85,23 @@ export const ServicesManagerPage: React.FC = () => {
     }
   };
 
+  const handleMove = async (idx: number, dir: -1 | 1) => {
+    const target = idx + dir;
+    if (target < 0 || target >= services.length) return;
+    const next = [...services];
+    const [moved] = next.splice(idx, 1);
+    next.splice(target, 0, moved);
+    await reorderServices(next);
+  };
+
+  const toggleQuickActive = async (srv: Service) => {
+    await saveService({ ...srv, active: !srv.active });
+  };
+
+  const toggleQuickFeatured = async (srv: Service) => {
+    await saveService({ ...srv, featured: !srv.featured });
+  };
+
   return (
     <AdminLayout
       title="Services & Capabilities"
@@ -142,20 +159,30 @@ export const ServicesManagerPage: React.FC = () => {
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <span
-                      className={`text-[10px] font-mono px-2 py-0.5 rounded border ${
+                    <button
+                      type="button"
+                      onClick={() => toggleQuickActive(service)}
+                      className={`text-[10px] font-mono px-2 py-0.5 rounded border cursor-pointer transition-colors ${
                         service.active
                           ? 'border-emerald-200 text-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/40'
                           : 'border-slate-200 text-slate-500 bg-slate-50 dark:bg-white/5 dark:text-slate-400 dark:border-white/10'
                       }`}
+                      title="Click to toggle public visibility"
                     >
-                      {service.active ? 'Active' : 'Inactive'}
-                    </span>
-                    {service.featured && (
-                      <span className="text-[10px] font-mono px-2 py-0.5 rounded border border-amber-200 text-amber-800 bg-amber-50 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/40">
-                        Featured
-                      </span>
-                    )}
+                      {service.active ? 'Active' : 'Hidden'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleQuickFeatured(service)}
+                      className={`text-[10px] font-mono px-2 py-0.5 rounded border cursor-pointer transition-colors ${
+                        service.featured
+                          ? 'border-amber-200 text-amber-800 bg-amber-50 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/40'
+                          : 'border-slate-200 text-slate-400 bg-slate-50 dark:bg-white/5 dark:border-white/10'
+                      }`}
+                      title="Click to toggle featured badge"
+                    >
+                      {service.featured ? 'Featured' : 'Standard'}
+                    </button>
                   </div>
                 </div>
 
@@ -190,23 +217,45 @@ export const ServicesManagerPage: React.FC = () => {
                 )}
               </div>
 
-              <div className="pt-4 border-t border-slate-100 dark:border-white/5 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleOpenEdit(service)}
-                  className="p-2 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-slate-50 dark:hover:bg-white/5 transition-colors cursor-pointer"
-                  title="Edit service"
-                >
-                  <Edit className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleDelete(service.id)}
-                  className="p-2 rounded-lg text-slate-500 hover:text-red-500 hover:bg-slate-50 dark:hover:bg-white/5 transition-colors cursor-pointer"
-                  title="Delete service"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+              <div className="pt-4 border-t border-slate-100 dark:border-white/5 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={index === 0}
+                    onClick={() => handleMove(index, -1)}
+                    className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/5 disabled:opacity-30 cursor-pointer"
+                    title="Move earlier"
+                  >
+                    <ArrowUp className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={index === services.length - 1}
+                    onClick={() => handleMove(index, 1)}
+                    className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/5 disabled:opacity-30 cursor-pointer"
+                    title="Move later"
+                  >
+                    <ArrowDown className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleOpenEdit(service)}
+                    className="p-2 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-slate-50 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                    title="Edit service"
+                  >
+                    <Edit className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(service.id)}
+                    className="p-2 rounded-lg text-slate-500 hover:text-red-500 hover:bg-slate-50 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                    title="Delete service"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
             </div>
           ))}
@@ -265,6 +314,26 @@ export const ServicesManagerPage: React.FC = () => {
                   placeholder="Clear description of the service scope..."
                   className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-white/10 rounded-lg focus:border-blue-500 focus:outline-none resize-y text-slate-900 dark:text-slate-100"
                 />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs uppercase tracking-wider font-semibold text-slate-700 dark:text-slate-300 block">
+                  Default Built-in Icon Preset (when no custom icon is set)
+                </label>
+                <select
+                  value={editingService.icon || 'palette'}
+                  onChange={(e) =>
+                    setEditingService({ ...editingService, icon: e.target.value })
+                  }
+                  className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-white/10 rounded-lg focus:border-blue-500 focus:outline-none text-slate-900 dark:text-slate-100"
+                >
+                  <option value="palette">Palette (Brand Identity)</option>
+                  <option value="layout">Layout (UI/UX Design)</option>
+                  <option value="layers">Layers (Packaging & Systems)</option>
+                  <option value="sparkles">Sparkles (Art Direction)</option>
+                  <option value="code">Code / Web Systems</option>
+                  <option value="printer">Print & Production</option>
+                </select>
               </div>
 
               {/* Custom Icon Field */}

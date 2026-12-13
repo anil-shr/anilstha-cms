@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { updateSEO } from '../../lib/seo';
+import { useData } from '../../context/DataContext';
+import { getSiteCopy } from '../../lib/siteDefaults';
 import { playClick, playToggle } from '../../lib/soundEffects';
 import { NepaliDateConverter } from '../../components/public/NepaliDateConverter';
 import { ReactionRushGame } from '../../components/public/arcade/ReactionRushGame';
@@ -36,14 +38,17 @@ import {
 } from 'lucide-react';
 
 export const ArcadePage: React.FC = () => {
+  const { siteSettings } = useData();
+  const siteCopy = getSiteCopy(siteSettings);
+
   useEffect(() => {
     updateSEO({
-      title: 'Games & Creative Tools — Anil Shrestha',
+      title: `${siteCopy.arcade_heading || 'Games & Creative Tools'} — Anil Shrestha`,
       description:
         'Interactive designer arcade playground featuring Reaction Rush, Pixel Art Creator, Tic-Tac-Toe, CSS Flexbox Challenge, Chrome Dino Runner, Snake Game, Color Palette Studio, and Nepal BS Date Converter.',
       canonicalUrl: 'https://anilshrestha11.com.np/arcade',
     });
-  }, []);
+  }, [siteCopy.arcade_heading]);
 
   const [activeTab, setActiveTab] = useState<
     'PALETTE' | 'DINO' | 'SNAKE' | 'REACTION' | 'PIXEL' | 'TICTACTOE' | 'FLEXBOX' | 'DATE'
@@ -86,13 +91,13 @@ export const ArcadePage: React.FC = () => {
       {/* Page Header */}
       <div className="max-w-3xl space-y-3">
         <p className="text-xs font-mono uppercase tracking-widest text-blue-600 dark:text-sky-400 font-semibold">
-          Interactive Designer Arcade &amp; Tools
+          {siteCopy.arcade_eyebrow}
         </p>
         <h1 className="font-serif text-3xl sm:text-5xl font-bold text-zinc-900 dark:text-white tracking-tight">
-          Games &amp; Creative Tools
+          {siteCopy.arcade_heading}
         </h1>
         <p className="text-sm sm:text-base text-zinc-600 dark:text-zinc-400 leading-relaxed max-w-2xl">
-          Take a creative break. Explore responsive browser mini-games with authentic themes, pixel art creation, flexbox challenges, color design utilities, and regional date converters.
+          {siteCopy.arcade_subtitle}
         </p>
       </div>
 

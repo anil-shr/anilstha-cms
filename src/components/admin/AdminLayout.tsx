@@ -25,6 +25,8 @@ import {
   Quote,
   Sun,
   Moon,
+  LayoutList,
+  RefreshCw,
 } from 'lucide-react';
 
 export const AdminLayout: React.FC<{
@@ -33,7 +35,15 @@ export const AdminLayout: React.FC<{
   children: React.ReactNode;
 }> = ({ title, actionButton, children }) => {
   const { path, navigate } = useRouter();
-  const { user, isAdmin, logout, isCloudConnected, contactMessages, siteSettings } = useData();
+  const {
+    user,
+    isAdmin,
+    isAuthChecking,
+    logout,
+    isCloudConnected,
+    contactMessages,
+    siteSettings,
+  } = useData();
   const { theme, toggleTheme } = useTheme();
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
@@ -46,56 +56,61 @@ export const AdminLayout: React.FC<{
     });
   }, [title, siteSettings?.fav_name]);
 
-  // Auth guard: redirect to /admin/login if not authenticated
+  // Verified Supabase session guard
   useEffect(() => {
-    let hasStoredAdmin = false;
-    try {
-      const stored =
-        localStorage.getItem('as_portfolio_auth_user') ||
-        localStorage.getItem('as_admin_auth');
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (parsed?.role === 'admin') hasStoredAdmin = true;
-      }
-    } catch {}
-
-    if (!isAdmin && !hasStoredAdmin) {
+    if (!isAuthChecking && !isAdmin) {
       navigate('/admin/login');
     }
-  }, [isAdmin, navigate]);
-
-  const hasStoredAdmin = Boolean(
-    typeof window !== 'undefined' &&
-    (() => {
-      try {
-        const stored =
-          localStorage.getItem('as_portfolio_auth_user') ||
-          localStorage.getItem('as_admin_auth');
-        return stored ? JSON.parse(stored)?.role === 'admin' : false;
-      } catch {
-        return false;
-      }
-    })()
-  );
+  }, [isAuthChecking, isAdmin, navigate]);
 
   const unreadMessagesCount = (contactMessages || []).filter((m) => m.status === 'unread').length;
 
-  const navItems = [
-    { label: 'Dashboard', to: '/admin/dashboard', icon: LayoutDashboard },
-    { label: 'Inquiries', to: '/admin/inquiries', icon: MessageSquare, badge: unreadMessagesCount },
-    { label: 'Profile & Bio', to: '/admin/profile', icon: User },
-    { label: 'Projects Archive', to: '/admin/projects', icon: Briefcase },
-    { label: 'Services', to: '/admin/services', icon: Layers },
-    { label: 'Testimonials', to: '/admin/testimonials', icon: Quote },
-    { label: 'Skills & Tools', to: '/admin/skills', icon: Wrench },
-    { label: 'Experience', to: '/admin/experience', icon: History },
-    { label: 'Social Links', to: '/admin/social-links', icon: Share2 },
-    { label: 'Media Library', to: '/admin/media', icon: ImageIcon },
-    { label: 'Site Settings', to: '/admin/settings', icon: Settings },
-    { label: 'Analytics', to: '/admin/analytics', icon: BarChart3 },
+  const navGroups = [
+    {
+      group: 'Overview & Inbox',
+      items: [
+        { label: 'Dashboard', to: '/admin/dashboard', icon: LayoutDashboard },
+        { label: 'Inquiries', to: '/admin/inquiries', icon: MessageSquare, badge: unreadMessagesCount },
+        { label: 'Analytics', to: '/admin/analytics', icon: BarChart3 },
+      ],
+    },
+    {
+      group: 'Site Architecture & Words',
+      items: [
+        { label: 'Site Content & Order', to: '/admin/content', icon: LayoutList },
+        { label: 'Profile & Hero CTA', to: '/admin/profile', icon: User },
+        { label: 'Social Links', to: '/admin/social-links', icon: Share2 },
+      ],
+    },
+    {
+      group: 'CMS Collections',
+      items: [
+        { label: 'Projects Archive', to: '/admin/projects', icon: Briefcase },
+        { label: 'Services', to: '/admin/services', icon: Layers },
+        { label: 'Testimonials', to: '/admin/testimonials', icon: Quote },
+        { label: 'Skills & Tools', to: '/admin/skills', icon: Wrench },
+        { label: 'Experience', to: '/admin/experience', icon: History },
+        { label: 'Media Library', to: '/admin/media', icon: ImageIcon },
+      ],
+    },
+    {
+      group: 'System & Backend Link',
+      items: [{ label: 'Backend SQL & Settings', to: '/admin/settings', icon: Settings }],
+    },
   ];
 
-  if (!isAdmin && !hasStoredAdmin) {
+  if (isAuthChecking && !isAdmin) {
+    return (
+      <div className="min-h-screen bg-[#f8fafc] dark:bg-[#121212] flex items-center justify-center">
+        <div className="flex items-center gap-2.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
+          <RefreshCw className="w-4 h-4 animate-spin text-blue-600" />
+          <span>Verifying secure session...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isAdmin) {
     return null;
   }
 
@@ -139,40 +154,47 @@ export const AdminLayout: React.FC<{
           </div>
 
           {/* Navigation Links */}
-          <nav className="p-3 space-y-1 text-xs font-semibold flex-1" aria-label="Admin Navigation">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const isActive =
-                path === item.to ||
-                (item.to === '/admin/projects' && path.startsWith('/admin/projects'));
-              return (
-                <Link
-                  key={item.to}
-                  to={item.to}
-                  className={`flex items-center justify-between px-3 py-2.5 rounded-xl transition-all ${
-                    isActive
-                      ? 'bg-blue-600 text-white font-bold shadow-lg shadow-blue-600/25'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/5'
-                  }`}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <Icon className="w-4 h-4 shrink-0" />
-                    <span className="truncate">{item.label}</span>
-                  </div>
-                  {item.badge !== undefined && item.badge > 0 && (
-                    <span
-                      className={`text-[10px] px-2 py-0.5 rounded-full font-bold shrink-0 ${
+          <nav className="p-3 space-y-4 text-xs font-semibold flex-1" aria-label="Admin Navigation">
+            {navGroups.map((group) => (
+              <div key={group.group} className="space-y-1">
+                <span className="px-3 text-[10px] uppercase tracking-widest text-slate-400 dark:text-slate-500 font-bold block">
+                  {group.group}
+                </span>
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  const isActive =
+                    path === item.to ||
+                    (item.to === '/admin/projects' && path.startsWith('/admin/projects'));
+                  return (
+                    <Link
+                      key={item.to}
+                      to={item.to}
+                      className={`flex items-center justify-between px-3 py-2 rounded-xl transition-all ${
                         isActive
-                          ? 'bg-white text-blue-600'
-                          : 'bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-sky-300'
+                          ? 'bg-blue-600 text-white font-bold shadow-lg shadow-blue-600/25'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/5'
                       }`}
                     >
-                      {item.badge}
-                    </span>
-                  )}
-                </Link>
-              );
-            })}
+                      <div className="flex items-center gap-3 min-w-0">
+                        <Icon className="w-4 h-4 shrink-0" />
+                        <span className="truncate">{item.label}</span>
+                      </div>
+                      {item.badge !== undefined && item.badge > 0 && (
+                        <span
+                          className={`text-[10px] px-2 py-0.5 rounded-full font-bold shrink-0 ${
+                            isActive
+                              ? 'bg-white text-blue-600'
+                              : 'bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-sky-300'
+                          }`}
+                        >
+                          {item.badge}
+                        </span>
+                      )}
+                    </Link>
+                  );
+                })}
+              </div>
+            ))}
           </nav>
 
           {/* Bottom Status & Logout */}
@@ -285,35 +307,42 @@ export const AdminLayout: React.FC<{
       {/* Mobile Drawer Menu */}
       {mobileDrawerOpen && (
         <div className="md:hidden fixed inset-0 top-[57px] bg-white dark:bg-[#18181b] text-slate-900 dark:text-slate-200 z-50 p-6 flex flex-col justify-between overflow-y-auto">
-          <nav className="space-y-1.5 text-sm font-medium">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const isActive =
-                path === item.to ||
-                (item.to === '/admin/projects' && path.startsWith('/admin/projects'));
-              return (
-                <Link
-                  key={item.to}
-                  to={item.to}
-                  onClick={() => setMobileDrawerOpen(false)}
-                  className={`flex items-center justify-between px-3.5 py-3 rounded-xl transition-colors ${
-                    isActive
-                      ? 'bg-blue-600 text-white font-bold'
-                      : 'hover:bg-slate-100 dark:hover:bg-white/5 text-slate-800 dark:text-white'
-                  }`}
-                >
-                  <div className="flex items-center gap-3">
-                    <Icon className="w-4 h-4" />
-                    <span>{item.label}</span>
-                  </div>
-                  {item.badge !== undefined && item.badge > 0 && (
-                    <span className="text-xs px-2 py-0.5 rounded-full font-bold bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-sky-300">
-                      {item.badge}
-                    </span>
-                  )}
-                </Link>
-              );
-            })}
+          <nav className="space-y-4 text-sm font-medium">
+            {navGroups.map((group) => (
+              <div key={group.group} className="space-y-1">
+                <span className="px-3 text-[10px] uppercase tracking-widest text-slate-400 dark:text-slate-500 font-bold block">
+                  {group.group}
+                </span>
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  const isActive =
+                    path === item.to ||
+                    (item.to === '/admin/projects' && path.startsWith('/admin/projects'));
+                  return (
+                    <Link
+                      key={item.to}
+                      to={item.to}
+                      onClick={() => setMobileDrawerOpen(false)}
+                      className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-colors ${
+                        isActive
+                          ? 'bg-blue-600 text-white font-bold'
+                          : 'hover:bg-slate-100 dark:hover:bg-white/5 text-slate-800 dark:text-white'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <Icon className="w-4 h-4" />
+                        <span>{item.label}</span>
+                      </div>
+                      {item.badge !== undefined && item.badge > 0 && (
+                        <span className="text-xs px-2 py-0.5 rounded-full font-bold bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-sky-300">
+                          {item.badge}
+                        </span>
+                      )}
+                    </Link>
+                  );
+                })}
+              </div>
+            ))}
           </nav>
 
           <div className="pt-6 border-t border-slate-200 dark:border-white/10">

@@ -17,6 +17,8 @@ import {
   User,
   Quote,
   ExternalLink,
+  LayoutList,
+  Database,
 } from 'lucide-react';
 
 export const DashboardPage: React.FC = () => {
@@ -143,17 +145,29 @@ export const DashboardPage: React.FC = () => {
           </Link>
 
           <Link
-            to="/"
-            target="_blank"
+            to="/admin/content"
+            className="p-5 rounded-2xl bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 hover:border-blue-500/40 dark:hover:border-sky-400/30 transition-all flex items-center justify-between group shadow-xs"
+          >
+            <div className="space-y-1">
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-sky-400 transition-colors">
+                Site Words & Section Order
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Reorder homepage sections, menus, hero tools & every page label.</p>
+            </div>
+            <LayoutList className="w-5 h-5 text-blue-600 dark:text-sky-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
+          </Link>
+
+          <Link
+            to="/admin/settings"
             className="p-5 rounded-2xl bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 hover:border-emerald-500/40 dark:hover:border-emerald-400/30 transition-all flex items-center justify-between group shadow-xs"
           >
             <div className="space-y-1">
               <h2 className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
-                Preview Live Site
+                Backend SQL & Cloud Link
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">Inspect animations, mouse glow, and layout.</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Inspect schema health, copy/run Supabase SQL, and sync branding.</p>
             </div>
-            <ExternalLink className="w-5 h-5 text-emerald-600 dark:text-emerald-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
+            <Database className="w-5 h-5 text-emerald-600 dark:text-emerald-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
           </Link>
         </div>
 

@@ -7,10 +7,12 @@ import { SpotlightCard } from '../../components/public/SpotlightCard';
 import { ContentBlockSkeleton } from '../../components/public/Skeletons';
 import { Reveal } from '../../components/public/MotionPrimitives';
 import { playClick } from '../../lib/soundEffects';
+import { getSiteCopy } from '../../lib/siteDefaults';
 import { Palette, ArrowRight, CheckCircle2 } from 'lucide-react';
 
 export const ServicesPage: React.FC = () => {
-  const { profile, services, cookieConsent, isLoading } = useData();
+  const { profile, services, siteSettings, cookieConsent, isLoading } = useData();
+  const siteCopy = getSiteCopy(siteSettings);
 
   useEffect(() => {
     updateSEO({
@@ -29,13 +31,13 @@ export const ServicesPage: React.FC = () => {
       <Reveal>
         <div className="max-w-3xl space-y-2.5">
           <p className="text-xs font-mono uppercase tracking-widest text-blue-600 dark:text-sky-400 font-semibold">
-            Capabilities &amp; Scope
+            {siteCopy.services_eyebrow}
           </p>
           <h1 className="text-3xl sm:text-5xl font-bold text-zinc-950 dark:text-white tracking-tight leading-tight">
-            Graphic Design &amp; Creative Services
+            {siteCopy.services_heading}
           </h1>
           <p className="text-sm sm:text-base text-zinc-600 dark:text-zinc-400 leading-relaxed">
-            From brand identity architecture and packaging to intuitive web &amp; mobile interfaces, delivered end-to-end.
+            {siteCopy.services_subtitle}
           </p>
         </div>
       </Reveal>
@@ -107,13 +109,15 @@ export const ServicesPage: React.FC = () => {
                 )}
 
                 <div className="pt-4 border-t border-zinc-100 dark:border-white/10 flex items-center justify-between">
-                  <span className="text-xs text-zinc-500 font-mono">Custom Scope &amp; Timeline</span>
+                  <span className="text-xs text-zinc-500 font-mono">
+                    {siteCopy.services_card_footer_label}
+                  </span>
                   <Link
                     to="/contact"
                     onClick={() => playClick()}
                     className="min-h-[40px] px-2 -mr-2 rounded-lg inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 dark:text-sky-400 hover:underline"
                   >
-                    <span>Start Inquiry</span>
+                    <span>{siteCopy.services_card_cta_label}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
                 </div>

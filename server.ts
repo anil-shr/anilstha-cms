@@ -117,13 +117,26 @@ export async function authenticateAdmin(req: Request, res: Response, next: NextF
 }
 
 // Field sanitizers matching Supabase PostgreSQL column constraints
+function normalizeProjectOut(p: any) {
+  if (!p) return p;
+  return {
+    ...p,
+    shortDescription: p.shortDescription ?? p.short_description ?? '',
+    fullDescription: p.fullDescription ?? p.full_description ?? '',
+  };
+}
+
 function sanitizeProject(p: any) {
   return {
     id: toUUID(p.id),
     title: p.title || 'Untitled Project',
     slug: p.slug || 'project-' + Date.now(),
     category: p.category || 'Graphic Design',
+    subcategory: p.subcategory || null,
+    tags: Array.isArray(p.tags) ? p.tags : [],
     description: p.description || '',
+    short_description: p.shortDescription ?? p.short_description ?? null,
+    full_description: p.fullDescription ?? p.full_description ?? null,
     year: p.year ? String(p.year) : '2026',
     client: p.client || null,
     role: p.role || 'Lead Designer',
@@ -131,6 +144,7 @@ function sanitizeProject(p: any) {
     tools: Array.isArray(p.tools) ? p.tools : [],
     challenge: p.challenge || null,
     solution: p.solution || null,
+    approach: p.approach || null,
     result: p.result || null,
     cover_image_url: p.cover_image_url || null,
     gallery_urls: Array.isArray(p.gallery_urls) ? p.gallery_urls : [],
@@ -234,6 +248,40 @@ function sanitizeMedia(m: any) {
   };
 }
 
+function extractExtendedSettingsPayload(sett: any): Record<string, any> {
+  const existingExt =
+    sett?.extended_settings && typeof sett.extended_settings === 'object'
+      ? sett.extended_settings
+      : {};
+  const whatsappTarget = sett?.whatsapp_target || sett?.whatsapp_number || 'https://wa.me/anilstha.pkr';
+  return {
+    ...existingExt,
+    logo_url: sett?.logo_url ?? existingExt.logo_url ?? null,
+    logo_text: sett?.logo_text ?? existingExt.logo_text ?? 'AS',
+    fav_icon_url: sett?.fav_icon_url ?? existingExt.fav_icon_url ?? null,
+    fav_name: sett?.fav_name ?? existingExt.fav_name ?? null,
+    theme_color: sett?.theme_color ?? existingExt.theme_color ?? '#3b82f6',
+    meta_title: sett?.meta_title ?? existingExt.meta_title ?? null,
+    meta_description: sett?.meta_description ?? existingExt.meta_description ?? null,
+    footer_text: sett?.footer_text ?? existingExt.footer_text ?? null,
+    contact_email: sett?.contact_email ?? existingExt.contact_email ?? 'inquiry@anilshrestha11.com.np',
+    enable_gmail_inquiry: sett?.enable_gmail_inquiry !== false,
+    gmail_inquiry_email:
+      sett?.gmail_inquiry_email ?? sett?.contact_email ?? existingExt.gmail_inquiry_email ?? 'inquiry@anilshrestha11.com.np',
+    enable_whatsapp_inquiry: sett?.enable_whatsapp_inquiry !== false,
+    whatsapp_number: sett?.whatsapp_number ?? whatsappTarget,
+    whatsapp_target: whatsappTarget,
+    page_meta: sett?.page_meta ?? existingExt.page_meta ?? {},
+    nav_items: Array.isArray(sett?.nav_items) ? sett.nav_items : existingExt.nav_items ?? undefined,
+    home_sections: Array.isArray(sett?.home_sections) ? sett.home_sections : existingExt.home_sections ?? undefined,
+    hero_tools: Array.isArray(sett?.hero_tools) ? sett.hero_tools : existingExt.hero_tools ?? undefined,
+    site_copy:
+      sett?.site_copy && typeof sett.site_copy === 'object'
+        ? sett.site_copy
+        : existingExt.site_copy ?? undefined,
+  };
+}
+
 function sanitizeBaseSettings(sett: any) {
   return {
     id: sett.id || 'settings-1',
@@ -248,23 +296,25 @@ function sanitizeBaseSettings(sett: any) {
 }
 
 function sanitizeFullSettings(sett: any) {
+  const extended = extractExtendedSettingsPayload(sett);
   return {
     ...sanitizeBaseSettings(sett),
-    logo_url: sett.logo_url || null,
-    logo_text: sett.logo_text || 'AS',
-    fav_icon_url: sett.fav_icon_url || null,
-    fav_name: sett.fav_name || null,
-    theme_color: sett.theme_color || '#3b82f6',
-    meta_title: sett.meta_title || null,
-    meta_description: sett.meta_description || null,
-    footer_text: sett.footer_text || null,
-    enable_whatsapp_inquiry: sett.enable_whatsapp_inquiry !== false,
-    whatsapp_target: sett.whatsapp_target || sett.whatsapp_number || 'https://wa.me/anilstha.pkr',
+    logo_url: extended.logo_url,
+    logo_text: extended.logo_text,
+    fav_icon_url: extended.fav_icon_url,
+    fav_name: extended.fav_name,
+    theme_color: extended.theme_color,
+    meta_title: extended.meta_title,
+    meta_description: extended.meta_description,
+    footer_text: extended.footer_text,
+    enable_gmail_inquiry: extended.enable_gmail_inquiry,
+    gmail_inquiry_email: extended.gmail_inquiry_email,
+    enable_whatsapp_inquiry: extended.enable_whatsapp_inquiry,
+    whatsapp_number: extended.whatsapp_number,
+    whatsapp_target: extended.whatsapp_target,
+    page_meta: extended.page_meta || {},
+    extended_settings: extended,
   };
-}
-
-function sanitizeSettings(sett: any) {
-  return sanitizeBaseSettings(sett);
 }
 
 function sanitizeTestimonial(t: any) {
@@ -407,6 +457,55 @@ async function startServer() {
     }
   });
 
+  // API Route: Admin Schema & Backend Link Health Inspector
+  app.get('/api/admin/schema-health', authenticateAdmin, async (_req: Request, res: Response) => {
+    if (!supabase) {
+      return res.status(503).json({ connected: false, error: 'Supabase client not initialized' });
+    }
+    try {
+      const tables = [
+        'profiles',
+        'projects',
+        'services',
+        'skills',
+        'experience',
+        'social_links',
+        'media',
+        'site_settings',
+        'contact_messages',
+        'testimonials',
+      ];
+      const tableResults: Record<string, { ok: boolean; count: number | null; error?: string }> = {};
+      await Promise.all(
+        tables.map(async (table) => {
+          const { count, error } = await supabase!.from(table).select('*', { count: 'exact', head: true });
+          tableResults[table] = {
+            ok: !error,
+            count: count ?? null,
+            ...(error ? { error: error.message } : {}),
+          };
+        })
+      );
+
+      const { error: extColErr } = await supabase
+        .from('site_settings')
+        .select('id, extended_settings, page_meta, fav_icon_url, logo_url, theme_color')
+        .limit(1);
+
+      return res.json({
+        connected: true,
+        supabaseUrl,
+        serviceRoleConfigured: Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY),
+        extendedSettingsColumnReady: !extColErr,
+        extendedColumnError: extColErr?.message || null,
+        tables: tableResults,
+        checkedAt: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      return res.status(500).json({ connected: false, error: err.message });
+    }
+  });
+
   // API Route: Public Unified Data Feed (reads live from Supabase, NO contact messages or drafts)
   app.get('/api/data', async (_req: Request, res: Response) => {
     if (!supabase) {
@@ -435,45 +534,65 @@ async function startServer() {
         supabase.from('testimonials').select('*').eq('published', true).order('sort_order', { ascending: true }).then((r) => r, () => ({ data: null })),
       ]);
 
-      if (profErr || projErr) {
-        console.warn('[Server] Supabase data read notice:', profErr || projErr);
+      if (profErr || projErr || settsErr) {
+        console.warn('[Server] Supabase data read notice:', profErr || projErr || settsErr);
       }
 
-      const extendedSettings = getExtendedSettings();
+      const fileExtendedSettings = getExtendedSettings();
+      const dbExtendedSettings =
+        siteSettings?.extended_settings && typeof siteSettings.extended_settings === 'object'
+          ? siteSettings.extended_settings
+          : {};
+
       const mergedSettings = siteSettings
         ? {
-            ...extendedSettings,
+            ...fileExtendedSettings,
+            ...dbExtendedSettings,
             ...siteSettings,
-            logo_url: siteSettings.logo_url || extendedSettings.logo_url || null,
-            fav_icon_url: siteSettings.fav_icon_url || extendedSettings.fav_icon_url || null,
-            logo_text: siteSettings.logo_text || extendedSettings.logo_text || 'AS',
-            fav_name: siteSettings.fav_name || extendedSettings.fav_name || 'Anil Shrestha Portfolio & CMS',
+            logo_url: siteSettings.logo_url || dbExtendedSettings.logo_url || fileExtendedSettings.logo_url || null,
+            fav_icon_url: siteSettings.fav_icon_url || dbExtendedSettings.fav_icon_url || fileExtendedSettings.fav_icon_url || null,
+            logo_text: siteSettings.logo_text || dbExtendedSettings.logo_text || fileExtendedSettings.logo_text || 'AS',
+            fav_name: siteSettings.fav_name || dbExtendedSettings.fav_name || fileExtendedSettings.fav_name || 'Anil Shrestha Portfolio & CMS',
+            page_meta: siteSettings.page_meta || dbExtendedSettings.page_meta || fileExtendedSettings.page_meta || {},
+            nav_items: dbExtendedSettings.nav_items || fileExtendedSettings.nav_items || undefined,
+            home_sections: dbExtendedSettings.home_sections || fileExtendedSettings.home_sections || undefined,
+            hero_tools: dbExtendedSettings.hero_tools || fileExtendedSettings.hero_tools || undefined,
+            site_copy: dbExtendedSettings.site_copy || fileExtendedSettings.site_copy || undefined,
           }
-        : Object.keys(extendedSettings).length > 0
-        ? extendedSettings
+        : Object.keys(fileExtendedSettings).length > 0
+        ? fileExtendedSettings
         : null;
 
       // Safe public site settings: strip internal private tokens/credentials
-      const publicSettings = mergedSettings ? {
-        id: mergedSettings.id,
-        site_name: mergedSettings.site_name,
-        logo_url: mergedSettings.logo_url,
-        logo_text: mergedSettings.logo_text,
-        fav_icon_url: mergedSettings.fav_icon_url,
-        fav_name: mergedSettings.fav_name,
-        theme_color: mergedSettings.theme_color,
-        meta_title: mergedSettings.meta_title,
-        meta_description: mergedSettings.meta_description,
-        footer_text: mergedSettings.footer_text,
-        contact_email: mergedSettings.contact_email,
-        enable_gmail_inquiry: mergedSettings.enable_gmail_inquiry !== false,
-        enable_whatsapp_inquiry: mergedSettings.enable_whatsapp_inquiry !== false,
-        whatsapp_target: mergedSettings.whatsapp_target,
-        allow_indexing: mergedSettings.allow_indexing !== false,
-        maintenance_mode: Boolean(mergedSettings.maintenance_mode),
-        ga_id: mergedSettings.ga_id,
-        google_site_verification: mergedSettings.google_site_verification,
-      } : null;
+      const publicSettings = mergedSettings
+        ? {
+            id: mergedSettings.id || 'settings-1',
+            site_name: mergedSettings.site_name,
+            logo_url: mergedSettings.logo_url,
+            logo_text: mergedSettings.logo_text,
+            fav_icon_url: mergedSettings.fav_icon_url,
+            fav_name: mergedSettings.fav_name,
+            theme_color: mergedSettings.theme_color,
+            meta_title: mergedSettings.meta_title,
+            meta_description: mergedSettings.meta_description,
+            footer_text: mergedSettings.footer_text,
+            contact_email: mergedSettings.contact_email,
+            enable_gmail_inquiry: mergedSettings.enable_gmail_inquiry !== false,
+            gmail_inquiry_email: mergedSettings.gmail_inquiry_email || mergedSettings.contact_email,
+            enable_whatsapp_inquiry: mergedSettings.enable_whatsapp_inquiry !== false,
+            whatsapp_number: mergedSettings.whatsapp_number || mergedSettings.whatsapp_target,
+            whatsapp_target: mergedSettings.whatsapp_target,
+            allow_indexing: mergedSettings.allow_indexing !== false,
+            maintenance_mode: Boolean(mergedSettings.maintenance_mode),
+            ga_id: mergedSettings.ga_id,
+            google_site_verification: mergedSettings.google_site_verification,
+            page_meta: mergedSettings.page_meta || {},
+            nav_items: mergedSettings.nav_items,
+            home_sections: mergedSettings.home_sections,
+            hero_tools: mergedSettings.hero_tools,
+            site_copy: mergedSettings.site_copy,
+          }
+        : null;
 
       const liveTestimonials = (testiRes as any)?.data;
       const resolvedTestimonials = Array.isArray(liveTestimonials)
@@ -482,7 +601,7 @@ async function startServer() {
 
       return res.json({
         profile: profile || null,
-        projects: projects || [],
+        projects: (projects || []).map(normalizeProjectOut),
         services: services || [],
         skills: skills || [],
         experience: experience || [],
@@ -664,68 +783,134 @@ async function startServer() {
     }
   });
 
-  // API Route: Admin Save Social Links
+  // API Route: Admin Batch Reorder Items across tables
+  app.post('/api/admin/reorder-items', authenticateAdmin, async (req: Request, res: Response) => {
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    try {
+      const ALLOWED_TABLES = new Set([
+        'projects',
+        'services',
+        'skills',
+        'experience',
+        'social_links',
+        'testimonials',
+      ]);
+      const { table, items } = req.body;
+      if (!table || !ALLOWED_TABLES.has(table) || !Array.isArray(items)) {
+        return res.status(400).json({ success: false, error: 'Invalid table or items payload' });
+      }
+
+      const now = new Date().toISOString();
+      const hasUpdatedAt = table !== 'skills' && table !== 'social_links';
+      const normalized = items
+        .filter((it: any) => it && it.id)
+        .map((it: any, idx: number) => ({
+          id: String(it.id),
+          uuid: toUUID(String(it.id)),
+          sort_order: typeof it.sort_order === 'number' ? it.sort_order : idx + 1,
+        }));
+
+      for (const item of normalized) {
+        const updatePayload: Record<string, any> = { sort_order: item.sort_order };
+        if (hasUpdatedAt) updatePayload.updated_at = now;
+        const { data: updatedById } = await supabase
+          .from(table)
+          .update(updatePayload)
+          .eq('id', item.id)
+          .select('id');
+        if ((!updatedById || updatedById.length === 0) && item.uuid !== item.id) {
+          await supabase.from(table).update(updatePayload).eq('id', item.uuid);
+        }
+      }
+
+      if (table === 'testimonials') {
+        const existing = getTestimonialsFromFile();
+        if (existing.length > 0) {
+          const orderMap = new Map(normalized.map((it) => [it.uuid, it.sort_order]));
+          const updatedFile = existing
+            .map((t) => ({
+              ...t,
+              sort_order: orderMap.get(toUUID(t.id)) ?? t.sort_order ?? 0,
+            }))
+            .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+          saveTestimonialsToFile(updatedFile);
+        }
+      }
+
+      return res.json({ success: true, table, count: normalized.length });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // API Route: Admin Save Social Links (upserts & removes deleted links from Supabase)
   app.post('/api/admin/save-social', authenticateAdmin, async (req: Request, res: Response) => {
     if (!supabase) return res.status(503).json({ error: 'Supabase not connected' });
     try {
       const links = Array.isArray(req.body) ? req.body : req.body.links;
       if (!Array.isArray(links)) return res.status(400).json({ error: 'Invalid links array' });
 
-      for (const link of links) {
-        const clean = sanitizeSocialLink(link);
-        await supabase.from('social_links').upsert(clean);
+      const cleanedLinks = links.map((link, idx) =>
+        sanitizeSocialLink({ ...link, sort_order: typeof link.sort_order === 'number' ? link.sort_order : idx + 1 })
+      );
+      const keepIds = new Set(cleanedLinks.map((l) => l.id));
+
+      const { data: existingRows } = await supabase.from('social_links').select('id');
+      if (Array.isArray(existingRows)) {
+        const toDelete = existingRows.map((r: any) => r.id).filter((id: string) => !keepIds.has(id));
+        if (toDelete.length > 0) {
+          await supabase.from('social_links').delete().in('id', toDelete);
+        }
       }
-      return res.json({ success: true, count: links.length });
+
+      const savedRows: any[] = [];
+      for (const clean of cleanedLinks) {
+        const { data, error } = await supabase.from('social_links').upsert(clean).select().single();
+        if (error) {
+          return res.status(400).json({ success: false, error: error.message });
+        }
+        savedRows.push(data || clean);
+      }
+      return res.json({ success: true, count: savedRows.length, links: savedRows });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err.message });
     }
   });
 
-  // API Route: Admin Update Settings
+  // API Route: Admin Update Settings (persists dynamic nav, section order, site copy, branding & SEO)
   app.post('/api/admin/save-settings', authenticateAdmin, async (req: Request, res: Response) => {
     try {
       const raw = req.body;
-      const full = sanitizeFullSettings(raw);
+      const extended = extractExtendedSettingsPayload(raw);
+      const full = sanitizeFullSettings({ ...raw, ...extended });
       const base = sanitizeBaseSettings(raw);
 
-      // Persist extended parameters (logo, monogram, custom favicon, favorite name, theme, footer, inquiry channels)
       saveExtendedSettings({
-        logo_url: raw.logo_url || null,
-        logo_text: raw.logo_text || 'AS',
-        fav_icon_url: raw.fav_icon_url || null,
-        fav_name: raw.fav_name || null,
-        theme_color: raw.theme_color || '#3b82f6',
-        meta_title: raw.meta_title || null,
-        meta_description: raw.meta_description || null,
-        footer_text: raw.footer_text || null,
-        contact_email: raw.contact_email || 'inquiry@anilshrestha11.com.np',
-        enable_gmail_inquiry: raw.enable_gmail_inquiry !== false,
-        gmail_inquiry_email: raw.gmail_inquiry_email || raw.contact_email || 'inquiry@anilshrestha11.com.np',
-        enable_whatsapp_inquiry: raw.enable_whatsapp_inquiry !== false,
-        whatsapp_number: raw.whatsapp_number || raw.whatsapp_target || 'https://wa.me/anilstha.pkr',
-        whatsapp_target: raw.whatsapp_target || raw.whatsapp_number || 'https://wa.me/anilstha.pkr',
+        ...extended,
+        extended_settings: extended,
       });
 
       let savedSettings: any = full;
+      let supabaseSynced = false;
       if (supabase) {
-        // Attempt full dynamic upsert first (if user ran ALTER TABLE or added columns to Supabase)
         const { data, error } = await supabase.from('site_settings').upsert(full).select().single();
         if (error) {
           console.warn('[Server] Supabase full save-settings notice (retrying with base columns):', error.message);
-          // Fallback to base columns so site_settings never errors
           const { data: baseData, error: baseError } = await supabase.from('site_settings').upsert(base).select().single();
           if (baseError) {
             console.warn('[Server] Supabase base save-settings notice:', baseError.message);
           } else if (baseData) {
             savedSettings = { ...full, ...baseData };
+            supabaseSynced = true;
           }
         } else if (data) {
-          savedSettings = data;
+          savedSettings = { ...extended, ...data };
+          supabaseSynced = true;
         }
       }
 
-      const merged = { ...getExtendedSettings(), ...savedSettings };
-      return res.json({ success: true, siteSettings: merged });
+      const merged = { ...getExtendedSettings(), ...savedSettings, ...extended };
+      return res.json({ success: true, supabaseSynced, siteSettings: merged });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err.message });
     }
@@ -856,9 +1041,18 @@ async function startServer() {
         }
       }
 
-      if (Array.isArray(socialLinks) && socialLinks.length > 0) {
-        for (const soc of socialLinks) {
-          await supabase.from('social_links').upsert(sanitizeSocialLink(soc));
+      if (Array.isArray(socialLinks)) {
+        const cleanedSocials = socialLinks.map((soc, idx) =>
+          sanitizeSocialLink({ ...soc, sort_order: typeof soc.sort_order === 'number' ? soc.sort_order : idx + 1 })
+        );
+        const keepIds = new Set(cleanedSocials.map((s) => s.id));
+        const { data: existingSocials } = await supabase.from('social_links').select('id');
+        if (Array.isArray(existingSocials)) {
+          const toDelete = existingSocials.map((r: any) => r.id).filter((id: string) => !keepIds.has(id));
+          if (toDelete.length > 0) await supabase.from('social_links').delete().in('id', toDelete);
+        }
+        for (const clean of cleanedSocials) {
+          await supabase.from('social_links').upsert(clean);
         }
       }
 
@@ -882,9 +1076,10 @@ async function startServer() {
       }
 
       if (siteSettings) {
-        const full = sanitizeFullSettings(siteSettings);
+        const extended = extractExtendedSettingsPayload(siteSettings);
+        const full = sanitizeFullSettings({ ...siteSettings, ...extended });
         const base = sanitizeBaseSettings(siteSettings);
-        saveExtendedSettings(siteSettings);
+        saveExtendedSettings({ ...extended, extended_settings: extended });
         try {
           const { error: settErr } = await supabase.from('site_settings').upsert(full);
           if (settErr) {

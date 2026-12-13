@@ -177,19 +177,36 @@ export const ProfileEditorPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <label htmlFor="prof-headline" className="text-xs uppercase tracking-wider font-semibold text-slate-700 dark:text-slate-300 block">
-              Professional Headline
-            </label>
-            <input
-              id="prof-headline"
-              type="text"
-              name="headline"
-              value={formData.headline}
-              onChange={handleChange}
-              placeholder="e.g. Creative designer turning ideas into visual experiences."
-              className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-[#121212] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none"
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+            <div className="space-y-1.5">
+              <label htmlFor="prof-headline" className="text-xs uppercase tracking-wider font-semibold text-slate-700 dark:text-slate-300 block">
+                Professional Headline
+              </label>
+              <input
+                id="prof-headline"
+                type="text"
+                name="headline"
+                value={formData.headline}
+                onChange={handleChange}
+                placeholder="e.g. Creative designer turning ideas into visual experiences."
+                className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-[#121212] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="prof-availability" className="text-xs uppercase tracking-wider font-semibold text-slate-700 dark:text-slate-300 block">
+                Studio Availability Status
+              </label>
+              <input
+                id="prof-availability"
+                type="text"
+                name="availability"
+                value={formData.availability || ''}
+                onChange={handleChange}
+                placeholder="Available for Hire & Projects"
+                className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-[#121212] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none"
+              />
+            </div>
           </div>
         </div>
 
@@ -275,6 +292,65 @@ export const ProfileEditorPage: React.FC = () => {
                 placeholder="I craft meaningful visual identities, tactile packaging, and intuitive digital experiences with zero creative compromise."
                 className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-[#121212] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none"
               />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100 dark:border-white/10">
+              <div className="space-y-1.5">
+                <label htmlFor="prof-p-cta-label" className="text-xs uppercase tracking-wider font-semibold text-slate-700 dark:text-slate-300 block">
+                  Primary Button Label
+                </label>
+                <input
+                  id="prof-p-cta-label"
+                  type="text"
+                  name="primary_cta_label"
+                  value={formData.primary_cta_label || ''}
+                  onChange={handleChange}
+                  placeholder="Explore My Work"
+                  className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-[#121212] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor="prof-p-cta-url" className="text-xs uppercase tracking-wider font-semibold text-slate-700 dark:text-slate-300 block">
+                  Primary Button Route / URL
+                </label>
+                <input
+                  id="prof-p-cta-url"
+                  type="text"
+                  name="primary_cta_url"
+                  value={formData.primary_cta_url || ''}
+                  onChange={handleChange}
+                  placeholder="/work"
+                  className="w-full px-3.5 py-2.5 text-xs font-mono bg-slate-50 dark:bg-[#121212] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor="prof-s-cta-label" className="text-xs uppercase tracking-wider font-semibold text-slate-700 dark:text-slate-300 block">
+                  Secondary Button Label
+                </label>
+                <input
+                  id="prof-s-cta-label"
+                  type="text"
+                  name="secondary_cta_label"
+                  value={formData.secondary_cta_label || ''}
+                  onChange={handleChange}
+                  placeholder="View Services"
+                  className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-[#121212] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor="prof-s-cta-url" className="text-xs uppercase tracking-wider font-semibold text-slate-700 dark:text-slate-300 block">
+                  Secondary Button Route / URL
+                </label>
+                <input
+                  id="prof-s-cta-url"
+                  type="text"
+                  name="secondary_cta_url"
+                  value={formData.secondary_cta_url || ''}
+                  onChange={handleChange}
+                  placeholder="/services"
+                  className="w-full px-3.5 py-2.5 text-xs font-mono bg-slate-50 dark:bg-[#121212] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none"
+                />
+              </div>
             </div>
           </div>
         </div>

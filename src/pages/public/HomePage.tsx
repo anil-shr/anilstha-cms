@@ -12,6 +12,7 @@ import { TestimonialsSlider } from '../../components/public/TestimonialsSlider';
 import { Reveal, EASE_EDITORIAL } from '../../components/public/MotionPrimitives';
 import { HeroSplitShowcase } from '../../components/public/HeroSplitShowcase';
 import { playClick, playModal } from '../../lib/soundEffects';
+import { getHomeSections, getSiteCopy } from '../../lib/siteDefaults';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -22,9 +23,20 @@ import {
 } from 'lucide-react';
 
 export const HomePage: React.FC = () => {
-  const { profile, projects, services, skills, socialLinks, cookieConsent, isLoading } = useData();
+  const {
+    profile,
+    projects,
+    services,
+    skills,
+    socialLinks,
+    siteSettings,
+    cookieConsent,
+    isLoading,
+  } = useData();
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [activeModalProject, setActiveModalProject] = useState<Project | null>(null);
+  const siteCopy = getSiteCopy(siteSettings);
+  const orderedSections = getHomeSections(siteSettings).filter((s) => s.visible);
 
   useEffect(() => {
     updateSEO({
@@ -62,17 +74,7 @@ export const HomePage: React.FC = () => {
       : publishedProjects.filter((p) => p.category === selectedCategory);
 
   const activeSocials = socialLinks.filter((s) => s.active);
-
-  const marqueeItems = [
-    'ART DIRECTION',
-    'TYPOGRAPHY',
-    'EDITORIAL DESIGN',
-    'BRAND SYSTEMS',
-    'PACKAGING DIELINES',
-    'UI/UX PROTOTYPING',
-    'DESIGN SYSTEMS',
-    'PRINT PRODUCTION',
-  ];
+  const marqueeItems = siteCopy.marquee_items;
 
   const hasExternalPdfResume = Boolean(
     profile.resume_url && profile.resume_url.toLowerCase().endsWith('.pdf')
@@ -85,305 +87,345 @@ export const HomePage: React.FC = () => {
     }
   };
 
-  return (
-    <div className="relative min-h-screen text-zinc-950 dark:text-zinc-100 transition-colors">
-      {/* SPLIT DARK/LIGHT HERO SHOWCASE WITH MOUSE-REACTIVE 3D STUDIO STAGE */}
-      <HeroSplitShowcase
-        profile={profile}
-        publishedCount={publishedProjects.length}
-        servicesCount={activeServices.length}
-        skillsCount={skills.length}
-        isLoading={isLoading}
-        onScrollDown={handleScrollToShowcase}
-      />
+  const renderHomeSection = (sectionId: string) => {
+    switch (sectionId) {
+      case 'hero':
+        return (
+          <HeroSplitShowcase
+            key="hero"
+            profile={profile}
+            siteSettings={siteSettings}
+            publishedCount={publishedProjects.length}
+            servicesCount={activeServices.length}
+            skillsCount={skills.length}
+            isLoading={isLoading}
+            onScrollDown={handleScrollToShowcase}
+          />
+        );
 
-      {/* MARQUEE STRIP */}
-      <div
-        id="showcase-marquee"
-        className="relative w-full bg-zinc-950 dark:bg-[#18181b] border-b border-zinc-200 dark:border-white/10 text-zinc-100 py-3 overflow-hidden select-none"
-      >
-        <div className="animate-marquee flex items-center gap-8 whitespace-nowrap text-[11px] font-mono uppercase tracking-widest text-zinc-300">
-          {[...marqueeItems, ...marqueeItems, ...marqueeItems].map((item, idx) => (
-            <span key={idx} className="flex items-center gap-8">
-              <span>{item}</span>
-              <span className="text-sky-400 text-xs">✦</span>
-            </span>
-          ))}
-        </div>
-      </div>
-
-      {/* SOCIAL PLATFORMS GRID */}
-      <section className="py-14 sm:py-16 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
-        <Reveal>
-          <div className="space-y-2 text-left sm:text-center max-w-2xl sm:mx-auto mb-8">
-            <p className="text-xs font-mono uppercase tracking-widest font-semibold text-blue-600 dark:text-sky-400">
-              Connect Online
-            </p>
-            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-zinc-950 dark:text-white">
-              Portfolios &amp; Channels
-            </h2>
-            <p className="text-sm text-zinc-600 dark:text-zinc-400">
-              Explore live shots, case studies, and design work across creative platforms.
-            </p>
-          </div>
-
-          {isLoading && activeSocials.length === 0 ? (
-            <p className="text-xs font-mono text-zinc-500 dark:text-zinc-400 sm:text-center py-6">
-              Data is still loading...
-            </p>
-          ) : activeSocials.length === 0 ? (
-            <div className="rounded-2xl bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-white/10 p-6 text-center text-xs text-zinc-500 dark:text-zinc-400">
-              Stay tuned — social links will appear here soon.
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
-              {activeSocials.map((link) => (
-                <a
-                  key={link.id}
-                  href={link.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => playClick()}
-                  className="min-h-[96px] p-4 rounded-xl bg-white dark:bg-[#18181b] border border-zinc-200/90 dark:border-white/10 hover:border-blue-500/40 dark:hover:border-sky-400/40 transition-colors flex flex-col items-center justify-center gap-2 group text-zinc-800 dark:text-zinc-200"
-                >
-                  <div className="p-2 rounded-lg bg-zinc-100 dark:bg-white/5 text-zinc-700 dark:text-zinc-300 group-hover:text-blue-600 dark:group-hover:text-sky-400 transition-colors">
-                    <SocialIcon
-                      platform={link.platform}
-                      customIconUrl={link.custom_icon_url}
-                      className="w-5 h-5"
-                    />
-                  </div>
-                  <span className="text-xs font-semibold tracking-tight">{link.platform}</span>
-                  <span className="text-[11px] text-zinc-400 group-hover:text-blue-600 dark:group-hover:text-sky-400 flex items-center gap-0.5">
-                    <span>Visit</span>
-                    <ArrowUpRight className="w-3 h-3" />
-                  </span>
-                </a>
+      case 'marquee':
+        return (
+          <div
+            key="marquee"
+            id="showcase-marquee"
+            className="relative w-full bg-zinc-950 dark:bg-[#18181b] border-b border-zinc-200 dark:border-white/10 text-zinc-100 py-3 overflow-hidden select-none"
+          >
+            <div className="animate-marquee flex items-center gap-8 whitespace-nowrap text-[11px] font-mono uppercase tracking-widest text-zinc-300">
+              {[...marqueeItems, ...marqueeItems, ...marqueeItems].map((item, idx) => (
+                <span key={idx} className="flex items-center gap-8">
+                  <span>{item}</span>
+                  <span className="text-sky-400 text-xs">✦</span>
+                </span>
               ))}
             </div>
-          )}
-        </Reveal>
-      </section>
-
-      {/* FEATURED WORK & CASE STUDIES */}
-      <section className="py-16 sm:py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-t border-zinc-200/80 dark:border-white/10">
-        <Reveal>
-          <div className="space-y-4 mb-10">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-              <div>
-                <p className="text-xs font-mono uppercase tracking-widest font-semibold text-blue-600 dark:text-sky-400">
-                  Selected Portfolio
-                </p>
-                <h2 className="text-2xl sm:text-4xl font-bold text-zinc-950 dark:text-white tracking-tight mt-1">
-                  Design Case Studies
-                </h2>
-                <p className="text-zinc-600 dark:text-zinc-400 text-sm mt-1 max-w-xl">
-                  Visual brand identities, digital interfaces, packaging systems, and editorial print work.
-                </p>
-              </div>
-              <Link
-                to="/work"
-                onClick={() => playClick()}
-                className="min-h-[44px] inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-sky-400 hover:underline self-start sm:self-auto"
-              >
-                <span>View All Projects</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
-
-            {publishedProjects.length > 0 && (
-              <div className="flex items-center gap-2 pt-2 overflow-x-auto pb-1">
-                {categories.map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => {
-                      playClick();
-                      setSelectedCategory(cat);
-                    }}
-                    className={`min-h-[40px] px-4 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
-                      selectedCategory === cat
-                        ? 'bg-zinc-950 dark:bg-white text-white dark:text-zinc-950'
-                        : 'bg-white dark:bg-[#18181b] text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white border border-zinc-200 dark:border-white/10'
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                ))}
-              </div>
-            )}
           </div>
+        );
 
-          {isLoading && publishedProjects.length === 0 ? (
-            <div className="space-y-4">
-              <p className="text-xs font-mono text-zinc-500 dark:text-zinc-400">
-                Data is still loading...
-              </p>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {Array.from({ length: 3 }).map((_, idx) => (
-                  <ProjectCardSkeleton key={idx} />
-                ))}
+      case 'socials':
+        return (
+          <section key="socials" className="py-14 sm:py-16 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+            <Reveal>
+              <div className="space-y-2 text-left sm:text-center max-w-2xl sm:mx-auto mb-8">
+                <p className="text-xs font-mono uppercase tracking-widest font-semibold text-blue-600 dark:text-sky-400">
+                  {siteCopy.socials_eyebrow}
+                </p>
+                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-zinc-950 dark:text-white">
+                  {siteCopy.socials_heading}
+                </h2>
+                <p className="text-sm text-zinc-600 dark:text-zinc-400">
+                  {siteCopy.socials_subtitle}
+                </p>
               </div>
-            </div>
-          ) : filteredProjects.length === 0 ? (
-            <div className="rounded-2xl bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-white/10 p-10 text-center space-y-3">
-              <h3 className="text-lg font-bold text-zinc-950 dark:text-white">
-                Stay tuned — portfolio pieces are coming soon.
-              </h3>
-              <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 max-w-md mx-auto">
-                New design case studies published in the CMS will appear right here automatically.
-              </p>
-              {selectedCategory !== 'All' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    playClick();
-                    setSelectedCategory('All');
-                  }}
-                  className="min-h-[42px] px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold cursor-pointer"
-                >
-                  Show All Categories
-                </button>
-              )}
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {filteredProjects.map((project) => (
-                <SpotlightCard key={project.id} className="group flex flex-col justify-between">
-                  <div>
-                    {/* Unobstructed 4:3 Media Frame (No Overlays) */}
-                    <Link
-                      to={`/work/${project.slug}`}
+
+              {isLoading && activeSocials.length === 0 ? (
+                <p className="text-xs font-mono text-zinc-500 dark:text-zinc-400 sm:text-center py-6">
+                  {siteCopy.empty_loading_text}
+                </p>
+              ) : activeSocials.length === 0 ? (
+                <div className="rounded-2xl bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-white/10 p-6 text-center text-xs text-zinc-500 dark:text-zinc-400">
+                  {siteCopy.empty_stay_tuned_socials}
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
+                  {activeSocials.map((link) => (
+                    <a
+                      key={link.id}
+                      href={link.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
                       onClick={() => playClick()}
-                      className="block aspect-[4/3] overflow-hidden bg-zinc-100 dark:bg-zinc-900 border-b border-zinc-200 dark:border-white/10"
+                      className="min-h-[96px] p-4 rounded-xl bg-white dark:bg-[#18181b] border border-zinc-200/90 dark:border-white/10 hover:border-blue-500/40 dark:hover:border-sky-400/40 transition-colors flex flex-col items-center justify-center gap-2 group text-zinc-800 dark:text-zinc-200"
                     >
-                      {project.cover_image_url ? (
-                        <img
-                          src={project.cover_image_url}
-                          alt={project.alt_text || project.title}
-                          loading="lazy"
-                          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                      <div className="p-2 rounded-lg bg-zinc-100 dark:bg-white/5 text-zinc-700 dark:text-zinc-300 group-hover:text-blue-600 dark:group-hover:text-sky-400 transition-colors">
+                        <SocialIcon
+                          platform={link.platform}
+                          customIconUrl={link.custom_icon_url}
+                          className="w-5 h-5"
                         />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center text-xs font-mono text-zinc-400">
-                          Preview Unavailable
-                        </div>
-                      )}
-                    </Link>
-
-                    <div className="p-5 space-y-2.5 text-left">
-                      <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
-                        <span className="text-blue-600 dark:text-sky-400 font-semibold uppercase tracking-wider truncate">
-                          {project.category}
-                        </span>
-                        <span className="tabular-nums shrink-0">{project.year}</span>
                       </div>
+                      <span className="text-xs font-semibold tracking-tight">{link.platform}</span>
+                      <span className="text-[11px] text-zinc-400 group-hover:text-blue-600 dark:group-hover:text-sky-400 flex items-center gap-0.5">
+                        <span>{siteCopy.socials_visit_label}</span>
+                        <ArrowUpRight className="w-3 h-3" />
+                      </span>
+                    </a>
+                  ))}
+                </div>
+              )}
+            </Reveal>
+          </section>
+        );
 
-                      <h3 className="text-base font-bold text-zinc-950 dark:text-white group-hover:text-blue-600 dark:group-hover:text-sky-400 transition-colors">
-                        <Link to={`/work/${project.slug}`} onClick={() => playClick()}>
-                          {project.title}
-                        </Link>
-                      </h3>
-
-                      <p className="text-xs text-zinc-600 dark:text-zinc-400 line-clamp-2 leading-relaxed">
-                        {project.shortDescription || project.description}
-                      </p>
-
-                      {project.tags && project.tags.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5 pt-1">
-                          {project.tags.slice(0, 3).map((tag) => (
-                            <span
-                              key={tag}
-                              className="px-2 py-0.5 rounded text-[11px] font-mono bg-zinc-100 dark:bg-white/5 text-zinc-600 dark:text-zinc-400 border border-zinc-200/70 dark:border-white/10"
-                            >
-                              {tag}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
+      case 'projects':
+        return (
+          <section
+            key="projects"
+            className="py-16 sm:py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-t border-zinc-200/80 dark:border-white/10"
+          >
+            <Reveal>
+              <div className="space-y-4 mb-10">
+                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                  <div>
+                    <p className="text-xs font-mono uppercase tracking-widest font-semibold text-blue-600 dark:text-sky-400">
+                      {siteCopy.projects_eyebrow}
+                    </p>
+                    <h2 className="text-2xl sm:text-4xl font-bold text-zinc-950 dark:text-white tracking-tight mt-1">
+                      {siteCopy.projects_heading}
+                    </h2>
+                    <p className="text-zinc-600 dark:text-zinc-400 text-sm mt-1 max-w-xl">
+                      {siteCopy.projects_subtitle}
+                    </p>
                   </div>
+                  <Link
+                    to="/work"
+                    onClick={() => playClick()}
+                    className="min-h-[44px] inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-sky-400 hover:underline self-start sm:self-auto"
+                  >
+                    <span>{siteCopy.projects_view_all_label}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
 
-                  <div className="px-5 pb-4 pt-2 border-t border-zinc-100 dark:border-white/10 flex items-center justify-between">
+                {publishedProjects.length > 0 && (
+                  <div className="flex items-center gap-2 pt-2 overflow-x-auto pb-1">
+                    {categories.map((cat) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => {
+                          playClick();
+                          setSelectedCategory(cat);
+                        }}
+                        className={`min-h-[40px] px-4 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
+                          selectedCategory === cat
+                            ? 'bg-zinc-950 dark:bg-white text-white dark:text-zinc-950'
+                            : 'bg-white dark:bg-[#18181b] text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white border border-zinc-200 dark:border-white/10'
+                        }`}
+                      >
+                        {cat}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {isLoading && publishedProjects.length === 0 ? (
+                <div className="space-y-4">
+                  <p className="text-xs font-mono text-zinc-500 dark:text-zinc-400">
+                    {siteCopy.empty_loading_text}
+                  </p>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {Array.from({ length: 3 }).map((_, idx) => (
+                      <ProjectCardSkeleton key={idx} />
+                    ))}
+                  </div>
+                </div>
+              ) : filteredProjects.length === 0 ? (
+                <div className="rounded-2xl bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-white/10 p-10 text-center space-y-3">
+                  <h3 className="text-lg font-bold text-zinc-950 dark:text-white">
+                    {siteCopy.empty_stay_tuned_projects}
+                  </h3>
+                  <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 max-w-md mx-auto">
+                    New design case studies published in the CMS will appear right here automatically.
+                  </p>
+                  {selectedCategory !== 'All' && (
                     <button
                       type="button"
                       onClick={() => {
-                        playModal();
-                        setActiveModalProject(project);
+                        playClick();
+                        setSelectedCategory('All');
                       }}
-                      className="min-h-[40px] px-2 -ml-2 rounded-lg text-xs font-semibold text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white flex items-center gap-1.5 transition-colors cursor-pointer"
+                      className="min-h-[42px] px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold cursor-pointer"
                     >
-                      <Eye className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400" />
-                      <span>Preview</span>
+                      Show All Categories
                     </button>
+                  )}
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {filteredProjects.map((project) => (
+                    <SpotlightCard key={project.id} className="group flex flex-col justify-between">
+                      <div>
+                        {/* Unobstructed 4:3 Media Frame (No Overlays) */}
+                        <Link
+                          to={`/work/${project.slug}`}
+                          onClick={() => playClick()}
+                          className="block aspect-[4/3] overflow-hidden bg-zinc-100 dark:bg-zinc-900 border-b border-zinc-200 dark:border-white/10"
+                        >
+                          {project.cover_image_url ? (
+                            <img
+                              src={project.cover_image_url}
+                              alt={project.alt_text || project.title}
+                              loading="lazy"
+                              className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center text-xs font-mono text-zinc-400">
+                              Preview Unavailable
+                            </div>
+                          )}
+                        </Link>
+
+                        <div className="p-5 space-y-2.5 text-left">
+                          <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
+                            <span className="text-blue-600 dark:text-sky-400 font-semibold uppercase tracking-wider truncate">
+                              {project.category}
+                            </span>
+                            <span className="tabular-nums shrink-0">{project.year}</span>
+                          </div>
+
+                          <h3 className="text-base font-bold text-zinc-950 dark:text-white group-hover:text-blue-600 dark:group-hover:text-sky-400 transition-colors">
+                            <Link to={`/work/${project.slug}`} onClick={() => playClick()}>
+                              {project.title}
+                            </Link>
+                          </h3>
+
+                          <p className="text-xs text-zinc-600 dark:text-zinc-400 line-clamp-2 leading-relaxed">
+                            {project.shortDescription || project.description}
+                          </p>
+
+                          {project.tags && project.tags.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5 pt-1">
+                              {project.tags.slice(0, 3).map((tag) => (
+                                <span
+                                  key={tag}
+                                  className="px-2 py-0.5 rounded text-[11px] font-mono bg-zinc-100 dark:bg-white/5 text-zinc-600 dark:text-zinc-400 border border-zinc-200/70 dark:border-white/10"
+                                >
+                                  {tag}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="px-5 pb-4 pt-2 border-t border-zinc-100 dark:border-white/10 flex items-center justify-between">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            playModal();
+                            setActiveModalProject(project);
+                          }}
+                          className="min-h-[40px] px-2 -ml-2 rounded-lg text-xs font-semibold text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white flex items-center gap-1.5 transition-colors cursor-pointer"
+                        >
+                          <Eye className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400" />
+                          <span>{siteCopy.projects_preview_label}</span>
+                        </button>
+
+                        <Link
+                          to={`/work/${project.slug}`}
+                          onClick={() => playClick()}
+                          className="min-h-[40px] px-2 -mr-2 rounded-lg inline-flex items-center gap-1 text-xs font-bold text-blue-600 dark:text-sky-400 hover:underline"
+                        >
+                          <span>{siteCopy.projects_case_study_label}</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </Link>
+                      </div>
+                    </SpotlightCard>
+                  ))}
+                </div>
+              )}
+            </Reveal>
+          </section>
+        );
+
+      case 'testimonials':
+        return (
+          <TestimonialsSlider
+            key="testimonials"
+            eyebrow={siteCopy.testimonials_eyebrow}
+            title={siteCopy.testimonials_heading}
+            subtitle={siteCopy.testimonials_subtitle}
+            emptyMessage={siteCopy.empty_stay_tuned_testimonials}
+          />
+        );
+
+      case 'resume':
+        return (
+          <section
+            key="resume"
+            className="py-14 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-t border-zinc-200/80 dark:border-white/10"
+          >
+            <Reveal>
+              <SpotlightCard className="p-8 sm:p-12 text-center">
+                <div className="max-w-2xl mx-auto space-y-4">
+                  <p className="text-xs font-mono font-semibold uppercase tracking-widest text-blue-600 dark:text-sky-400">
+                    {siteCopy.resume_cta_eyebrow}
+                  </p>
+                  <h2 className="text-2xl sm:text-4xl font-bold text-zinc-950 dark:text-white tracking-tight text-balance">
+                    {siteCopy.resume_cta_heading}
+                  </h2>
+                  <p className="text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed max-w-lg mx-auto">
+                    {siteCopy.resume_cta_subtitle}
+                  </p>
+                  <div className="pt-3 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 max-w-md sm:max-w-none mx-auto">
+                    {hasExternalPdfResume ? (
+                      <a
+                        href={profile.resume_url}
+                        download="Anil_Shrestha_Resume.pdf"
+                        onClick={() => playClick()}
+                        className="min-h-[46px] px-6 py-3 rounded-xl text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 dark:bg-sky-400 dark:text-zinc-950 dark:hover:bg-sky-300 transition-colors inline-flex items-center justify-center gap-2"
+                      >
+                        <Download className="w-4 h-4" />
+                        <span>Download PDF Resume</span>
+                      </a>
+                    ) : (
+                      <Link
+                        to="/resume"
+                        onClick={() => playClick()}
+                        className="min-h-[46px] px-6 py-3 rounded-xl text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 dark:bg-sky-400 dark:text-zinc-950 dark:hover:bg-sky-300 transition-colors inline-flex items-center justify-center gap-2"
+                      >
+                        <FileText className="w-4 h-4" />
+                        <span>{siteCopy.resume_cta_primary_label}</span>
+                      </Link>
+                    )}
 
                     <Link
-                      to={`/work/${project.slug}`}
+                      to={hasExternalPdfResume ? '/resume' : '/about'}
                       onClick={() => playClick()}
-                      className="min-h-[40px] px-2 -mr-2 rounded-lg inline-flex items-center gap-1 text-xs font-bold text-blue-600 dark:text-sky-400 hover:underline"
+                      className="min-h-[46px] px-6 py-3 rounded-xl text-sm font-semibold text-zinc-800 dark:text-zinc-200 bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 hover:bg-zinc-200/80 dark:hover:bg-white/10 transition-colors inline-flex items-center justify-center gap-1.5"
                     >
-                      <span>Case Study</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
+                      <span>
+                        {hasExternalPdfResume
+                          ? 'View Interactive Sheet'
+                          : siteCopy.resume_cta_secondary_label}
+                      </span>
                     </Link>
                   </div>
-                </SpotlightCard>
-              ))}
-            </div>
-          )}
-        </Reveal>
-      </section>
+                </div>
+              </SpotlightCard>
+            </Reveal>
+          </section>
+        );
 
-      {/* CLIENT TESTIMONIALS */}
-      <TestimonialsSlider />
+      default:
+        return null;
+    }
+  };
 
-      {/* RESUME / CV CALLOUT (Deduplicated Single Primary + Secondary CTA) */}
-      <section className="py-14 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-t border-zinc-200/80 dark:border-white/10">
-        <Reveal>
-          <SpotlightCard className="p-8 sm:p-12 text-center">
-            <div className="max-w-2xl mx-auto space-y-4">
-              <p className="text-xs font-mono font-semibold uppercase tracking-widest text-blue-600 dark:text-sky-400">
-                Curriculum Vitae
-              </p>
-              <h2 className="text-2xl sm:text-4xl font-bold text-zinc-950 dark:text-white tracking-tight text-balance">
-                Looking for my full design background?
-              </h2>
-              <p className="text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed max-w-lg mx-auto">
-                Open the print-ready CV sheet outlining design disciplines, tools, career timeline, and studio credentials.
-              </p>
-              <div className="pt-3 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 max-w-md sm:max-w-none mx-auto">
-                {hasExternalPdfResume ? (
-                  <a
-                    href={profile.resume_url}
-                    download="Anil_Shrestha_Resume.pdf"
-                    onClick={() => playClick()}
-                    className="min-h-[46px] px-6 py-3 rounded-xl text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 dark:bg-sky-400 dark:text-zinc-950 dark:hover:bg-sky-300 transition-colors inline-flex items-center justify-center gap-2"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>Download PDF Resume</span>
-                  </a>
-                ) : (
-                  <Link
-                    to="/resume"
-                    onClick={() => playClick()}
-                    className="min-h-[46px] px-6 py-3 rounded-xl text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 dark:bg-sky-400 dark:text-zinc-950 dark:hover:bg-sky-300 transition-colors inline-flex items-center justify-center gap-2"
-                  >
-                    <FileText className="w-4 h-4" />
-                    <span>View Interactive Resume</span>
-                  </Link>
-                )}
-
-                <Link
-                  to={hasExternalPdfResume ? '/resume' : '/about'}
-                  onClick={() => playClick()}
-                  className="min-h-[46px] px-6 py-3 rounded-xl text-sm font-semibold text-zinc-800 dark:text-zinc-200 bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 hover:bg-zinc-200/80 dark:hover:bg-white/10 transition-colors inline-flex items-center justify-center gap-1.5"
-                >
-                  <span>{hasExternalPdfResume ? 'View Interactive Sheet' : 'Read Biography'}</span>
-                </Link>
-              </div>
-            </div>
-          </SpotlightCard>
-        </Reveal>
-      </section>
+  return (
+    <div className="relative min-h-screen text-zinc-950 dark:text-zinc-100 transition-colors">
+      {orderedSections.map((section) => renderHomeSection(section.id))}
 
       {/* QUICK PREVIEW MODAL */}
       <AnimatePresence>

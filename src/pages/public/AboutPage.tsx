@@ -6,6 +6,7 @@ import { trackEvent } from '../../lib/analytics';
 import { SpotlightCard } from '../../components/public/SpotlightCard';
 import { Reveal } from '../../components/public/MotionPrimitives';
 import { playClick } from '../../lib/soundEffects';
+import { getSiteCopy } from '../../lib/siteDefaults';
 import portraitImg from '../../assets/images/anil_portrait_1791182391937.jpg';
 import {
   MapPin,
@@ -23,8 +24,9 @@ import {
 } from 'lucide-react';
 
 export const AboutPage: React.FC = () => {
-  const { profile, experience, cookieConsent, isLoading } = useData();
+  const { profile, experience, siteSettings, cookieConsent, isLoading } = useData();
   const [showAllExperience, setShowAllExperience] = useState(false);
+  const siteCopy = getSiteCopy(siteSettings);
 
   useEffect(() => {
     updateSEO({
@@ -51,7 +53,7 @@ export const AboutPage: React.FC = () => {
       <Reveal>
         <div className="max-w-3xl space-y-2.5">
           <p className="text-xs font-mono uppercase tracking-widest text-blue-600 dark:text-sky-400 font-semibold">
-            About {profile.name || 'Anil Shrestha'}
+            {siteCopy.about_eyebrow_prefix || 'About'} {profile.name || 'Anil Shrestha'}
           </p>
           <h1 className="text-3xl sm:text-5xl font-bold text-zinc-950 dark:text-white tracking-tight leading-tight">
             {profile.profession || 'Graphic Designer & Visual Creative.'}
@@ -60,7 +62,7 @@ export const AboutPage: React.FC = () => {
             {profile.headline
               ? profile.headline
               : isLoading
-              ? 'Data is still loading...'
+              ? siteCopy.empty_loading_text || 'Data is still loading...'
               : 'Turning complex brand narratives into coherent visual identities, digital interfaces, and tactile print systems.'}
           </p>
         </div>
@@ -86,7 +88,7 @@ export const AboutPage: React.FC = () => {
             <SpotlightCard className="p-6 space-y-4">
               <h2 className="text-xs font-mono font-semibold uppercase tracking-wider text-zinc-950 dark:text-white flex items-center gap-2">
                 <Award className="w-4 h-4 text-blue-600 dark:text-sky-400" />
-                <span>Studio Details</span>
+                <span>{siteCopy.about_details_heading || 'Studio Details'}</span>
               </h2>
 
               <div className="space-y-3 text-xs">
@@ -156,7 +158,7 @@ export const AboutPage: React.FC = () => {
             <SpotlightCard className="p-6 sm:p-8 space-y-4">
               <h2 className="text-lg font-bold text-zinc-950 dark:text-white tracking-tight flex items-center gap-2">
                 <Palette className="w-5 h-5 text-blue-600 dark:text-sky-400" />
-                <span>Biography &amp; Design Philosophy</span>
+                <span>{siteCopy.about_bio_heading || 'Biography & Design Philosophy'}</span>
               </h2>
 
               {profile.long_bio || profile.short_bio ? (
@@ -166,7 +168,7 @@ export const AboutPage: React.FC = () => {
                 </div>
               ) : isLoading ? (
                 <p className="text-xs font-mono text-zinc-500 dark:text-zinc-400">
-                  Data is still loading...
+                  {siteCopy.empty_loading_text || 'Data is still loading...'}
                 </p>
               ) : (
                 <p className="text-sm text-zinc-500 dark:text-zinc-400">
@@ -181,42 +183,34 @@ export const AboutPage: React.FC = () => {
               <SpotlightCard className="p-5 space-y-3">
                 <div className="flex items-center gap-2 text-blue-600 dark:text-sky-400">
                   <Layers className="w-4 h-4" />
-                  <h3 className="text-sm font-bold text-zinc-950 dark:text-white">Creative Focus</h3>
+                  <h3 className="text-sm font-bold text-zinc-950 dark:text-white">
+                    {siteCopy.about_focus_heading || 'Creative Focus'}
+                  </h3>
                 </div>
                 <ul className="space-y-2.5 text-xs text-zinc-600 dark:text-zinc-300">
-                  <li className="flex items-start gap-2">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400 mt-0.5 shrink-0" />
-                    <span>Brand Identity: Monograms, typography systems &amp; guidelines.</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400 mt-0.5 shrink-0" />
-                    <span>Packaging &amp; Print: Label architecture, dielines &amp; pre-press.</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400 mt-0.5 shrink-0" />
-                    <span>UI/UX Systems: Responsive product interfaces &amp; prototypes.</span>
-                  </li>
+                  {siteCopy.about_focus_items.map((item, idx) => (
+                    <li key={idx} className="flex items-start gap-2">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400 mt-0.5 shrink-0" />
+                      <span>{item}</span>
+                    </li>
+                  ))}
                 </ul>
               </SpotlightCard>
 
               <SpotlightCard className="p-5 space-y-3">
                 <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400">
                   <Award className="w-4 h-4" />
-                  <h3 className="text-sm font-bold text-zinc-950 dark:text-white">Delivery Standards</h3>
+                  <h3 className="text-sm font-bold text-zinc-950 dark:text-white">
+                    {siteCopy.about_standards_heading || 'Delivery Standards'}
+                  </h3>
                 </div>
                 <ul className="space-y-2.5 text-xs text-zinc-600 dark:text-zinc-300">
-                  <li className="flex items-start gap-2">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 mt-0.5 shrink-0" />
-                    <span>Structured layout rhythm, clear hierarchy &amp; accessibility.</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 mt-0.5 shrink-0" />
-                    <span>Print-verified CMYK separation &amp; vector fidelity.</span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 mt-0.5 shrink-0" />
-                    <span>Collaborative sprints for local and remote partners.</span>
-                  </li>
+                  {siteCopy.about_standards_items.map((item, idx) => (
+                    <li key={idx} className="flex items-start gap-2">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 mt-0.5 shrink-0" />
+                      <span>{item}</span>
+                    </li>
+                  ))}
                 </ul>
               </SpotlightCard>
             </div>
@@ -230,11 +224,11 @@ export const AboutPage: React.FC = () => {
                   <Briefcase className="w-5 h-5" />
                   <div>
                     <h3 className="text-sm font-bold text-zinc-950 dark:text-white">
-                      Career Timeline
+                      {siteCopy.about_timeline_heading || 'Career Timeline'}
                     </h3>
                     <span className="text-[11px] text-zinc-500 font-mono tabular-nums">
                       {isLoading && sortedExperience.length === 0
-                        ? 'Data is still loading...'
+                        ? siteCopy.empty_loading_text || 'Data is still loading...'
                         : `${sortedExperience.length} experience record${sortedExperience.length === 1 ? '' : 's'}`}
                     </span>
                   </div>
@@ -263,7 +257,7 @@ export const AboutPage: React.FC = () => {
 
               {isLoading && sortedExperience.length === 0 ? (
                 <p className="text-xs font-mono text-zinc-500 dark:text-zinc-400 py-4">
-                  Data is still loading...
+                  {siteCopy.empty_loading_text || 'Data is still loading...'}
                 </p>
               ) : sortedExperience.length === 0 ? (
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 py-4">

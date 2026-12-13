@@ -2,10 +2,10 @@ import React, { useState } from 'react';
 import { AdminLayout } from '../../components/admin/AdminLayout';
 import { useData } from '../../context/DataContext';
 import { Experience } from '../../types/database';
-import { Plus, Edit, Trash2, X } from 'lucide-react';
+import { Plus, Edit, Trash2, X, ArrowUp, ArrowDown } from 'lucide-react';
 
 export const ExperienceManagerPage: React.FC = () => {
-  const { experience, saveExperience, deleteExperience } = useData();
+  const { experience, saveExperience, deleteExperience, reorderExperience } = useData();
 
   const [editingExp, setEditingExp] = useState<Experience | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -39,6 +39,15 @@ export const ExperienceManagerPage: React.FC = () => {
     setEditingExp(null);
   };
 
+  const handleMove = async (idx: number, dir: -1 | 1) => {
+    const target = idx + dir;
+    if (target < 0 || target >= experience.length) return;
+    const next = [...experience];
+    const [moved] = next.splice(idx, 1);
+    next.splice(target, 0, moved);
+    await reorderExperience(next);
+  };
+
   return (
     <AdminLayout
       title="Experience History"
@@ -64,7 +73,7 @@ export const ExperienceManagerPage: React.FC = () => {
               No experience records added. Click "Add Position" above to add your first background entry.
             </div>
           ) : (
-            experience.map((exp) => (
+            experience.map((exp, idx) => (
               <div
                 key={exp.id}
                 className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xs"
@@ -91,7 +100,25 @@ export const ExperienceManagerPage: React.FC = () => {
                   )}
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    disabled={idx === 0}
+                    onClick={() => handleMove(idx, -1)}
+                    className="p-1.5 text-slate-400 hover:text-slate-900 dark:hover:text-white disabled:opacity-30 cursor-pointer"
+                    title="Move earlier"
+                  >
+                    <ArrowUp className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={idx === experience.length - 1}
+                    onClick={() => handleMove(idx, 1)}
+                    className="p-1.5 text-slate-400 hover:text-slate-900 dark:hover:text-white disabled:opacity-30 cursor-pointer"
+                    title="Move later"
+                  >
+                    <ArrowDown className="w-3.5 h-3.5" />
+                  </button>
                   <button
                     type="button"
                     onClick={() => handleOpenEdit(exp)}
@@ -141,7 +168,7 @@ export const ExperienceManagerPage: React.FC = () => {
             </div>
 
             <form onSubmit={handleSave} className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <label className="text-xs uppercase tracking-wider font-semibold text-slate-700 dark:text-slate-300 block">
                     Position Title
@@ -175,7 +202,7 @@ export const ExperienceManagerPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <label className="text-xs uppercase tracking-wider font-semibold text-slate-700 dark:text-slate-300 block">
                     Start Date

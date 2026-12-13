@@ -1,7 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { Link } from '../../lib/router';
 import { AdminLayout } from '../../components/admin/AdminLayout';
 import { useData } from '../../context/DataContext';
-import { getSupabaseCredentials } from '../../lib/supabase';
+import { getSupabaseClient, getSupabaseCredentials } from '../../lib/supabase';
 import { InlineImageUpload } from '../../components/admin/InlineImageUpload';
 import { SocialIcon } from '../../components/public/SocialIcon';
 import { resolveWhatsAppUrl } from '../../lib/whatsapp';
@@ -41,6 +42,11 @@ import {
   MessageSquare,
   MessageCircle,
   Phone,
+  Activity,
+  Code2,
+  ArrowRight,
+  CheckCircle2,
+  AlertTriangle,
 } from 'lucide-react';
 
 export const SettingsPage: React.FC = () => {
@@ -84,6 +90,19 @@ export const SettingsPage: React.FC = () => {
   } | null>(null);
   const [copiedSql, setCopiedSql] = useState(false);
   const [copiedVerificationSql, setCopiedVerificationSql] = useState(false);
+  const [sqlViewerTab, setSqlViewerTab] = useState<'migration' | 'verification'>('migration');
+  const [showSqlViewer, setShowSqlViewer] = useState(true);
+  const [checkingHealth, setCheckingHealth] = useState(false);
+  const [schemaHealth, setSchemaHealth] = useState<{
+    connected?: boolean;
+    supabaseUrl?: string;
+    serviceRoleConfigured?: boolean;
+    extendedSettingsColumnReady?: boolean;
+    extendedColumnError?: string | null;
+    tables?: Record<string, { ok: boolean; count: number | null; error?: string }>;
+    checkedAt?: string;
+    error?: string;
+  } | null>(null);
 
   // Manual Database Snapshot State
   const [snapshotSuccess, setSnapshotSuccess] = useState<string | null>(null);
@@ -285,6 +304,40 @@ export const SettingsPage: React.FC = () => {
     setTimeout(() => setCopiedVerificationSql(false), 3000);
   };
 
+  const handleDownloadSql = (filename: string, content: string) => {
+    const blob = new Blob([content], { type: 'text/sql;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleCheckSchemaHealth = async () => {
+    setCheckingHealth(true);
+    try {
+      const client = getSupabaseClient();
+      const sessionRes = client ? await client.auth.getSession() : null;
+      const token = sessionRes?.data?.session?.access_token;
+      const res = await fetch('/api/admin/schema-health', {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setSchemaHealth({ connected: false, error: json.error || `HTTP ${res.status}` });
+      } else {
+        setSchemaHealth(json);
+      }
+    } catch (err: any) {
+      setSchemaHealth({ connected: false, error: err?.message || 'Failed to inspect backend schema' });
+    } finally {
+      setCheckingHealth(false);
+    }
+  };
+
   return (
     <AdminLayout
       title="Settings & Live Cloud Sync"
@@ -322,6 +375,28 @@ export const SettingsPage: React.FC = () => {
             </div>
           </div>
         )}
+
+        {/* Quick Link Banner to Site Words, Menu & Section Order Editor */}
+        <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-blue-600/10 via-sky-500/5 to-transparent border border-blue-200 dark:border-blue-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-blue-600 dark:text-sky-400" />
+              <span className="text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-sky-300">
+                Total CMS Control
+              </span>
+            </div>
+            <p className="text-xs text-slate-700 dark:text-slate-300">
+              Want to reorder homepage sections, rename navbar links, customize hero floating tools, or edit headings &amp; button labels on any page?
+            </p>
+          </div>
+          <Link
+            to="/admin/content"
+            className="px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 rounded-xl shadow-sm transition-colors inline-flex items-center gap-2 shrink-0 self-start sm:self-auto"
+          >
+            <span>Open Site Words &amp; Order Editor</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
 
         {/* 1. Supabase Cloud Sync Center (The Core Fix) */}
         <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-6 sm:p-8 space-y-6 shadow-xs">
@@ -468,6 +543,211 @@ export const SettingsPage: React.FC = () => {
                   <strong className="text-slate-800 dark:text-slate-200">6. Verify &amp; Deploy:</strong> Re-run the read-only verification script to ensure 10 tables are RLS-enabled and Realtime is active.
                 </li>
               </ol>
+            </div>
+
+            {/* Live Schema & Backend Link Health Diagnostics */}
+            <div className="p-4 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-2">
+                    <Activity className="w-4 h-4 text-blue-600 dark:text-sky-400" />
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+                      Live Schema &amp; Backend Link Health Diagnostics
+                    </h3>
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Inspect remote Supabase tables, row counts, and <code className="font-mono">site_settings.extended_settings</code> readiness via authenticated server probe.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleCheckSchemaHealth}
+                  disabled={checkingHealth}
+                  className="px-4 py-2 text-xs font-bold uppercase tracking-wider text-white bg-slate-900 dark:bg-sky-600 hover:bg-slate-800 dark:hover:bg-sky-500 rounded-xl transition-colors inline-flex items-center gap-2 cursor-pointer disabled:opacity-50 shrink-0 self-start sm:self-auto"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${checkingHealth ? 'animate-spin' : ''}`} />
+                  <span>{checkingHealth ? 'Checking Schema...' : 'Inspect Backend Tables'}</span>
+                </button>
+              </div>
+
+              {schemaHealth && (
+                <div className="space-y-3 pt-2 border-t border-slate-200/70 dark:border-white/10">
+                  {schemaHealth.error ? (
+                    <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/40 text-xs text-red-700 dark:text-red-300 flex items-center gap-2">
+                      <AlertCircle className="w-4 h-4 shrink-0" />
+                      <span>{schemaHealth.error}</span>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-[11px]">
+                        <div className="p-2.5 rounded-lg bg-white dark:bg-[#121212] border border-slate-200 dark:border-white/10">
+                          <span className="text-slate-500 dark:text-slate-400 block text-[10px] uppercase font-bold">
+                            Endpoint URL
+                          </span>
+                          <span className="font-mono text-slate-900 dark:text-slate-100 truncate block mt-0.5">
+                            {schemaHealth.supabaseUrl || supabaseUrl}
+                          </span>
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-white dark:bg-[#121212] border border-slate-200 dark:border-white/10 flex items-center justify-between">
+                          <div>
+                            <span className="text-slate-500 dark:text-slate-400 block text-[10px] uppercase font-bold">
+                              Service Role Env
+                            </span>
+                            <span className="font-semibold text-slate-900 dark:text-slate-100 mt-0.5 block">
+                              {schemaHealth.serviceRoleConfigured ? 'Configured (Server)' : 'Anon Key Mode'}
+                            </span>
+                          </div>
+                          {schemaHealth.serviceRoleConfigured ? (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                          ) : (
+                            <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
+                          )}
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-white dark:bg-[#121212] border border-slate-200 dark:border-white/10 flex items-center justify-between">
+                          <div>
+                            <span className="text-slate-500 dark:text-slate-400 block text-[10px] uppercase font-bold">
+                              Extended Settings JSONB
+                            </span>
+                            <span className="font-semibold text-slate-900 dark:text-slate-100 mt-0.5 block">
+                              {schemaHealth.extendedSettingsColumnReady ? 'Ready in DB' : 'Needs Migration SQL'}
+                            </span>
+                          </div>
+                          {schemaHealth.extendedSettingsColumnReady ? (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                          ) : (
+                            <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
+                          )}
+                        </div>
+                      </div>
+
+                      {schemaHealth.tables && (
+                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                          {Object.entries(schemaHealth.tables).map(([tableName, info]) => (
+                            <div
+                              key={tableName}
+                              className={`p-2.5 rounded-lg border text-[11px] ${
+                                info.ok
+                                  ? 'bg-emerald-50/60 dark:bg-emerald-950/20 border-emerald-200/80 dark:border-emerald-800/40'
+                                  : 'bg-rose-50/70 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800/40'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="font-mono font-semibold text-slate-800 dark:text-slate-200 truncate">
+                                  {tableName}
+                                </span>
+                                {info.ok ? (
+                                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                ) : (
+                                  <AlertCircle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
+                                )}
+                              </div>
+                              <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-0.5 font-mono">
+                                {info.ok ? `${info.count ?? 0} rows` : info.error || 'Missing/Blocked'}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Embedded Master Backend Link SQL Viewer & Downloader */}
+            <div className="rounded-xl border border-slate-200 dark:border-white/10 overflow-hidden bg-white dark:bg-[#121212]">
+              <div className="p-3.5 bg-slate-50 dark:bg-white/5 border-b border-slate-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <Code2 className="w-4 h-4 text-blue-600 dark:text-sky-400" />
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+                    Master Backend Link &amp; Schema SQL
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="inline-flex rounded-lg p-0.5 bg-slate-200/70 dark:bg-black/40 border border-slate-200 dark:border-white/10">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSqlViewerTab('migration');
+                        setShowSqlViewer(true);
+                      }}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                        sqlViewerTab === 'migration'
+                          ? 'bg-white dark:bg-[#1e1e1e] text-blue-600 dark:text-sky-400 shadow-xs'
+                          : 'text-slate-600 dark:text-slate-400'
+                      }`}
+                    >
+                      Master Migration SQL
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSqlViewerTab('verification');
+                        setShowSqlViewer(true);
+                      }}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                        sqlViewerTab === 'verification'
+                          ? 'bg-white dark:bg-[#1e1e1e] text-blue-600 dark:text-sky-400 shadow-xs'
+                          : 'text-slate-600 dark:text-slate-400'
+                      }`}
+                    >
+                      Verification SQL
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      sqlViewerTab === 'migration' ? handleCopySqlSetup() : handleCopyVerificationSql()
+                    }
+                    className="px-2.5 py-1.5 text-[11px] font-semibold rounded-lg bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/15 text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Copy className="w-3 h-3" />
+                    <span>
+                      {sqlViewerTab === 'migration'
+                        ? copiedSql
+                          ? 'Copied!'
+                          : 'Copy'
+                        : copiedVerificationSql
+                        ? 'Copied!'
+                        : 'Copy'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleDownloadSql(
+                        sqlViewerTab === 'migration'
+                          ? '20261213_complete_cms_repair.sql'
+                          : 'verify_schema_and_policies.sql',
+                        sqlViewerTab === 'migration' ? MASTER_MIGRATION_SQL : VERIFICATION_SQL
+                      )
+                    }
+                    className="px-2.5 py-1.5 text-[11px] font-semibold rounded-lg bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/40 text-blue-700 dark:text-sky-300 border border-blue-200 dark:border-blue-800/40 inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Download className="w-3 h-3" />
+                    <span>Download .sql</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowSqlViewer((prev) => !prev)}
+                    className="px-2.5 py-1.5 text-[11px] font-semibold rounded-lg bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300 cursor-pointer"
+                  >
+                    {showSqlViewer ? 'Hide SQL' : 'Show SQL'}
+                  </button>
+                </div>
+              </div>
+
+              {showSqlViewer && (
+                <div className="max-h-72 overflow-y-auto bg-slate-950 text-slate-200 p-4 font-mono text-[11px] leading-relaxed">
+                  <pre className="whitespace-pre-wrap break-words">
+                    {sqlViewerTab === 'migration' ? MASTER_MIGRATION_SQL : VERIFICATION_SQL}
+                  </pre>
+                </div>
+              )}
             </div>
           </div>
 

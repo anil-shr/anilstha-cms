@@ -4,6 +4,7 @@ import { useData } from '../../context/DataContext';
 import { SocialIcon } from './SocialIcon';
 import { Mail, MapPin, ArrowUpRight, Volume2, VolumeX } from 'lucide-react';
 import { isSoundEnabled, setSoundEnabled, playToggle, playNav } from '../../lib/soundEffects';
+import { getNavItems, getSiteCopy } from '../../lib/siteDefaults';
 
 export const Footer: React.FC<{ onOpenCookieSettings?: () => void }> = ({
   onOpenCookieSettings,
@@ -34,6 +35,8 @@ export const Footer: React.FC<{ onOpenCookieSettings?: () => void }> = ({
   const activeSocials = socialLinks.filter((s) => s.active);
   const brandName = siteSettings?.fav_name || profile.name || 'Anil Shrestha';
   const contactEmail = profile.email || siteSettings?.contact_email || 'inquiry@anilshrestha11.com.np';
+  const siteCopy = getSiteCopy(siteSettings);
+  const visibleNavItems = getNavItems(siteSettings).filter((item) => item.visible);
 
   return (
     <footer className="mt-20 border-t border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#111113] text-zinc-600 dark:text-zinc-400 transition-colors">
@@ -86,56 +89,27 @@ export const Footer: React.FC<{ onOpenCookieSettings?: () => void }> = ({
           {/* Navigation Links */}
           <div className="md:col-span-3 space-y-3">
             <h4 className="text-xs font-semibold uppercase tracking-wider text-zinc-950 dark:text-zinc-200">
-              Navigation
+              {siteCopy.footer_nav_heading || 'Navigation'}
             </h4>
             <ul className="grid grid-cols-2 sm:grid-cols-1 gap-2 text-xs">
-              <li>
-                <Link to="/" onClick={() => playNav()} className="inline-flex py-1 hover:text-blue-600 dark:hover:text-sky-400 transition-colors">
-                  Home
-                </Link>
-              </li>
-              <li>
-                <Link to="/work" onClick={() => playNav()} className="inline-flex py-1 hover:text-blue-600 dark:hover:text-sky-400 transition-colors">
-                  Selected Work
-                </Link>
-              </li>
-              <li>
-                <Link to="/services" onClick={() => playNav()} className="inline-flex py-1 hover:text-blue-600 dark:hover:text-sky-400 transition-colors">
-                  Services
-                </Link>
-              </li>
-              <li>
-                <Link to="/skills" onClick={() => playNav()} className="inline-flex py-1 hover:text-blue-600 dark:hover:text-sky-400 transition-colors">
-                  Skills & Tools
-                </Link>
-              </li>
-              <li>
-                <Link to="/about" onClick={() => playNav()} className="inline-flex py-1 hover:text-blue-600 dark:hover:text-sky-400 transition-colors">
-                  About
-                </Link>
-              </li>
-              <li>
-                <Link to="/arcade" onClick={() => playNav()} className="inline-flex py-1 hover:text-blue-600 dark:hover:text-sky-400 transition-colors">
-                  Arcade & Tools
-                </Link>
-              </li>
-              <li>
-                <Link to="/resume" onClick={() => playNav()} className="inline-flex py-1 hover:text-blue-600 dark:hover:text-sky-400 transition-colors">
-                  Resume
-                </Link>
-              </li>
-              <li>
-                <Link to="/contact" onClick={() => playNav()} className="inline-flex py-1 hover:text-blue-600 dark:hover:text-sky-400 transition-colors">
-                  Contact
-                </Link>
-              </li>
+              {visibleNavItems.map((item) => (
+                <li key={item.id || item.to}>
+                  <Link
+                    to={item.to}
+                    onClick={() => playNav()}
+                    className="inline-flex py-1 hover:text-blue-600 dark:hover:text-sky-400 transition-colors"
+                  >
+                    {item.label}
+                  </Link>
+                </li>
+              ))}
             </ul>
           </div>
 
           {/* Social Profiles */}
           <div className="md:col-span-4 space-y-3">
             <h4 className="text-xs font-semibold uppercase tracking-wider text-zinc-950 dark:text-zinc-200">
-              Connect
+              {siteCopy.footer_connect_heading || 'Connect'}
             </h4>
             {activeSocials.length > 0 ? (
               <div className="flex flex-wrap gap-2">
@@ -160,8 +134,8 @@ export const Footer: React.FC<{ onOpenCookieSettings?: () => void }> = ({
             ) : (
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
                 {isLoading
-                  ? 'Data is still loading...'
-                  : 'Stay tuned — social links are being updated.'}
+                  ? siteCopy.empty_loading_text || 'Data is still loading...'
+                  : siteCopy.empty_stay_tuned_socials || 'Stay tuned — social links are being updated.'}
               </p>
             )}
           </div>
@@ -170,7 +144,9 @@ export const Footer: React.FC<{ onOpenCookieSettings?: () => void }> = ({
         {/* Bottom Legal & Audio Controls Row */}
         <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-zinc-500 dark:text-zinc-400">
           <div>
-            © {currentYear} {brandName}. All rights reserved.
+            {siteSettings?.footer_text
+              ? siteSettings.footer_text
+              : `© ${currentYear} ${brandName}. ${siteCopy.footer_copyright || 'All rights reserved.'}`}
           </div>
           <div className="flex flex-wrap items-center justify-center gap-4">
             <Link to="/privacy" className="py-1 hover:text-zinc-900 dark:hover:text-white transition-colors">

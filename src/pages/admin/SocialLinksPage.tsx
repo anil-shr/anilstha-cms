@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { AdminLayout } from '../../components/admin/AdminLayout';
 import { useData } from '../../context/DataContext';
 import { SocialLink } from '../../types/database';
 import { SocialIcon } from '../../components/public/SocialIcon';
-import { Check, Plus, Trash2, ArrowUpRight, Upload, Image as ImageIcon, X } from 'lucide-react';
+import { Check, Plus, Trash2, ArrowUpRight, Upload, Image as ImageIcon, X, ArrowUp, ArrowDown } from 'lucide-react';
 
 export const SocialLinksPage: React.FC = () => {
   const { socialLinks, saveSocialLinks } = useData();
@@ -23,49 +23,76 @@ export const SocialLinksPage: React.FC = () => {
   ];
 
   const [links, setLinks] = useState<SocialLink[]>(socialLinks);
+  const [isDirty, setIsDirty] = useState(false);
   const [customPlatform, setCustomPlatform] = useState('');
   const [savedNotice, setSavedNotice] = useState(false);
   const [editingIconIdx, setEditingIconIdx] = useState<number | null>(null);
 
+  useEffect(() => {
+    if (!isDirty) {
+      setLinks(socialLinks);
+    }
+  }, [socialLinks, isDirty]);
+
+  const handlePlatformChange = (idx: number, newPlatform: string) => {
+    setIsDirty(true);
+    setLinks((prev) => prev.map((l, i) => (i === idx ? { ...l, platform: newPlatform } : l)));
+  };
+
   const handleUrlChange = (idx: number, newUrl: string) => {
-    const updated = [...links];
-    updated[idx].url = newUrl;
-    setLinks(updated);
+    setIsDirty(true);
+    setLinks((prev) => prev.map((l, i) => (i === idx ? { ...l, url: newUrl } : l)));
   };
 
   const handleActiveToggle = (idx: number) => {
-    const updated = [...links];
-    updated[idx].active = !updated[idx].active;
-    setLinks(updated);
+    setIsDirty(true);
+    setLinks((prev) => prev.map((l, i) => (i === idx ? { ...l, active: !l.active } : l)));
+  };
+
+  const handleMove = (idx: number, dir: -1 | 1) => {
+    const target = idx + dir;
+    if (target < 0 || target >= links.length) return;
+    setIsDirty(true);
+    setLinks((prev) => {
+      const next = [...prev];
+      const [moved] = next.splice(idx, 1);
+      next.splice(target, 0, moved);
+      return next.map((l, i) => ({ ...l, sort_order: i + 1 }));
+    });
   };
 
   const handleCustomIconUpload = (idx: number, file: File) => {
     const reader = new FileReader();
     reader.onload = () => {
       const result = reader.result as string;
-      const updated = [...links];
-      updated[idx].custom_icon_url = result;
-      setLinks(updated);
+      setIsDirty(true);
+      setLinks((prev) => prev.map((l, i) => (i === idx ? { ...l, custom_icon_url: result } : l)));
     };
     reader.readAsDataURL(file);
   };
 
   const handleCustomIconUrlChange = (idx: number, url: string) => {
-    const updated = [...links];
-    updated[idx].custom_icon_url = url;
-    setLinks(updated);
+    setIsDirty(true);
+    setLinks((prev) => prev.map((l, i) => (i === idx ? { ...l, custom_icon_url: url } : l)));
   };
 
   const handleClearCustomIcon = (idx: number) => {
-    const updated = [...links];
-    delete updated[idx].custom_icon_url;
-    setLinks(updated);
+    setIsDirty(true);
+    setLinks((prev) =>
+      prev.map((l, i) => {
+        if (i !== idx) return l;
+        const copy = { ...l };
+        delete copy.custom_icon_url;
+        return copy;
+      })
+    );
   };
 
   const handleAddNewPlatform = (platform: string) => {
     const trimmed = platform.trim();
     if (!trimmed) return;
     if (links.some((l) => l.platform.toLowerCase() === trimmed.toLowerCase())) return;
+    setIsDirty(true);
     const newEntry: SocialLink = {
       id: 'soc-' + Date.now(),
       platform: trimmed,
@@ -78,38 +105,49 @@ export const SocialLinksPage: React.FC = () => {
   };
 
   const handleRemove = (idx: number) => {
+    setIsDirty(true);
     setLinks(links.filter((_, i) => i !== idx));
   };
 
   const handleSaveAll = async () => {
-    await saveSocialLinks(links);
-    setSavedNotice(true);
-    setTimeout(() => setSavedNotice(false), 2500);
+    const ok = await saveSocialLinks(links);
+    if (ok) {
+      setIsDirty(false);
+      setSavedNotice(true);
+      setTimeout(() => setSavedNotice(false), 2500);
+    }
   };
 
   return (
     <AdminLayout
       title="Social Links & Icons"
       actionButton={
-        <button
-          type="button"
-          onClick={handleSaveAll}
-          className="px-5 py-2 text-xs font-semibold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 shadow-sm"
-        >
-          {savedNotice && <Check className="w-3.5 h-3.5 text-white" />}
-          <span>{savedNotice ? 'Saved ✓' : 'Save Social Links'}</span>
-        </button>
+        <div className="flex items-center gap-2.5">
+          {isDirty && (
+            <span className="hidden sm:inline-block text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/40 px-2.5 py-1 rounded-md">
+              Unsaved changes
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={handleSaveAll}
+            className="px-5 py-2 text-xs font-semibold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 shadow-sm"
+          >
+            {savedNotice && <Check className="w-3.5 h-3.5 text-white" />}
+            <span>{savedNotice ? 'Saved ✓' : 'Save Social Links'}</span>
+          </button>
+        </div>
       }
     >
       <div className="space-y-6 max-w-4xl text-left">
         <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-xl p-4 text-xs text-slate-600 dark:text-slate-400">
-          Configure dynamic social links (Facebook, Instagram, Behance, Dribbble, LinkedIn, etc.). You can now upload your own custom icons (SVG, PNG) or use the built-in crisp platform icons. Only links with valid URLs and active toggles appear on the public website.
+          Configure dynamic social links, custom icons, display order, and labels. Deletions and ordering now persist directly to Supabase when you save.
         </div>
 
         {savedNotice && (
           <div className="p-4 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/40 text-xs text-emerald-800 dark:text-emerald-300 rounded-xl flex items-center gap-2">
             <Check className="w-4 h-4 shrink-0 text-emerald-500" />
-            <span>Social links and custom icons updated across public views and footer successfully.</span>
+            <span>Social links, ordering, and custom icons updated across public views and footer successfully.</span>
           </div>
         )}
 
@@ -117,12 +155,32 @@ export const SocialLinksPage: React.FC = () => {
           {links.map((link, idx) => (
             <div key={link.id || idx} className="p-4 space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="flex items-center gap-3.5 w-full sm:w-1/3">
+                <div className="flex items-center gap-2.5 w-full sm:w-2/5">
+                  <div className="flex flex-col gap-0.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      onClick={() => handleMove(idx, -1)}
+                      className="p-0.5 text-slate-400 hover:text-slate-900 dark:hover:text-white disabled:opacity-25 cursor-pointer"
+                      title="Move up"
+                    >
+                      <ArrowUp className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === links.length - 1}
+                      onClick={() => handleMove(idx, 1)}
+                      className="p-0.5 text-slate-400 hover:text-slate-900 dark:hover:text-white disabled:opacity-25 cursor-pointer"
+                      title="Move down"
+                    >
+                      <ArrowDown className="w-3 h-3" />
+                    </button>
+                  </div>
                   <input
                     type="checkbox"
                     checked={link.active}
                     onChange={() => handleActiveToggle(idx)}
-                    className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 cursor-pointer"
+                    className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 cursor-pointer shrink-0"
                     title="Toggle active on public site"
                   />
                   <div className="w-9 h-9 rounded-lg bg-slate-100 dark:bg-[#121212] border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-700 dark:text-slate-300 shrink-0 overflow-hidden">
@@ -132,12 +190,15 @@ export const SocialLinksPage: React.FC = () => {
                       className="w-5 h-5 object-contain"
                     />
                   </div>
-                  <div>
-                    <span className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white block">
-                      {link.platform}
-                    </span>
+                  <div className="flex-1 min-w-0">
+                    <input
+                      type="text"
+                      value={link.platform}
+                      onChange={(e) => handlePlatformChange(idx, e.target.value)}
+                      className="w-full px-2 py-1 text-xs font-bold uppercase tracking-wider bg-transparent border border-transparent hover:border-slate-200 dark:hover:border-white/10 focus:border-blue-500 focus:bg-slate-50 dark:focus:bg-[#121212] rounded text-slate-900 dark:text-white focus:outline-none"
+                    />
                     {link.custom_icon_url && (
-                      <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-mono">
+                      <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-mono px-2 block">
                         Custom Icon
                       </span>
                     )}

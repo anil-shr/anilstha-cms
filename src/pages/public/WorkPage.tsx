@@ -9,10 +9,12 @@ import { SpotlightCard } from '../../components/public/SpotlightCard';
 import { ProjectGridSkeleton } from '../../components/public/Skeletons';
 import { Reveal, EASE_EDITORIAL } from '../../components/public/MotionPrimitives';
 import { playClick, playModal } from '../../lib/soundEffects';
+import { getSiteCopy } from '../../lib/siteDefaults';
 import { Search, ArrowRight, Eye, X, ExternalLink } from 'lucide-react';
 
 export const WorkPage: React.FC = () => {
-  const { profile, projects, cookieConsent, isLoading } = useData();
+  const { profile, projects, siteSettings, cookieConsent, isLoading } = useData();
+  const siteCopy = getSiteCopy(siteSettings);
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [activeModalProject, setActiveModalProject] = useState<Project | null>(null);
@@ -57,13 +59,13 @@ export const WorkPage: React.FC = () => {
       <Reveal>
         <div className="max-w-3xl space-y-2.5">
           <p className="text-xs font-mono uppercase tracking-widest text-blue-600 dark:text-sky-400 font-semibold">
-            Design Archive &amp; Case Studies
+            {siteCopy.work_eyebrow}
           </p>
           <h1 className="text-3xl sm:text-5xl font-bold text-zinc-950 dark:text-white tracking-tight leading-tight">
-            Selected Design Work
+            {siteCopy.work_heading}
           </h1>
           <p className="text-sm sm:text-base text-zinc-600 dark:text-zinc-400 leading-relaxed">
-            Brand identity systems, tactile packaging, cultural event posters, and intuitive UI/UX design.
+            {siteCopy.work_subtitle}
           </p>
         </div>
       </Reveal>
@@ -121,7 +123,7 @@ export const WorkPage: React.FC = () => {
       ) : publishedProjects.length === 0 ? (
         <SpotlightCard className="p-10 sm:p-12 text-center max-w-lg mx-auto space-y-2.5">
           <h2 className="text-lg font-bold text-zinc-950 dark:text-white">
-            Stay tuned — portfolio pieces are coming soon.
+            {siteCopy.empty_stay_tuned_projects}
           </h2>
           <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400">
             Case studies published in the studio CMS will appear here automatically.
@@ -220,7 +222,7 @@ export const WorkPage: React.FC = () => {
                   onClick={() => playClick()}
                   className="min-h-[40px] px-2 -mr-2 rounded-lg inline-flex items-center gap-1 text-xs font-bold text-blue-600 dark:text-sky-400 hover:underline"
                 >
-                  <span>Case Study</span>
+                  <span>{siteCopy.projects_case_study_label}</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
               </div>

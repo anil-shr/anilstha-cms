@@ -110,7 +110,10 @@ export const TestimonialsManagerPage: React.FC = () => {
     }
   };
 
+  const isFiltered = filter !== 'all' || searchQuery.trim() !== '';
+
   const handleMove = async (index: number, direction: 'up' | 'down') => {
+    if (isFiltered) return;
     const targetIndex = direction === 'up' ? index - 1 : index + 1;
     if (targetIndex < 0 || targetIndex >= testimonials.length) return;
 
@@ -384,18 +387,18 @@ export const TestimonialsManagerPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => handleMove(index, 'up')}
-                      disabled={index === 0}
+                      disabled={isFiltered || index === 0}
                       className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white disabled:opacity-30 cursor-pointer"
-                      title="Move Up"
+                      title={isFiltered ? 'Switch to All filter to reorder' : 'Move Up'}
                     >
                       <ChevronUp className="w-3.5 h-3.5" />
                     </button>
                     <button
                       type="button"
                       onClick={() => handleMove(index, 'down')}
-                      disabled={index === testimonials.length - 1}
+                      disabled={isFiltered || index === testimonials.length - 1}
                       className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white disabled:opacity-30 cursor-pointer"
-                      title="Move Down"
+                      title={isFiltered ? 'Switch to All filter to reorder' : 'Move Down'}
                     >
                       <ChevronDown className="w-3.5 h-3.5" />
                     </button>

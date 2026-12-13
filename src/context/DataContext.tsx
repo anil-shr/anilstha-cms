@@ -35,6 +35,7 @@ interface DataContextType {
   contactMessages: ContactMessage[];
   testimonials: Testimonial[];
   isLoading: boolean;
+  isAuthChecking: boolean;
   isCloudConnected: boolean;
   user: AuthUser | null;
   isAdmin: boolean;
@@ -45,13 +46,18 @@ interface DataContextType {
   deleteProject: (id: string) => Promise<boolean>;
   toggleProjectPublish: (id: string) => Promise<boolean>;
   toggleProjectFeature: (id: string) => Promise<boolean>;
+  reorderProjects: (newOrder: Project[]) => Promise<boolean>;
   saveService: (service: Service) => Promise<boolean>;
   deleteService: (id: string) => Promise<boolean>;
+  reorderServices: (newOrder: Service[]) => Promise<boolean>;
   saveSkill: (skill: Skill) => Promise<boolean>;
   deleteSkill: (id: string) => Promise<boolean>;
+  reorderSkills: (newOrder: Skill[]) => Promise<boolean>;
   saveExperience: (exp: Experience) => Promise<boolean>;
   deleteExperience: (id: string) => Promise<boolean>;
+  reorderExperience: (newOrder: Experience[]) => Promise<boolean>;
   saveSocialLinks: (links: SocialLink[]) => Promise<boolean>;
+  reorderSocialLinks: (newOrder: SocialLink[]) => Promise<boolean>;
   saveTestimonial: (testi: Testimonial) => Promise<boolean>;
   deleteTestimonial: (id: string) => Promise<boolean>;
   toggleTestimonialPublish: (id: string) => Promise<boolean>;
@@ -133,7 +139,79 @@ const DEFAULT_SITE_SETTINGS: SiteSettings = {
   whatsapp_target: 'https://wa.me/anilstha.pkr',
 };
 
-const MOCK_ID_PREFIXES = ['proj-', 'srv-', 'sk-', 'exp-', 'soc-', 'med-', 'msg-', 'testi-', 'log-seed-'];
+const MOCK_ID_PREFIXES = ['log-seed-'];
+
+function normalizeProject(raw: any): Project {
+  return {
+    ...raw,
+    shortDescription: raw?.shortDescription ?? raw?.short_description ?? '',
+    fullDescription: raw?.fullDescription ?? raw?.full_description ?? '',
+  };
+}
+
+function applyExtendedSettings(raw: any): Partial<SiteSettings> {
+  if (!raw || typeof raw !== 'object') return {};
+  const ext = raw.extended_settings && typeof raw.extended_settings === 'object' ? raw.extended_settings : {};
+  return {
+    ...ext,
+    ...raw,
+    page_meta: raw.page_meta ?? ext.page_meta ?? {},
+    nav_items: raw.nav_items ?? ext.nav_items ?? undefined,
+    home_sections: raw.home_sections ?? ext.home_sections ?? undefined,
+    hero_tools: raw.hero_tools ?? ext.hero_tools ?? undefined,
+    site_copy: raw.site_copy ?? ext.site_copy ?? undefined,
+  };
+}
+
+function buildDbSettingsPayload(sett: SiteSettings) {
+  const extended = {
+    ...(sett.extended_settings || {}),
+    logo_url: sett.logo_url || null,
+    logo_text: sett.logo_text || 'AS',
+    fav_icon_url: sett.fav_icon_url || null,
+    fav_name: sett.fav_name || null,
+    theme_color: sett.theme_color || '#3b82f6',
+    meta_title: sett.meta_title || null,
+    meta_description: sett.meta_description || null,
+    footer_text: sett.footer_text || null,
+    contact_email: sett.contact_email || 'inquiry@anilshrestha11.com.np',
+    enable_gmail_inquiry: sett.enable_gmail_inquiry !== false,
+    gmail_inquiry_email: sett.gmail_inquiry_email || sett.contact_email || 'inquiry@anilshrestha11.com.np',
+    enable_whatsapp_inquiry: sett.enable_whatsapp_inquiry !== false,
+    whatsapp_number: sett.whatsapp_number || sett.whatsapp_target || 'https://wa.me/anilstha.pkr',
+    whatsapp_target: sett.whatsapp_target || sett.whatsapp_number || 'https://wa.me/anilstha.pkr',
+    page_meta: sett.page_meta || {},
+    nav_items: sett.nav_items,
+    home_sections: sett.home_sections,
+    hero_tools: sett.hero_tools,
+    site_copy: sett.site_copy,
+  };
+  return {
+    id: sett.id || 'settings-1',
+    site_name: sett.site_name || 'Anil Shrestha',
+    ga_id: sett.ga_id || null,
+    google_site_verification: sett.google_site_verification || null,
+    contact_email: sett.contact_email || 'inquiry@anilshrestha11.com.np',
+    allow_indexing: sett.allow_indexing !== false,
+    maintenance_mode: Boolean(sett.maintenance_mode),
+    logo_url: sett.logo_url || null,
+    logo_text: sett.logo_text || 'AS',
+    fav_icon_url: sett.fav_icon_url || null,
+    fav_name: sett.fav_name || null,
+    theme_color: sett.theme_color || '#3b82f6',
+    meta_title: sett.meta_title || null,
+    meta_description: sett.meta_description || null,
+    footer_text: sett.footer_text || null,
+    enable_gmail_inquiry: sett.enable_gmail_inquiry !== false,
+    gmail_inquiry_email: sett.gmail_inquiry_email || sett.contact_email || null,
+    enable_whatsapp_inquiry: sett.enable_whatsapp_inquiry !== false,
+    whatsapp_number: sett.whatsapp_number || sett.whatsapp_target || null,
+    whatsapp_target: sett.whatsapp_target || sett.whatsapp_number || null,
+    page_meta: sett.page_meta || {},
+    extended_settings: extended,
+    updated_at: new Date().toISOString(),
+  };
+}
 
 function readSafeArray<T extends { id?: string }>(key: string): T[] {
   try {
@@ -290,6 +368,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isAuthChecking, setIsAuthChecking] = useState<boolean>(true);
   const [isCloudConnected, setIsCloudConnected] = useState<boolean>(true);
 
   // Sync to localStorage as offline cache
@@ -361,13 +440,15 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (res.ok) {
             const apiData = await res.json();
             if (apiData.profile) setProfile((prev) => ({ ...prev, ...apiData.profile }));
-            if (Array.isArray(apiData.projects)) setProjects(apiData.projects);
+            if (Array.isArray(apiData.projects)) setProjects(apiData.projects.map(normalizeProject));
             if (Array.isArray(apiData.services)) setServices(apiData.services);
             if (Array.isArray(apiData.skills)) setSkills(apiData.skills);
             if (Array.isArray(apiData.experience)) setExperience(apiData.experience);
             if (Array.isArray(apiData.socialLinks)) setSocialLinks(apiData.socialLinks);
             if (Array.isArray(apiData.media)) setMedia(apiData.media);
-            if (apiData.siteSettings) setSiteSettings((prev) => ({ ...prev, ...apiData.siteSettings }));
+            if (apiData.siteSettings) {
+              setSiteSettings((prev) => ({ ...prev, ...applyExtendedSettings(apiData.siteSettings) }));
+            }
             if (Array.isArray(apiData.contactMessages)) setContactMessages(apiData.contactMessages);
             if (Array.isArray(apiData.testimonials)) setTestimonials(apiData.testimonials);
             setIsCloudConnected(true);
@@ -404,12 +485,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             ]);
 
             if (profData) setProfile((prev) => ({ ...prev, ...profData }));
-            if (Array.isArray(projData)) setProjects(projData);
+            if (Array.isArray(projData)) setProjects(projData.map(normalizeProject));
             if (Array.isArray(srvData)) setServices(srvData);
             if (Array.isArray(skData)) setSkills(skData);
             if (Array.isArray(expData)) setExperience(expData);
             if (Array.isArray(socData)) setSocialLinks(socData);
-            if (settsData) setSiteSettings((prev) => ({ ...prev, ...settsData }));
+            if (settsData) setSiteSettings((prev) => ({ ...prev, ...applyExtendedSettings(settsData) }));
             if (Array.isArray(msgData)) setContactMessages(msgData);
             const liveTesti = (testiRes as any)?.data;
             if (Array.isArray(liveTesti)) setTestimonials(liveTesti);
@@ -439,12 +520,13 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             (payload) => {
               if (payload.eventType === 'INSERT') {
                 setProjects((prev) => {
-                  const exists = prev.some((p) => p.id === (payload.new as Project).id);
-                  return exists ? prev : [payload.new as Project, ...prev];
+                  const normalized = normalizeProject(payload.new);
+                  const exists = prev.some((p) => p.id === normalized.id);
+                  return exists ? prev : [normalized, ...prev];
                 });
               } else if (payload.eventType === 'UPDATE') {
                 setProjects((prev) =>
-                  prev.map((p) => (p.id === payload.new.id ? (payload.new as Project) : p))
+                  prev.map((p) => (p.id === payload.new.id ? normalizeProject(payload.new) : p))
                 );
               } else if (payload.eventType === 'DELETE') {
                 setProjects((prev) => prev.filter((p) => p.id !== payload.old.id));
@@ -455,8 +537,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             'postgres_changes',
             { event: '*', schema: 'public', table: 'profiles' },
             (payload) => {
-              if (payload.eventType === 'UPDATE') {
-                setProfile(payload.new as Profile);
+              if (payload.eventType === 'UPDATE' || payload.eventType === 'INSERT') {
+                setProfile((prev) => ({ ...prev, ...(payload.new as Profile) }));
               }
             }
           )
@@ -465,13 +547,66 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             { event: '*', schema: 'public', table: 'services' },
             (payload) => {
               if (payload.eventType === 'INSERT') {
-                setServices((prev) => [...prev, payload.new as Service]);
+                setServices((prev) =>
+                  prev.some((s) => s.id === payload.new.id) ? prev : [...prev, payload.new as Service]
+                );
               } else if (payload.eventType === 'UPDATE') {
                 setServices((prev) =>
                   prev.map((s) => (s.id === payload.new.id ? (payload.new as Service) : s))
                 );
               } else if (payload.eventType === 'DELETE') {
                 setServices((prev) => prev.filter((s) => s.id !== payload.old.id));
+              }
+            }
+          )
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'skills' },
+            (payload) => {
+              if (payload.eventType === 'INSERT') {
+                setSkills((prev) =>
+                  prev.some((s) => s.id === payload.new.id) ? prev : [...prev, payload.new as Skill]
+                );
+              } else if (payload.eventType === 'UPDATE') {
+                setSkills((prev) =>
+                  prev.map((s) => (s.id === payload.new.id ? (payload.new as Skill) : s))
+                );
+              } else if (payload.eventType === 'DELETE') {
+                setSkills((prev) => prev.filter((s) => s.id !== payload.old.id));
+              }
+            }
+          )
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'experience' },
+            (payload) => {
+              if (payload.eventType === 'INSERT') {
+                setExperience((prev) =>
+                  prev.some((e) => e.id === payload.new.id) ? prev : [...prev, payload.new as Experience]
+                );
+              } else if (payload.eventType === 'UPDATE') {
+                setExperience((prev) =>
+                  prev.map((e) => (e.id === payload.new.id ? (payload.new as Experience) : e))
+                );
+              } else if (payload.eventType === 'DELETE') {
+                setExperience((prev) => prev.filter((e) => e.id !== payload.old.id));
+              }
+            }
+          )
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'social_links' },
+            (payload) => {
+              if (payload.eventType === 'INSERT') {
+                setSocialLinks((prev) =>
+                  prev.some((s) => s.id === payload.new.id) ? prev : [...prev, payload.new as SocialLink]
+                );
+              } else if (payload.eventType === 'UPDATE') {
+                setSocialLinks((prev) =>
+                  prev.map((s) => (s.id === payload.new.id ? (payload.new as SocialLink) : s))
+                );
+              } else if (payload.eventType === 'DELETE') {
+                setSocialLinks((prev) => prev.filter((s) => s.id !== payload.old.id));
               }
             }
           )
@@ -516,7 +651,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             { event: '*', schema: 'public', table: 'site_settings' },
             (payload) => {
               if (payload.eventType === 'UPDATE' || payload.eventType === 'INSERT') {
-                setSiteSettings((prev) => ({ ...prev, ...(payload.new as SiteSettings) }));
+                setSiteSettings((prev) => ({ ...prev, ...applyExtendedSettings(payload.new) }));
               }
             }
           )
@@ -559,27 +694,36 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Supabase Auth session listener & auto-verification
   useEffect(() => {
     const client = getSupabaseClient();
-    if (!client) return;
+    if (!client) {
+      setIsAuthChecking(false);
+      return;
+    }
 
     // Verify existing session on initial load
-    client.auth.getSession().then(({ data: { session } }) => {
-      if (session?.user) {
-        const authUser: AuthUser = {
-          id: session.user.id,
-          email: session.user.email || '',
-          role: 'admin',
-        };
-        setUser(authUser);
-        try {
-          localStorage.setItem(STORAGE_KEYS.AUTH, JSON.stringify(authUser));
-        } catch {}
-      } else {
-        setUser(null);
-        try {
-          localStorage.removeItem(STORAGE_KEYS.AUTH);
-        } catch {}
-      }
-    });
+    client.auth
+      .getSession()
+      .then(({ data: { session } }) => {
+        if (session?.user) {
+          const authUser: AuthUser = {
+            id: session.user.id,
+            email: session.user.email || '',
+            role: 'admin',
+          };
+          setUser(authUser);
+          try {
+            localStorage.setItem(STORAGE_KEYS.AUTH, JSON.stringify(authUser));
+          } catch {}
+        } else {
+          setUser(null);
+          try {
+            localStorage.removeItem(STORAGE_KEYS.AUTH);
+            localStorage.removeItem('as_admin_auth');
+          } catch {}
+        }
+      })
+      .finally(() => {
+        setIsAuthChecking(false);
+      });
 
     // Listen to real-time auth events (token refresh, logout, session expiration)
     const { data: authListener } = client.auth.onAuthStateChange((_event, session) => {
@@ -597,6 +741,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setUser(null);
         try {
           localStorage.removeItem(STORAGE_KEYS.AUTH);
+          localStorage.removeItem('as_admin_auth');
         } catch {}
       }
     });
@@ -664,6 +809,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } catch {}
     }
     localStorage.removeItem(STORAGE_KEYS.AUTH);
+    localStorage.removeItem('as_admin_auth');
     setUser(null);
   };
 
@@ -872,6 +1018,32 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return true;
   };
 
+  const reorderTableItems = async (
+    table: 'projects' | 'services' | 'skills' | 'experience' | 'social_links' | 'testimonials',
+    items: { id: string; sort_order: number }[]
+  ): Promise<boolean> => {
+    try {
+      await apiPost('/api/admin/reorder-items', { table, items });
+      setIsCloudConnected(true);
+      return true;
+    } catch (err) {
+      console.warn(`[DataContext] Backend reorder-items (${table}) notice, trying fallback:`, err);
+      const client = getSupabaseClient();
+      if (client) {
+        try {
+          for (const it of items) {
+            await client.from(table).update({ sort_order: it.sort_order }).eq('id', it.id);
+          }
+          setIsCloudConnected(true);
+          return true;
+        } catch (dbErr) {
+          console.warn(`[DataContext] Direct Supabase reorder (${table}) error:`, dbErr);
+        }
+      }
+      return false;
+    }
+  };
+
   const toggleProjectFeature = async (id: string): Promise<boolean> => {
     const target = projects.find((p) => p.id === id);
     if (!target) return false;
@@ -894,6 +1066,21 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     }
     return true;
+  };
+
+  const reorderProjects = async (newOrder: Project[]): Promise<boolean> => {
+    const ordered = newOrder.map((p, idx) => ({ ...p, sort_order: idx + 1 }));
+    setProjects(ordered);
+    addActivityLog({
+      action: 'update',
+      entity: 'project',
+      title: 'Reordered Portfolio Projects',
+      details: `${ordered.length} projects re-indexed`,
+    });
+    return await reorderTableItems(
+      'projects',
+      ordered.map((p) => ({ id: p.id, sort_order: p.sort_order }))
+    );
   };
 
   const saveService = async (service: Service): Promise<boolean> => {
@@ -950,6 +1137,20 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return true;
   };
 
+  const reorderServices = async (newOrder: Service[]): Promise<boolean> => {
+    const ordered = newOrder.map((s, idx) => ({ ...s, sort_order: idx + 1 }));
+    setServices(ordered);
+    addActivityLog({
+      action: 'update',
+      entity: 'service',
+      title: 'Reordered Services',
+    });
+    return await reorderTableItems(
+      'services',
+      ordered.map((s) => ({ id: s.id, sort_order: s.sort_order }))
+    );
+  };
+
   const saveSkill = async (skill: Skill): Promise<boolean> => {
     const exists = skills.some((s) => s.id === skill.id);
     if (exists) {
@@ -989,6 +1190,15 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     }
     return true;
+  };
+
+  const reorderSkills = async (newOrder: Skill[]): Promise<boolean> => {
+    const ordered = newOrder.map((s, idx) => ({ ...s, sort_order: idx + 1 }));
+    setSkills(ordered);
+    return await reorderTableItems(
+      'skills',
+      ordered.map((s) => ({ id: s.id, sort_order: s.sort_order }))
+    );
   };
 
   const saveExperience = async (exp: Experience): Promise<boolean> => {
@@ -1033,22 +1243,59 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return true;
   };
 
+  const reorderExperience = async (newOrder: Experience[]): Promise<boolean> => {
+    const ordered = newOrder.map((e, idx) => ({ ...e, sort_order: idx + 1 }));
+    setExperience(ordered);
+    return await reorderTableItems(
+      'experience',
+      ordered.map((e) => ({ id: e.id, sort_order: e.sort_order }))
+    );
+  };
+
   const saveSocialLinks = async (links: SocialLink[]): Promise<boolean> => {
-    setSocialLinks(links);
+    const normalized = links.map((l, idx) => ({ ...l, sort_order: idx + 1 }));
+    setSocialLinks(normalized);
+    addActivityLog({
+      action: 'update',
+      entity: 'social',
+      title: 'Saved Social & Portfolio Links',
+      details: `${normalized.length} links updated`,
+    });
     try {
-      await apiPost('/api/admin/save-social', { links });
+      const res = await apiPost('/api/admin/save-social', { links: normalized });
+      if (Array.isArray(res?.links)) {
+        setSocialLinks(res.links);
+      }
       setIsCloudConnected(true);
+      return true;
     } catch (err) {
       const client = getSupabaseClient();
       if (client) {
         try {
-          for (const l of links) {
+          const keepIds = new Set(normalized.map((l) => l.id));
+          const { data: existing } = await client.from('social_links').select('id');
+          if (Array.isArray(existing)) {
+            const toDelete = existing.map((r: any) => r.id).filter((id: string) => !keepIds.has(id));
+            if (toDelete.length > 0) await client.from('social_links').delete().in('id', toDelete);
+          }
+          for (const l of normalized) {
             await client.from('social_links').upsert(l);
           }
+          setIsCloudConnected(true);
+          return true;
         } catch {}
       }
     }
-    return true;
+    return false;
+  };
+
+  const reorderSocialLinks = async (newOrder: SocialLink[]): Promise<boolean> => {
+    const ordered = newOrder.map((s, idx) => ({ ...s, sort_order: idx + 1 }));
+    setSocialLinks(ordered);
+    return await reorderTableItems(
+      'social_links',
+      ordered.map((s) => ({ id: s.id, sort_order: s.sort_order }))
+    );
   };
 
   const saveTestimonial = async (testi: Testimonial): Promise<boolean> => {
@@ -1139,10 +1386,15 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const reorderTestimonials = async (newOrder: Testimonial[]): Promise<boolean> => {
     const ordered = newOrder.map((t, idx) => ({ ...t, sort_order: idx + 1 }));
     setTestimonials(ordered);
-    for (const t of ordered) {
-      await saveTestimonial(t);
-    }
-    return true;
+    addActivityLog({
+      action: 'update',
+      entity: 'testimonial',
+      title: 'Reordered Client Testimonials',
+    });
+    return await reorderTableItems(
+      'testimonials',
+      ordered.map((t) => ({ id: t.id, sort_order: t.sort_order }))
+    );
   };
 
   const addMediaItem = async (item: MediaItem): Promise<boolean> => {
@@ -1235,43 +1487,54 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     addActivityLog({
       action: 'update',
       entity: 'settings',
-      title: 'Updated Site Settings & SEO Parameters',
+      title: 'Updated Site Content, Layout & Settings',
       details: `Site Name: ${updated.site_name} • Indexing: ${updated.allow_indexing ? 'Permitted' : 'Disallowed'}`,
     });
+
+    let backendSaved = false;
     try {
       const res = await apiPost('/api/admin/save-settings', updated);
       if (res?.siteSettings) {
-        setSiteSettings(res.siteSettings);
+        const unpacked = applyExtendedSettings(res.siteSettings);
+        const mergedState = { ...updated, ...unpacked } as SiteSettings;
+        setSiteSettings(mergedState);
         try {
-          localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(res.siteSettings));
+          localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(mergedState));
         } catch {}
       }
+      backendSaved = true;
       setIsCloudConnected(true);
     } catch (err) {
       console.warn('[DataContext] Backend save-settings notice:', err);
     }
 
     // Direct Supabase client sync ensures changes hit Supabase immediately across all hosting environments
-    const client = getSupabaseClient();
-    if (client) {
-      try {
-        const { error: fullErr } = await client.from('site_settings').upsert(updated);
-        if (fullErr) {
-          await client.from('site_settings').upsert({
-            id: updated.id || 'settings-1',
-            site_name: updated.site_name,
-            ga_id: updated.ga_id || null,
-            google_site_verification: updated.google_site_verification || null,
-            contact_email: updated.contact_email || null,
-            allow_indexing: updated.allow_indexing !== false,
-            maintenance_mode: Boolean(updated.maintenance_mode),
-            updated_at: new Date().toISOString(),
-          });
+    if (!backendSaved) {
+      const client = getSupabaseClient();
+      if (client) {
+        try {
+          const dbPayload = buildDbSettingsPayload(updated);
+          const { error: fullErr } = await client.from('site_settings').upsert(dbPayload);
+          if (fullErr) {
+            await client.from('site_settings').upsert({
+              id: dbPayload.id,
+              site_name: dbPayload.site_name,
+              ga_id: dbPayload.ga_id,
+              google_site_verification: dbPayload.google_site_verification,
+              contact_email: dbPayload.contact_email,
+              allow_indexing: dbPayload.allow_indexing,
+              maintenance_mode: dbPayload.maintenance_mode,
+              updated_at: dbPayload.updated_at,
+            });
+          }
+          setIsCloudConnected(true);
+          return true;
+        } catch (dbErr) {
+          console.warn('[DataContext] Direct Supabase site_settings sync notice:', dbErr);
+          return false;
         }
-        setIsCloudConnected(true);
-      } catch (dbErr) {
-        console.warn('[DataContext] Direct Supabase site_settings sync notice:', dbErr);
       }
+      return false;
     }
     return true;
   };
@@ -1434,17 +1697,18 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
           } catch {}
         }
         try {
-          const { error: settErr } = await client.from('site_settings').upsert(siteSettings);
+          const dbPayload = buildDbSettingsPayload(siteSettings);
+          const { error: settErr } = await client.from('site_settings').upsert(dbPayload);
           if (settErr) {
             await client.from('site_settings').upsert({
-              id: siteSettings.id || 'settings-1',
-              site_name: siteSettings.site_name,
-              ga_id: siteSettings.ga_id || null,
-              google_site_verification: siteSettings.google_site_verification || null,
-              contact_email: siteSettings.contact_email || null,
-              allow_indexing: siteSettings.allow_indexing !== false,
-              maintenance_mode: Boolean(siteSettings.maintenance_mode),
-              updated_at: new Date().toISOString(),
+              id: dbPayload.id,
+              site_name: dbPayload.site_name,
+              ga_id: dbPayload.ga_id,
+              google_site_verification: dbPayload.google_site_verification,
+              contact_email: dbPayload.contact_email,
+              allow_indexing: dbPayload.allow_indexing,
+              maintenance_mode: dbPayload.maintenance_mode,
+              updated_at: dbPayload.updated_at,
             });
           }
         } catch {}
@@ -1472,13 +1736,15 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (res.ok) {
         const apiData = await res.json();
         if (apiData.profile) setProfile((prev) => ({ ...prev, ...apiData.profile }));
-        if (Array.isArray(apiData.projects)) setProjects(apiData.projects);
+        if (Array.isArray(apiData.projects)) setProjects(apiData.projects.map(normalizeProject));
         if (Array.isArray(apiData.services)) setServices(apiData.services);
         if (Array.isArray(apiData.skills)) setSkills(apiData.skills);
         if (Array.isArray(apiData.experience)) setExperience(apiData.experience);
         if (Array.isArray(apiData.socialLinks)) setSocialLinks(apiData.socialLinks);
         if (Array.isArray(apiData.media)) setMedia(apiData.media);
-        if (apiData.siteSettings) setSiteSettings((prev) => ({ ...prev, ...apiData.siteSettings }));
+        if (apiData.siteSettings) {
+          setSiteSettings((prev) => ({ ...prev, ...applyExtendedSettings(apiData.siteSettings) }));
+        }
         if (Array.isArray(apiData.testimonials)) setTestimonials(apiData.testimonials);
         setIsCloudConnected(true);
         if (user?.role === 'admin') {
@@ -1515,12 +1781,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         ]);
 
         if (profData) setProfile((prev) => ({ ...prev, ...profData }));
-        if (Array.isArray(projData)) setProjects(projData);
+        if (Array.isArray(projData)) setProjects(projData.map(normalizeProject));
         if (Array.isArray(srvData)) setServices(srvData);
         if (Array.isArray(skData)) setSkills(skData);
         if (Array.isArray(expData)) setExperience(expData);
         if (Array.isArray(socData)) setSocialLinks(socData);
-        if (settsData) setSiteSettings((prev) => ({ ...prev, ...settsData }));
+        if (settsData) setSiteSettings((prev) => ({ ...prev, ...applyExtendedSettings(settsData) }));
         const liveTesti = (testiRes as any)?.data;
         if (Array.isArray(liveTesti)) setTestimonials(liveTesti);
         if (user?.role === 'admin') {
@@ -1620,6 +1886,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         contactMessages,
         testimonials,
         isLoading,
+        isAuthChecking,
         isCloudConnected,
         user,
         isAdmin: user?.role === 'admin',
@@ -1630,13 +1897,18 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         deleteProject,
         toggleProjectPublish,
         toggleProjectFeature,
+        reorderProjects,
         saveService,
         deleteService,
+        reorderServices,
         saveSkill,
         deleteSkill,
+        reorderSkills,
         saveExperience,
         deleteExperience,
+        reorderExperience,
         saveSocialLinks,
+        reorderSocialLinks,
         saveTestimonial,
         deleteTestimonial,
         toggleTestimonialPublish,

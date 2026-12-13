@@ -6,10 +6,12 @@ import { SpotlightCard } from '../../components/public/SpotlightCard';
 import { ContentBlockSkeleton } from '../../components/public/Skeletons';
 import { Reveal } from '../../components/public/MotionPrimitives';
 import { playClick } from '../../lib/soundEffects';
+import { getSiteCopy } from '../../lib/siteDefaults';
 import { Palette, Layout, Layers, Sparkles, Wrench, CheckCircle2 } from 'lucide-react';
 
 export const SkillsPage: React.FC = () => {
-  const { profile, skills, cookieConsent, isLoading } = useData();
+  const { profile, skills, siteSettings, cookieConsent, isLoading } = useData();
+  const siteCopy = getSiteCopy(siteSettings);
   const [activeCategory, setActiveCategory] = useState<string>('All');
 
   useEffect(() => {
@@ -52,13 +54,13 @@ export const SkillsPage: React.FC = () => {
       <Reveal>
         <div className="max-w-3xl space-y-2.5">
           <p className="text-xs font-mono uppercase tracking-widest text-blue-600 dark:text-sky-400 font-semibold">
-            Disciplines &amp; Toolkit
+            {siteCopy.skills_eyebrow}
           </p>
           <h1 className="text-3xl sm:text-5xl font-bold text-zinc-950 dark:text-white tracking-tight leading-tight">
-            Skills &amp; Creative Software
+            {siteCopy.skills_heading}
           </h1>
           <p className="text-sm sm:text-base text-zinc-600 dark:text-zinc-400 leading-relaxed">
-            Tools and workflows across brand identity, packaging dielines, editorial layout, Figma prototyping, and responsive front-end engineering.
+            {siteCopy.skills_subtitle}
           </p>
 
           {skills.length > 0 && (
@@ -140,7 +142,7 @@ export const SkillsPage: React.FC = () => {
 
                   <div className="pt-3 border-t border-zinc-100 dark:border-white/10 flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400 font-medium">
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>Production Ready</span>
+                    <span>{siteCopy.skills_card_badge_label}</span>
                   </div>
                 </SpotlightCard>
               );

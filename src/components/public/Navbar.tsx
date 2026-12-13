@@ -28,9 +28,26 @@ import {
   FileText,
   Volume2,
   VolumeX,
+  Sparkles,
+  Globe,
+  LucideIcon,
 } from 'lucide-react';
 import { EASE_EDITORIAL } from './MotionPrimitives';
 import { BrandMonogram } from './BrandMonogram';
+import { getNavItems, getSiteCopy } from '../../lib/siteDefaults';
+
+const NAV_ICON_MAP: Record<string, LucideIcon> = {
+  home: Home,
+  briefcase: Briefcase,
+  layers: Layers,
+  wrench: Wrench,
+  user: User,
+  gamepad: Gamepad2,
+  file: FileText,
+  mail: Mail,
+  sparkles: Sparkles,
+  globe: Globe,
+};
 
 export const Navbar: React.FC<{
   onOpenCommandPalette?: () => void;
@@ -74,16 +91,13 @@ export const Navbar: React.FC<{
     setTimeout(() => setClickCount(0), 1500);
   };
 
-  const navLinks = [
-    { label: 'Home', to: '/', icon: Home },
-    { label: 'Work', to: '/work', icon: Briefcase },
-    { label: 'Services', to: '/services', icon: Layers },
-    { label: 'Skills', to: '/skills', icon: Wrench },
-    { label: 'About', to: '/about', icon: User },
-    { label: 'Arcade', to: '/arcade', icon: Gamepad2 },
-    { label: 'Resume', to: '/resume', icon: FileText },
-    { label: 'Contact', to: '/contact', icon: Mail },
-  ];
+  const siteCopy = getSiteCopy(siteSettings);
+  const navLinks = getNavItems(siteSettings)
+    .filter((item) => item.visible)
+    .map((item) => ({
+      ...item,
+      iconComponent: NAV_ICON_MAP[item.icon || ''] || Sparkles,
+    }));
 
   // Lock body scroll and close on Escape when mobile drawer is open
   useEffect(() => {
@@ -145,7 +159,7 @@ export const Navbar: React.FC<{
                 link.to === '/' ? path === '/' : path === link.to || path.startsWith(`${link.to}/`);
               return (
                 <Link
-                  key={link.to}
+                  key={link.id || link.to}
                   to={link.to}
                   onClick={() => playNav()}
                   className={`relative px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
@@ -217,11 +231,11 @@ export const Navbar: React.FC<{
             </button>
 
             <Link
-              to="/contact"
+              to={siteCopy.nav_cta_url || '/contact'}
               onClick={() => playClick()}
               className="hidden sm:inline-flex h-[38px] px-4 rounded-lg text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 dark:bg-sky-400 dark:text-zinc-950 dark:hover:bg-sky-300 transition-colors active:scale-[0.98] items-center gap-1.5"
             >
-              <span>Let&apos;s Work</span>
+              <span>{siteCopy.nav_cta_label || "Let's Work"}</span>
               <ArrowUpRight className="w-3.5 h-3.5" />
             </Link>
 
@@ -367,14 +381,14 @@ export const Navbar: React.FC<{
                 {/* Nav Links List (44px+ hit targets) */}
                 <nav className="py-1 space-y-1 text-sm font-semibold" aria-label="Mobile Navigation">
                   {navLinks.map((link) => {
-                    const Icon = link.icon;
+                    const Icon = link.iconComponent;
                     const isActive =
                       link.to === '/'
                         ? path === '/'
                         : path === link.to || path.startsWith(`${link.to}/`);
                     return (
                       <Link
-                        key={link.to}
+                        key={link.id || link.to}
                         to={link.to}
                         onClick={() => {
                           playNav();
@@ -400,14 +414,14 @@ export const Navbar: React.FC<{
               {/* Thumb-zone Drawer Footer CTA */}
               <div className="pt-4 mt-4 border-t border-zinc-100 dark:border-white/10 space-y-2.5">
                 <Link
-                  to="/contact"
+                  to={siteCopy.nav_cta_url || '/contact'}
                   onClick={() => {
                     playClick();
                     setMobileMenuOpen(false);
                   }}
                   className="min-h-[48px] w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 dark:bg-sky-400 dark:hover:bg-sky-300 text-white dark:text-zinc-950 font-bold text-center text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
-                  <span>Start a Project</span>
+                  <span>{siteCopy.mobile_drawer_cta_label || 'Start a Project'}</span>
                   <ArrowUpRight className="w-4 h-4" />
                 </Link>
                 <p className="text-[11px] text-center text-zinc-500 dark:text-zinc-400">

@@ -44,6 +44,7 @@ import { SettingsPage } from './pages/admin/SettingsPage';
 import { AnalyticsDashboardPage } from './pages/admin/AnalyticsDashboardPage';
 import { InquiriesPage } from './pages/admin/InquiriesPage';
 import { TestimonialsManagerPage } from './pages/admin/TestimonialsManagerPage';
+import { SiteContentManagerPage } from './pages/admin/SiteContentManagerPage';
 
 export default function App() {
   const { path } = useRouter();
@@ -130,6 +131,9 @@ export default function App() {
     }
     if (normalizedPath === '/admin/media') {
       return <MediaLibraryPage />;
+    }
+    if (normalizedPath === '/admin/content') {
+      return <SiteContentManagerPage />;
     }
     if (normalizedPath === '/admin/settings') {
       return <SettingsPage />;

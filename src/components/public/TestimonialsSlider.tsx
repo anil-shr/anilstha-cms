@@ -5,6 +5,7 @@ import { Link } from '../../lib/router';
 import { Star, ChevronLeft, ChevronRight, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { playClick } from '../../lib/soundEffects';
 import { EASE_EDITORIAL } from './MotionPrimitives';
+import { getSiteCopy } from '../../lib/siteDefaults';
 
 const ClientAvatar: React.FC<{
   avatarUrl?: string | null;
@@ -46,15 +47,24 @@ const ClientAvatar: React.FC<{
 };
 
 export const TestimonialsSlider: React.FC<{
+  eyebrow?: string;
   title?: string;
   subtitle?: string;
+  emptyMessage?: string;
   className?: string;
-}> = ({
-  title = 'Client Feedback',
-  subtitle = 'Perspectives from founders, product teams, and creative collaborators.',
-  className = '',
-}) => {
-  const { testimonials, isLoading } = useData();
+}> = ({ eyebrow, title, subtitle, emptyMessage, className = '' }) => {
+  const { testimonials, siteSettings, isLoading } = useData();
+  const siteCopy = getSiteCopy(siteSettings);
+  const resolvedEyebrow = eyebrow || siteCopy.testimonials_eyebrow || 'Client Proof';
+  const resolvedTitle = title || siteCopy.testimonials_heading || 'Client Feedback';
+  const resolvedSubtitle =
+    subtitle ||
+    siteCopy.testimonials_subtitle ||
+    'Perspectives from founders, product teams, and creative collaborators.';
+  const resolvedEmptyMessage =
+    emptyMessage ||
+    siteCopy.empty_stay_tuned_testimonials ||
+    'Stay tuned — client feedback will appear here soon.';
 
   const publishedItems = testimonials.filter((t) => t.published);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -111,7 +121,7 @@ export const TestimonialsSlider: React.FC<{
             <div className="h-6 w-4/5 bg-zinc-200 dark:bg-white/10 rounded" />
           </div>
           <p className="text-xs font-mono text-zinc-500 dark:text-zinc-400">
-            Data is still loading...
+            {siteCopy.empty_loading_text || 'Data is still loading...'}
           </p>
         </div>
       </section>
@@ -123,10 +133,10 @@ export const TestimonialsSlider: React.FC<{
       <section className={`py-16 sm:py-20 px-4 sm:px-6 lg:px-8 max-w-5xl mx-auto ${className}`}>
         <div className="rounded-2xl bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-white/10 p-8 sm:p-12 text-center space-y-2">
           <p className="text-xs font-mono uppercase tracking-widest text-blue-600 dark:text-sky-400 font-semibold">
-            {title}
+            {resolvedTitle}
           </p>
           <h3 className="text-xl sm:text-2xl font-bold text-zinc-950 dark:text-white tracking-tight">
-            Stay tuned — client feedback will appear here soon.
+            {resolvedEmptyMessage}
           </h3>
           <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 max-w-md mx-auto">
             Verified testimonials published from the CMS automatically sync here.
@@ -148,13 +158,13 @@ export const TestimonialsSlider: React.FC<{
         {/* Clean Editorial Section Header (No Pills) */}
         <div className="space-y-2 text-left sm:text-center">
           <p className="text-xs font-mono uppercase tracking-widest text-blue-600 dark:text-sky-400 font-semibold">
-            Client Proof
+            {resolvedEyebrow}
           </p>
           <h2 className="text-2xl sm:text-4xl font-bold tracking-tight text-zinc-950 dark:text-white text-balance">
-            {title}
+            {resolvedTitle}
           </h2>
           <p className="text-sm text-zinc-600 dark:text-zinc-400 max-w-xl sm:mx-auto leading-relaxed">
-            {subtitle}
+            {resolvedSubtitle}
           </p>
         </div>
 

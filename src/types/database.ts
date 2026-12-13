@@ -127,6 +127,120 @@ export interface PageMetaItem {
   og_image?: string;
 }
 
+export type HomeSectionId =
+  | 'hero'
+  | 'marquee'
+  | 'socials'
+  | 'projects'
+  | 'testimonials'
+  | 'resume';
+
+export interface NavItemConfig {
+  id: string;
+  label: string;
+  to: string;
+  icon?: string;
+  visible: boolean;
+  sort_order: number;
+}
+
+export interface HomeSectionConfig {
+  id: HomeSectionId;
+  label: string;
+  visible: boolean;
+  sort_order: number;
+}
+
+export interface HeroToolBadge {
+  id: string;
+  label: string;
+  fullName: string;
+  linkTo: string;
+  visible: boolean;
+  sort_order: number;
+}
+
+export interface SiteCopyConfig {
+  // Hero & Marquee
+  hero_highlight_word: string;
+  hero_card_subtitle: string;
+  hero_stats_projects_label: string;
+  hero_stats_services_label: string;
+  hero_stats_skills_label: string;
+  show_hero_stats: boolean;
+  show_hero_scroll_cue: boolean;
+  marquee_items: string[];
+  // Home Section Headers & CTAs
+  socials_eyebrow: string;
+  socials_heading: string;
+  socials_subtitle: string;
+  socials_visit_label: string;
+  projects_eyebrow: string;
+  projects_heading: string;
+  projects_subtitle: string;
+  projects_view_all_label: string;
+  projects_preview_label: string;
+  projects_case_study_label: string;
+  testimonials_eyebrow: string;
+  testimonials_heading: string;
+  testimonials_subtitle: string;
+  resume_cta_eyebrow: string;
+  resume_cta_heading: string;
+  resume_cta_subtitle: string;
+  resume_cta_primary_label: string;
+  resume_cta_secondary_label: string;
+  // Navigation & Footer
+  nav_cta_label: string;
+  nav_cta_url: string;
+  mobile_drawer_cta_label: string;
+  footer_nav_heading: string;
+  footer_connect_heading: string;
+  footer_copyright: string;
+  // Work Page
+  work_eyebrow: string;
+  work_heading: string;
+  work_subtitle: string;
+  // Services Page
+  services_eyebrow: string;
+  services_heading: string;
+  services_subtitle: string;
+  services_card_footer_label: string;
+  services_card_cta_label: string;
+  // Skills Page
+  skills_eyebrow: string;
+  skills_heading: string;
+  skills_subtitle: string;
+  skills_card_badge_label: string;
+  // About Page
+  about_eyebrow_prefix: string;
+  about_details_heading: string;
+  about_bio_heading: string;
+  about_focus_heading: string;
+  about_focus_items: string[];
+  about_standards_heading: string;
+  about_standards_items: string[];
+  about_timeline_heading: string;
+  // Contact Page
+  contact_eyebrow: string;
+  contact_heading: string;
+  contact_subtitle: string;
+  contact_form_heading: string;
+  contact_security_badge: string;
+  contact_service_options: string[];
+  contact_timeline_options: string[];
+  contact_submit_label: string;
+  contact_whatsapp_label: string;
+  // Arcade Page
+  arcade_eyebrow: string;
+  arcade_heading: string;
+  arcade_subtitle: string;
+  // Loading & Empty Messages
+  empty_loading_text: string;
+  empty_stay_tuned_projects: string;
+  empty_stay_tuned_socials: string;
+  empty_stay_tuned_testimonials: string;
+}
+
 export interface SiteSettings {
   id: string;
   site_name: string;
@@ -134,12 +248,21 @@ export interface SiteSettings {
   logo_text?: string;
   fav_icon_url?: string;
   fav_name?: string;
+  theme_color?: string;
+  meta_title?: string;
+  meta_description?: string;
+  footer_text?: string;
   ga_id?: string;
   google_site_verification?: string;
   contact_email: string;
   allow_indexing: boolean;
   maintenance_mode: boolean;
   page_meta?: Record<string, PageMetaItem>;
+  nav_items?: NavItemConfig[];
+  home_sections?: HomeSectionConfig[];
+  hero_tools?: HeroToolBadge[];
+  site_copy?: Partial<SiteCopyConfig>;
+  extended_settings?: Record<string, any>;
   updated_at?: string;
   // Inquiry Forwarding & Direct Messaging Options:
   enable_gmail_inquiry?: boolean;

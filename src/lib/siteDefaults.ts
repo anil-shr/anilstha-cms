@@ -1,0 +1,209 @@
+import {
+  HeroToolBadge,
+  HomeSectionConfig,
+  NavItemConfig,
+  SiteCopyConfig,
+  SiteSettings,
+} from '../types/database';
+
+export const DEFAULT_NAV_ITEMS: NavItemConfig[] = [
+  { id: 'home', label: 'Home', to: '/', icon: 'home', visible: true, sort_order: 1 },
+  { id: 'work', label: 'Work', to: '/work', icon: 'briefcase', visible: true, sort_order: 2 },
+  { id: 'services', label: 'Services', to: '/services', icon: 'layers', visible: true, sort_order: 3 },
+  { id: 'skills', label: 'Skills', to: '/skills', icon: 'wrench', visible: true, sort_order: 4 },
+  { id: 'about', label: 'About', to: '/about', icon: 'user', visible: true, sort_order: 5 },
+  { id: 'arcade', label: 'Arcade', to: '/arcade', icon: 'gamepad', visible: true, sort_order: 6 },
+  { id: 'resume', label: 'Resume', to: '/resume', icon: 'file', visible: true, sort_order: 7 },
+  { id: 'contact', label: 'Contact', to: '/contact', icon: 'mail', visible: true, sort_order: 8 },
+];
+
+export const DEFAULT_HOME_SECTIONS: HomeSectionConfig[] = [
+  { id: 'hero', label: 'Hero 3D Studio Stage & Counters', visible: true, sort_order: 1 },
+  { id: 'marquee', label: 'Scrolling Capabilities Marquee', visible: true, sort_order: 2 },
+  { id: 'socials', label: 'Portfolios & Social Channels Grid', visible: true, sort_order: 3 },
+  { id: 'projects', label: 'Featured Design Case Studies', visible: true, sort_order: 4 },
+  { id: 'testimonials', label: 'Client Feedback Slider', visible: true, sort_order: 5 },
+  { id: 'resume', label: 'Curriculum Vitae / Resume Callout', visible: true, sort_order: 6 },
+];
+
+export const DEFAULT_HERO_TOOLS: HeroToolBadge[] = [
+  { id: 'ps', label: 'Ps', fullName: 'Adobe Photoshop', linkTo: '/skills', visible: true, sort_order: 1 },
+  { id: 'ai', label: 'Ai', fullName: 'Adobe Illustrator', linkTo: '/skills', visible: true, sort_order: 2 },
+  { id: 'id', label: 'Id', fullName: 'Adobe InDesign', linkTo: '/skills', visible: true, sort_order: 3 },
+  { id: 'ae', label: 'Ae', fullName: 'Adobe After Effects', linkTo: '/skills', visible: true, sort_order: 4 },
+  { id: 'figma', label: 'Figma', fullName: 'Figma UI/UX', linkTo: '/skills', visible: true, sort_order: 5 },
+];
+
+export const DEFAULT_SITE_COPY: SiteCopyConfig = {
+  // Hero & Marquee
+  hero_highlight_word: 'visual',
+  hero_card_subtitle: 'GRAPHIC DESIGNER',
+  hero_stats_projects_label: 'Published Works',
+  hero_stats_services_label: 'Core Services',
+  hero_stats_skills_label: 'Design Tools',
+  show_hero_stats: true,
+  show_hero_scroll_cue: true,
+  marquee_items: [
+    'ART DIRECTION',
+    'TYPOGRAPHY',
+    'EDITORIAL DESIGN',
+    'BRAND SYSTEMS',
+    'PACKAGING DIELINES',
+    'UI/UX PROTOTYPING',
+    'DESIGN SYSTEMS',
+    'PRINT PRODUCTION',
+  ],
+  // Home Section Headers & CTAs
+  socials_eyebrow: 'Connect Online',
+  socials_heading: 'Portfolios & Channels',
+  socials_subtitle: 'Explore live shots, case studies, and design work across creative platforms.',
+  socials_visit_label: 'Visit',
+  projects_eyebrow: 'Selected Portfolio',
+  projects_heading: 'Design Case Studies',
+  projects_subtitle:
+    'Visual brand identities, digital interfaces, packaging systems, and editorial print work.',
+  projects_view_all_label: 'View All Projects',
+  projects_preview_label: 'Preview',
+  projects_case_study_label: 'Case Study',
+  testimonials_eyebrow: 'Client Proof',
+  testimonials_heading: 'Client Feedback',
+  testimonials_subtitle: 'Perspectives from founders, product teams, and creative collaborators.',
+  resume_cta_eyebrow: 'Curriculum Vitae',
+  resume_cta_heading: 'Looking for my full design background?',
+  resume_cta_subtitle:
+    'Open the print-ready CV sheet outlining design disciplines, tools, career timeline, and studio credentials.',
+  resume_cta_primary_label: 'View Interactive Resume',
+  resume_cta_secondary_label: 'Read Biography',
+  // Navigation & Footer
+  nav_cta_label: "Let's Work",
+  nav_cta_url: '/contact',
+  mobile_drawer_cta_label: 'Start a Project',
+  footer_nav_heading: 'Navigation',
+  footer_connect_heading: 'Connect',
+  footer_copyright: 'All rights reserved.',
+  // Work Page
+  work_eyebrow: 'Design Archive & Case Studies',
+  work_heading: 'Selected Design Work',
+  work_subtitle:
+    'Brand identity systems, tactile packaging, cultural event posters, and intuitive UI/UX design.',
+  // Services Page
+  services_eyebrow: 'Capabilities & Scope',
+  services_heading: 'Graphic Design & Creative Services',
+  services_subtitle:
+    'From brand identity architecture and packaging to intuitive web & mobile interfaces, delivered end-to-end.',
+  services_card_footer_label: 'Custom Scope & Timeline',
+  services_card_cta_label: 'Start Inquiry',
+  // Skills Page
+  skills_eyebrow: 'Disciplines & Toolkit',
+  skills_heading: 'Skills & Creative Software',
+  skills_subtitle:
+    'Tools and workflows across brand identity, packaging dielines, editorial layout, Figma prototyping, and responsive front-end engineering.',
+  skills_card_badge_label: 'Production Ready',
+  // About Page
+  about_eyebrow_prefix: 'About',
+  about_details_heading: 'Studio Details',
+  about_bio_heading: 'Biography & Design Philosophy',
+  about_focus_heading: 'Creative Focus',
+  about_focus_items: [
+    'Brand Identity: Monograms, typography systems & guidelines.',
+    'Packaging & Print: Label architecture, dielines & pre-press.',
+    'UI/UX Systems: Responsive product interfaces & prototypes.',
+  ],
+  about_standards_heading: 'Delivery Standards',
+  about_standards_items: [
+    'Structured layout rhythm, clear hierarchy & accessibility.',
+    'Print-verified CMYK separation & vector fidelity.',
+    'Collaborative sprints for local and remote partners.',
+  ],
+  about_timeline_heading: 'Career Timeline',
+  // Contact Page
+  contact_eyebrow: 'Studio Inquiries',
+  contact_heading: "Let's Start a Conversation",
+  contact_subtitle:
+    'Have an upcoming design project, brand inquiry, or opportunity? Send your brief directly to the studio dashboard or open WhatsApp chat.',
+  contact_form_heading: 'Project Brief',
+  contact_security_badge: 'Private & Secure',
+  contact_service_options: [
+    'Brand Identity & Logo Design',
+    'Packaging & Dieline Production',
+    'UI/UX & Mobile Interface Design',
+    'Editorial, Poster & Print Collateral',
+    'Other Design Consultation',
+  ],
+  contact_timeline_options: [
+    'Immediate (1–2 weeks)',
+    'Within 1 month',
+    'Within 2–3 months',
+    'Flexible',
+  ],
+  contact_submit_label: 'Send Inquiry',
+  contact_whatsapp_label: 'Send via WhatsApp',
+  // Arcade Page
+  arcade_eyebrow: 'Interactive Designer Arcade & Tools',
+  arcade_heading: 'Games & Creative Tools',
+  arcade_subtitle:
+    'Take a creative break. Explore responsive browser mini-games with authentic themes, pixel art creation, flexbox challenges, color design utilities, and regional date converters.',
+  // Loading & Empty Messages
+  empty_loading_text: 'Data is still loading...',
+  empty_stay_tuned_projects: 'Stay tuned — portfolio pieces are coming soon.',
+  empty_stay_tuned_socials: 'Stay tuned — social links will appear here soon.',
+  empty_stay_tuned_testimonials: 'Stay tuned — client feedback will appear here soon.',
+};
+
+export function getNavItems(siteSettings?: SiteSettings | null): NavItemConfig[] {
+  const custom = siteSettings?.nav_items;
+  if (Array.isArray(custom) && custom.length > 0) {
+    return [...custom].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+  }
+  return DEFAULT_NAV_ITEMS;
+}
+
+export function getHomeSections(siteSettings?: SiteSettings | null): HomeSectionConfig[] {
+  const custom = siteSettings?.home_sections;
+  if (Array.isArray(custom) && custom.length > 0) {
+    // Ensure any newly introduced section IDs aren't accidentally dropped
+    const existingIds = new Set(custom.map((s) => s.id));
+    const merged = [
+      ...custom,
+      ...DEFAULT_HOME_SECTIONS.filter((def) => !existingIds.has(def.id)),
+    ];
+    return merged.sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+  }
+  return DEFAULT_HOME_SECTIONS;
+}
+
+export function getHeroTools(siteSettings?: SiteSettings | null): HeroToolBadge[] {
+  const custom = siteSettings?.hero_tools;
+  if (Array.isArray(custom) && custom.length > 0) {
+    return [...custom].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+  }
+  return DEFAULT_HERO_TOOLS;
+}
+
+export function getSiteCopy(siteSettings?: SiteSettings | null): SiteCopyConfig {
+  const custom = siteSettings?.site_copy || {};
+  return {
+    ...DEFAULT_SITE_COPY,
+    ...custom,
+    marquee_items:
+      Array.isArray(custom.marquee_items) && custom.marquee_items.length > 0
+        ? custom.marquee_items
+        : DEFAULT_SITE_COPY.marquee_items,
+    about_focus_items:
+      Array.isArray(custom.about_focus_items) && custom.about_focus_items.length > 0
+        ? custom.about_focus_items
+        : DEFAULT_SITE_COPY.about_focus_items,
+    about_standards_items:
+      Array.isArray(custom.about_standards_items) && custom.about_standards_items.length > 0
+        ? custom.about_standards_items
+        : DEFAULT_SITE_COPY.about_standards_items,
+    contact_service_options:
+      Array.isArray(custom.contact_service_options) && custom.contact_service_options.length > 0
+        ? custom.contact_service_options
+        : DEFAULT_SITE_COPY.contact_service_options,
+    contact_timeline_options:
+      Array.isArray(custom.contact_timeline_options) && custom.contact_timeline_options.length > 0
+        ? custom.contact_timeline_options
+        : DEFAULT_SITE_COPY.contact_timeline_options,
+  };
+}

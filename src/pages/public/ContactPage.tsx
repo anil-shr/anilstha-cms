@@ -22,16 +22,20 @@ import {
 } from 'lucide-react';
 import { SocialIcon } from '../../components/public/SocialIcon';
 import { resolveWhatsAppUrl } from '../../lib/whatsapp';
+import { getSiteCopy } from '../../lib/siteDefaults';
 
 export const ContactPage: React.FC = () => {
   const { profile, socialLinks, siteSettings, submitContactMessage, cookieConsent, isLoading } = useData();
+  const siteCopy = getSiteCopy(siteSettings);
+  const serviceOptions = siteCopy.contact_service_options;
+  const timelineOptions = siteCopy.contact_timeline_options;
 
   const [formData, setFormData] = useState({
     name: '',
     email: '',
-    service: 'Brand Identity & Logo Design',
+    service: serviceOptions[0] || 'Brand Identity & Logo Design',
     subject: '',
-    timeline: 'Flexible',
+    timeline: timelineOptions[timelineOptions.length - 1] || 'Flexible',
     message: '',
     honeypot: '',
   });
@@ -143,9 +147,9 @@ export const ContactPage: React.FC = () => {
       setFormData({
         name: '',
         email: '',
-        service: 'Brand Identity & Logo Design',
+        service: serviceOptions[0] || 'Brand Identity & Logo Design',
         subject: '',
-        timeline: 'Flexible',
+        timeline: timelineOptions[timelineOptions.length - 1] || 'Flexible',
         message: '',
         honeypot: '',
       });
@@ -166,13 +170,13 @@ export const ContactPage: React.FC = () => {
       <Reveal>
         <div className="max-w-3xl space-y-2.5">
           <p className="text-xs font-mono uppercase tracking-widest text-blue-600 dark:text-sky-400 font-semibold">
-            Studio Inquiries
+            {siteCopy.contact_eyebrow}
           </p>
           <h1 className="text-3xl sm:text-5xl font-bold text-zinc-950 dark:text-white tracking-tight leading-tight">
-            Let&apos;s Start a Conversation
+            {siteCopy.contact_heading}
           </h1>
           <p className="text-sm sm:text-base text-zinc-600 dark:text-zinc-400 leading-relaxed">
-            Have an upcoming design project, brand inquiry, or opportunity? Send your brief directly to the studio dashboard or open WhatsApp chat.
+            {siteCopy.contact_subtitle}
           </p>
         </div>
       </Reveal>
@@ -183,11 +187,11 @@ export const ContactPage: React.FC = () => {
           <SpotlightCard className="p-6 sm:p-8 space-y-6">
             <div className="flex items-center justify-between pb-3 border-b border-zinc-200/80 dark:border-white/10">
               <h2 className="text-lg font-bold text-zinc-950 dark:text-white tracking-tight">
-                Project Brief
+                {siteCopy.contact_form_heading}
               </h2>
               <span className="text-[11px] text-zinc-500 dark:text-zinc-400 flex items-center gap-1">
                 <Lock className="w-3.5 h-3.5 text-emerald-500" />
-                <span>Private &amp; Secure</span>
+                <span>{siteCopy.contact_security_badge}</span>
               </span>
             </div>
 
@@ -316,21 +320,11 @@ export const ContactPage: React.FC = () => {
                       onChange={handleChange}
                       className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#111113] text-sm text-zinc-950 dark:text-white border border-zinc-200 dark:border-white/10"
                     >
-                      <option value="Brand Identity & Logo Design">
-                        Brand Identity &amp; Logo Design
-                      </option>
-                      <option value="Packaging & Dieline Production">
-                        Packaging &amp; Dieline Production
-                      </option>
-                      <option value="UI/UX & Mobile Interface Design">
-                        UI/UX &amp; Mobile Interface Design
-                      </option>
-                      <option value="Editorial, Poster & Print Collateral">
-                        Editorial, Poster &amp; Print Collateral
-                      </option>
-                      <option value="Other Design Consultation">
-                        Other Design Consultation
-                      </option>
+                      {serviceOptions.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
                     </select>
                   </div>
 
@@ -348,10 +342,11 @@ export const ContactPage: React.FC = () => {
                       onChange={handleChange}
                       className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#111113] text-sm text-zinc-950 dark:text-white border border-zinc-200 dark:border-white/10"
                     >
-                      <option value="Immediate (1–2 weeks)">Immediate (1–2 weeks)</option>
-                      <option value="Within 1 month">Within 1 month</option>
-                      <option value="Within 2–3 months">Within 2–3 months</option>
-                      <option value="Flexible">Flexible</option>
+                      {timelineOptions.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
                     </select>
                   </div>
                 </div>
@@ -415,7 +410,9 @@ export const ContactPage: React.FC = () => {
                   >
                     <Send className="w-4 h-4 shrink-0" />
                     <span>
-                      {submitting && submitType === 'admin' ? 'Sending...' : 'Send Inquiry'}
+                      {submitting && submitType === 'admin'
+                        ? 'Sending...'
+                        : siteCopy.contact_submit_label || 'Send Inquiry'}
                     </span>
                   </button>
 
@@ -433,7 +430,7 @@ export const ContactPage: React.FC = () => {
                       <span>
                         {submitting && submitType === 'whatsapp'
                           ? 'Opening WhatsApp...'
-                          : 'Send via WhatsApp'}
+                          : siteCopy.contact_whatsapp_label || 'Send via WhatsApp'}
                       </span>
                     </button>
                   )}
@@ -486,10 +483,12 @@ export const ContactPage: React.FC = () => {
           <SpotlightCard className="p-6 space-y-3.5">
             <h2 className="text-sm font-bold text-zinc-950 dark:text-white">Social Channels</h2>
             {isLoading && activeSocials.length === 0 ? (
-              <p className="text-xs font-mono text-zinc-500">Data is still loading...</p>
+              <p className="text-xs font-mono text-zinc-500">
+                {siteCopy.empty_loading_text || 'Data is still loading...'}
+              </p>
             ) : activeSocials.length === 0 ? (
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Stay tuned — social links are being updated.
+                {siteCopy.empty_stay_tuned_socials || 'Stay tuned — social links are being updated.'}
               </p>
             ) : (
               <div className="flex flex-wrap gap-2 pt-1">

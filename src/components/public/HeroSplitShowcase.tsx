@@ -12,12 +12,14 @@ import { useTheme } from '../../context/ThemeContext';
 import { playClick } from '../../lib/soundEffects';
 import { BrandMonogram } from './BrandMonogram';
 import { EASE_EDITORIAL } from './MotionPrimitives';
-import { Profile } from '../../types/database';
+import { Profile, SiteSettings } from '../../types/database';
+import { getHeroTools, getSiteCopy } from '../../lib/siteDefaults';
 import himalayanPeakDarkImg from '../../assets/images/himalayan_peak_dark_1797158765162.jpg';
 import himalayanPeakLightImg from '../../assets/images/himalayan_peak_light_1797158766532.jpg';
 
 interface HeroSplitShowcaseProps {
   profile: Profile;
+  siteSettings?: SiteSettings | null;
   publishedCount: number;
   servicesCount: number;
   skillsCount: number;
@@ -29,6 +31,7 @@ interface FloatingTool {
   id: string;
   label: string;
   fullName: string;
+  linkTo: string;
   positionClass: string;
   restRotate: number;
   depth: number;
@@ -38,11 +41,9 @@ interface FloatingTool {
   lightSurface: string;
 }
 
-const FLOATING_TOOLS: FloatingTool[] = [
+const DEFAULT_SLOT_STYLES: Array<Omit<FloatingTool, 'label' | 'fullName' | 'linkTo'>> = [
   {
     id: 'ps',
-    label: 'Ps',
-    fullName: 'Adobe Photoshop',
     positionClass: 'top-[6%] left-[12%] sm:left-[16%]',
     restRotate: -10,
     depth: 26,
@@ -53,8 +54,6 @@ const FLOATING_TOOLS: FloatingTool[] = [
   },
   {
     id: 'ai',
-    label: 'Ai',
-    fullName: 'Adobe Illustrator',
     positionClass: 'top-[9%] right-[7%] sm:right-[9%]',
     restRotate: 9,
     depth: 32,
@@ -65,8 +64,6 @@ const FLOATING_TOOLS: FloatingTool[] = [
   },
   {
     id: 'id',
-    label: 'Id',
-    fullName: 'Adobe InDesign',
     positionClass: 'bottom-[20%] left-[4%] sm:left-[6%]',
     restRotate: -8,
     depth: 22,
@@ -77,8 +74,6 @@ const FLOATING_TOOLS: FloatingTool[] = [
   },
   {
     id: 'ae',
-    label: 'Ae',
-    fullName: 'Adobe After Effects',
     positionClass: 'bottom-[6%] right-[22%] sm:right-[26%]',
     restRotate: 7,
     depth: 28,
@@ -89,8 +84,6 @@ const FLOATING_TOOLS: FloatingTool[] = [
   },
   {
     id: 'figma',
-    label: 'Figma',
-    fullName: 'Figma UI/UX',
     positionClass: 'bottom-[22%] right-[5%] sm:right-[7%]',
     restRotate: -6,
     depth: 36,
@@ -226,7 +219,11 @@ const FloatingBadgeItem: React.FC<FloatingBadgeItemProps> = ({
           isDark ? tool.darkSurface : tool.lightSurface
         }`}
       >
-        {tool.id === 'figma' ? <FigmaMark /> : <span>{tool.label}</span>}
+        {tool.id === 'figma' && tool.label.toLowerCase() === 'figma' ? (
+          <FigmaMark />
+        ) : (
+          <span className="text-sm sm:text-base">{tool.label}</span>
+        )}
 
         {/* Subtle tooltip on hover */}
         <span
@@ -245,12 +242,28 @@ const FloatingBadgeItem: React.FC<FloatingBadgeItemProps> = ({
 
 export const HeroSplitShowcase: React.FC<HeroSplitShowcaseProps> = ({
   profile,
+  siteSettings,
   publishedCount,
   servicesCount,
   skillsCount,
   isLoading,
   onScrollDown,
 }) => {
+  const siteCopy = getSiteCopy(siteSettings);
+  const resolvedTools: FloatingTool[] = getHeroTools(siteSettings)
+    .filter((t) => t.visible)
+    .map((badge, index) => {
+      const slot =
+        DEFAULT_SLOT_STYLES.find((s) => s.id === badge.id) ||
+        DEFAULT_SLOT_STYLES[index % DEFAULT_SLOT_STYLES.length];
+      return {
+        ...slot,
+        id: badge.id,
+        label: badge.label,
+        fullName: badge.fullName,
+        linkTo: badge.linkTo || '/skills',
+      };
+    });
   const { theme } = useTheme();
   const { navigate } = useRouter();
   const shouldReduceMotion = useReducedMotion();
@@ -304,7 +317,11 @@ export const HeroSplitShowcase: React.FC<HeroSplitShowcaseProps> = ({
     if (profile.hero_heading && profile.hero_heading.trim().length > 0) {
       const words = profile.hero_heading.trim().split(' ');
       if (words.length >= 2) {
-        const highlightIdx = Math.max(0, words.length - 2);
+        const targetWord = (siteCopy.hero_highlight_word || '').trim().toLowerCase();
+        const foundIdx = targetWord
+          ? words.findIndex((w) => w.replace(/[^a-z0-9]/gi, '').toLowerCase() === targetWord)
+          : -1;
+        const highlightIdx = foundIdx >= 0 ? foundIdx : Math.max(0, words.length - 2);
         return (
           <>
             {words.slice(0, highlightIdx).join(' ')}{' '}
@@ -322,7 +339,7 @@ export const HeroSplitShowcase: React.FC<HeroSplitShowcaseProps> = ({
       <>
         Creative designer turning ideas into{' '}
         <span className="font-serif-italic font-normal text-blue-600 dark:text-sky-400">
-          visual
+          {siteCopy.hero_highlight_word || 'visual'}
         </span>{' '}
         experiences.
       </>
@@ -432,7 +449,7 @@ export const HeroSplitShowcase: React.FC<HeroSplitShowcaseProps> = ({
               {profile.hero_description
                 ? profile.hero_description
                 : isLoading
-                ? 'Data is still loading...'
+                ? siteCopy.empty_loading_text || 'Data is still loading...'
                 : 'Crafting meaningful visual identities, intuitive web & mobile interfaces, impactful marketing designs, and precision print solutions for brands in Nepal and worldwide.'}
             </p>
 
@@ -459,34 +476,36 @@ export const HeroSplitShowcase: React.FC<HeroSplitShowcaseProps> = ({
           </motion.div>
 
           {/* Clean Hairline-Divided Live Telemetry Row (100% Real Data) */}
-          <div className="mt-10 pt-6 border-t border-zinc-200 dark:border-white/10 grid grid-cols-3 gap-4 text-left">
-            <div className="pr-3 border-r border-zinc-200 dark:border-white/10">
-              <span className="text-xl sm:text-2xl font-extrabold tabular-nums block text-zinc-950 dark:text-white">
-                {isLoading && publishedCount === 0 ? '...' : publishedCount}
-              </span>
-              <span className="text-[11px] font-medium block mt-0.5 text-zinc-600 dark:text-zinc-400">
-                Published Works
-              </span>
-            </div>
+          {siteCopy.show_hero_stats !== false && (
+            <div className="mt-10 pt-6 border-t border-zinc-200 dark:border-white/10 grid grid-cols-3 gap-4 text-left">
+              <div className="pr-3 border-r border-zinc-200 dark:border-white/10">
+                <span className="text-xl sm:text-2xl font-extrabold tabular-nums block text-zinc-950 dark:text-white">
+                  {isLoading && publishedCount === 0 ? '...' : publishedCount}
+                </span>
+                <span className="text-[11px] font-medium block mt-0.5 text-zinc-600 dark:text-zinc-400">
+                  {siteCopy.hero_stats_projects_label || 'Published Works'}
+                </span>
+              </div>
 
-            <div className="pr-3 border-r border-zinc-200 dark:border-white/10">
-              <span className="text-xl sm:text-2xl font-extrabold tabular-nums block text-zinc-950 dark:text-white">
-                {isLoading && servicesCount === 0 ? '...' : servicesCount}
-              </span>
-              <span className="text-[11px] font-medium block mt-0.5 text-zinc-600 dark:text-zinc-400">
-                Core Services
-              </span>
-            </div>
+              <div className="pr-3 border-r border-zinc-200 dark:border-white/10">
+                <span className="text-xl sm:text-2xl font-extrabold tabular-nums block text-zinc-950 dark:text-white">
+                  {isLoading && servicesCount === 0 ? '...' : servicesCount}
+                </span>
+                <span className="text-[11px] font-medium block mt-0.5 text-zinc-600 dark:text-zinc-400">
+                  {siteCopy.hero_stats_services_label || 'Core Services'}
+                </span>
+              </div>
 
-            <div>
-              <span className="text-xl sm:text-2xl font-extrabold tabular-nums block text-zinc-950 dark:text-white">
-                {isLoading && skillsCount === 0 ? '...' : skillsCount}
-              </span>
-              <span className="text-[11px] font-medium block mt-0.5 text-zinc-600 dark:text-zinc-400">
-                Design Tools
-              </span>
+              <div>
+                <span className="text-xl sm:text-2xl font-extrabold tabular-nums block text-zinc-950 dark:text-white">
+                  {isLoading && skillsCount === 0 ? '...' : skillsCount}
+                </span>
+                <span className="text-[11px] font-medium block mt-0.5 text-zinc-600 dark:text-zinc-400">
+                  {siteCopy.hero_stats_skills_label || 'Design Tools'}
+                </span>
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
         {/* RIGHT COLUMN: Mouse-Reactive Hovering 3D Studio Stage (Unified with Theme) */}
@@ -612,7 +631,7 @@ export const HeroSplitShowcase: React.FC<HeroSplitShowcaseProps> = ({
                     isDark ? 'text-zinc-400' : 'text-zinc-500'
                   }`}
                 >
-                  GRAPHIC DESIGNER
+                  {siteCopy.hero_card_subtitle || 'GRAPHIC DESIGNER'}
                 </p>
               </div>
             </div>
@@ -621,7 +640,7 @@ export const HeroSplitShowcase: React.FC<HeroSplitShowcaseProps> = ({
           {/* Layer 3A: Floating Mouse-Parallax Creative Software Tiles */}
           <div className="absolute inset-0 max-w-[520px] max-h-[480px] m-auto pointer-events-none">
             <div className="relative w-full h-full pointer-events-auto">
-              {FLOATING_TOOLS.map((tool) => (
+              {resolvedTools.map((tool) => (
                 <FloatingBadgeItem
                   key={tool.id}
                   tool={tool}
@@ -631,7 +650,7 @@ export const HeroSplitShowcase: React.FC<HeroSplitShowcaseProps> = ({
                   shouldReduceMotion={shouldReduceMotion}
                   onActivate={() => {
                     playClick();
-                    navigate('/skills');
+                    navigate(tool.linkTo || '/skills');
                   }}
                 />
               ))}
@@ -658,7 +677,7 @@ export const HeroSplitShowcase: React.FC<HeroSplitShowcaseProps> = ({
       </div>
 
       {/* Bottom Center Mouse Scroll Indicator */}
-      {onScrollDown && (
+      {onScrollDown && siteCopy.show_hero_scroll_cue !== false && (
         <button
           type="button"
           onClick={() => {
