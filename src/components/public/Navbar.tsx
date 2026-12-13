@@ -30,6 +30,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { EASE_EDITORIAL } from './MotionPrimitives';
+import { BrandMonogram } from './BrandMonogram';
 
 export const Navbar: React.FC<{
   onOpenCommandPalette?: () => void;
@@ -123,9 +124,13 @@ export const Navbar: React.FC<{
                 alt={brandTitle}
                 className="w-9 h-9 rounded-lg object-cover border border-zinc-200 dark:border-white/10 transition-transform group-hover:scale-105 shrink-0"
               />
-            ) : (
+            ) : siteSettings?.logo_text && siteSettings.logo_text !== 'AS' ? (
               <div className="w-9 h-9 rounded-lg bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 flex items-center justify-center font-bold text-xs tracking-tight transition-transform group-hover:scale-105 shrink-0">
-                {siteSettings?.logo_text || 'AS'}
+                {siteSettings.logo_text}
+              </div>
+            ) : (
+              <div className="w-9 h-9 rounded-lg bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 flex items-center justify-center transition-transform group-hover:scale-105 shrink-0 border border-zinc-800 dark:border-zinc-200">
+                <BrandMonogram className="w-6 h-4" label={brandTitle} />
               </div>
             )}
             <span className="text-sm font-bold text-zinc-950 dark:text-white tracking-tight whitespace-nowrap">
@@ -269,9 +274,13 @@ export const Navbar: React.FC<{
                         alt={brandTitle}
                         className="w-9 h-9 rounded-lg object-cover border border-zinc-200 dark:border-white/10 shrink-0"
                       />
-                    ) : (
+                    ) : siteSettings?.logo_text && siteSettings.logo_text !== 'AS' ? (
                       <div className="w-9 h-9 rounded-lg bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 flex items-center justify-center font-bold text-xs shrink-0">
-                        {siteSettings?.logo_text || 'AS'}
+                        {siteSettings.logo_text}
+                      </div>
+                    ) : (
+                      <div className="w-9 h-9 rounded-lg bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 flex items-center justify-center shrink-0 border border-zinc-800 dark:border-zinc-200">
+                        <BrandMonogram className="w-6 h-4" label={brandTitle} />
                       </div>
                     )}
                     <div className="min-w-0">

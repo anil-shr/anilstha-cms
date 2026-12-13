@@ -10,19 +10,15 @@ import { SocialIcon } from '../../components/public/SocialIcon';
 import { ProjectCardSkeleton } from '../../components/public/Skeletons';
 import { TestimonialsSlider } from '../../components/public/TestimonialsSlider';
 import { Reveal, EASE_EDITORIAL } from '../../components/public/MotionPrimitives';
+import { HeroSplitShowcase } from '../../components/public/HeroSplitShowcase';
 import { playClick, playModal } from '../../lib/soundEffects';
 import {
   ArrowRight,
   ArrowUpRight,
-  MapPin,
   Eye,
   X,
   FileText,
   Download,
-  Briefcase,
-  Layers,
-  Wrench,
-  Sparkles,
 } from 'lucide-react';
 
 export const HomePage: React.FC = () => {
@@ -78,149 +74,34 @@ export const HomePage: React.FC = () => {
     'PRINT PRODUCTION',
   ];
 
-  const primaryLabel = profile.primary_cta_label || 'Explore Work';
-  const primaryUrl = profile.primary_cta_url || '/work';
-  const secondaryLabel = profile.secondary_cta_label || 'View Services';
-  const secondaryUrl = profile.secondary_cta_url || '/services';
   const hasExternalPdfResume = Boolean(
     profile.resume_url && profile.resume_url.toLowerCase().endsWith('.pdf')
   );
 
+  const handleScrollToShowcase = () => {
+    const el = document.getElementById('showcase-marquee');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
   return (
     <div className="relative min-h-screen text-zinc-950 dark:text-zinc-100 transition-colors">
-      {/* HERO SECTION (Clean editorial hierarchy, zero header pill, zero pastel blur blobs) */}
-      <section className="pt-12 sm:pt-20 pb-16 sm:pb-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto text-center">
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.45, ease: EASE_EDITORIAL }}
-          className="max-w-4xl mx-auto space-y-6 sm:space-y-8"
-        >
-          {/* Plain Typographic Eyebrow (Zero Pill) */}
-          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs font-mono uppercase tracking-widest text-zinc-600 dark:text-zinc-400">
-            <span className="font-semibold text-zinc-950 dark:text-white">
-              {profile.name || 'Anil Shrestha'}
-            </span>
-            <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-700">
-              /
-            </span>
-            <span>{profile.profession || 'Graphic Designer & UI/UX Specialist'}</span>
-            <span aria-hidden="true" className="text-zinc-300 dark:text-zinc-700 hidden sm:inline">
-              /
-            </span>
-            <span className="inline-flex items-center gap-1 text-blue-600 dark:text-sky-400 font-semibold">
-              <MapPin className="w-3.5 h-3.5 shrink-0" />
-              <span>{profile.location || 'Pokhara, Nepal'}</span>
-            </span>
-          </div>
-
-          {/* Editorial Headline */}
-          <div className="space-y-4">
-            <h1 className="text-4xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight text-zinc-950 dark:text-white leading-[1.06] text-balance">
-              {profile.hero_heading ? (
-                profile.hero_heading
-              ) : (
-                <>
-                  Creative designer turning ideas into{' '}
-                  <span className="font-serif-italic font-normal text-blue-600 dark:text-sky-400 text-[1.08em]">
-                    visual experiences.
-                  </span>
-                </>
-              )}
-            </h1>
-
-            <p className="text-sm sm:text-base md:text-lg text-zinc-600 dark:text-zinc-400 leading-relaxed max-w-2xl mx-auto">
-              {profile.hero_description
-                ? profile.hero_description
-                : isLoading
-                ? 'Data is still loading...'
-                : 'Crafting intentional brand identities, intuitive web & mobile interfaces, and precision print systems.'}
-            </p>
-          </div>
-
-          {/* Primary & Secondary CTAs (44px+ Mobile Friendly) */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 pt-1 max-w-md sm:max-w-none mx-auto">
-            <Link
-              to={primaryUrl}
-              onClick={() => playClick()}
-              className="min-h-[48px] px-7 py-3 rounded-xl text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 dark:bg-sky-400 dark:text-zinc-950 dark:hover:bg-sky-300 transition-colors active:scale-[0.98] inline-flex items-center justify-center gap-2 group"
-            >
-              <span>{primaryLabel}</span>
-              <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
-            </Link>
-
-            <Link
-              to={secondaryUrl}
-              onClick={() => playClick()}
-              className="min-h-[48px] px-7 py-3 rounded-xl text-sm font-semibold text-zinc-900 dark:text-zinc-100 bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-white/10 hover:bg-zinc-100 dark:hover:bg-white/5 transition-colors active:scale-[0.98] inline-flex items-center justify-center gap-2"
-            >
-              <span>{secondaryLabel}</span>
-            </Link>
-          </div>
-
-          {/* Live Portfolio Telemetry Strip (100% Real Data — Zero Fake Metrics) */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-6 text-left">
-            <SpotlightCard className="p-4 sm:p-5 flex items-center gap-3">
-              <div className="w-10 h-10 rounded-lg bg-blue-50 dark:bg-sky-950/50 text-blue-600 dark:text-sky-400 flex items-center justify-center shrink-0">
-                <Briefcase className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <span className="text-sm sm:text-base font-bold text-zinc-950 dark:text-white tabular-nums block">
-                  {isLoading && publishedProjects.length === 0 ? 'Loading...' : publishedProjects.length}
-                </span>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                  Published Works
-                </p>
-              </div>
-            </SpotlightCard>
-
-            <SpotlightCard className="p-4 sm:p-5 flex items-center gap-3">
-              <div className="w-10 h-10 rounded-lg bg-blue-50 dark:bg-sky-950/50 text-blue-600 dark:text-sky-400 flex items-center justify-center shrink-0">
-                <Layers className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <span className="text-sm sm:text-base font-bold text-zinc-950 dark:text-white tabular-nums block">
-                  {isLoading && activeServices.length === 0 ? 'Loading...' : activeServices.length}
-                </span>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                  Core Services
-                </p>
-              </div>
-            </SpotlightCard>
-
-            <SpotlightCard className="p-4 sm:p-5 flex items-center gap-3">
-              <div className="w-10 h-10 rounded-lg bg-blue-50 dark:bg-sky-950/50 text-blue-600 dark:text-sky-400 flex items-center justify-center shrink-0">
-                <Wrench className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <span className="text-sm sm:text-base font-bold text-zinc-950 dark:text-white tabular-nums block">
-                  {isLoading && skills.length === 0 ? 'Loading...' : skills.length}
-                </span>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                  Tools &amp; Disciplines
-                </p>
-              </div>
-            </SpotlightCard>
-
-            <SpotlightCard className="p-4 sm:p-5 flex items-center gap-3">
-              <div className="w-10 h-10 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                <Sparkles className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <span className="text-xs sm:text-sm font-bold text-zinc-950 dark:text-white truncate block">
-                  {profile.availability || 'Open for Work'}
-                </span>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                  Studio Status
-                </p>
-              </div>
-            </SpotlightCard>
-          </div>
-        </motion.div>
-      </section>
+      {/* SPLIT DARK/LIGHT HERO SHOWCASE WITH MOUSE-REACTIVE 3D STUDIO STAGE */}
+      <HeroSplitShowcase
+        profile={profile}
+        publishedCount={publishedProjects.length}
+        servicesCount={activeServices.length}
+        skillsCount={skills.length}
+        isLoading={isLoading}
+        onScrollDown={handleScrollToShowcase}
+      />
 
       {/* MARQUEE STRIP */}
-      <div className="relative w-full bg-zinc-950 dark:bg-[#18181b] border-y border-zinc-200 dark:border-white/10 text-zinc-100 py-3 overflow-hidden select-none">
+      <div
+        id="showcase-marquee"
+        className="relative w-full bg-zinc-950 dark:bg-[#18181b] border-b border-zinc-200 dark:border-white/10 text-zinc-100 py-3 overflow-hidden select-none"
+      >
         <div className="animate-marquee flex items-center gap-8 whitespace-nowrap text-[11px] font-mono uppercase tracking-widest text-zinc-300">
           {[...marqueeItems, ...marqueeItems, ...marqueeItems].map((item, idx) => (
             <span key={idx} className="flex items-center gap-8">
