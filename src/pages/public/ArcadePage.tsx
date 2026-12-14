@@ -149,6 +149,20 @@ export const ArcadePage: React.FC = () => {
   }, [enabledTools, activeToolId]);
 
   useEffect(() => {
+    const syncToolFromUrl = () => {
+      if (enabledTools.length === 0) return;
+      const matched = matchInitialToolId(enabledTools);
+      if (matched) setActiveToolId(matched);
+    };
+    window.addEventListener('hashchange', syncToolFromUrl);
+    window.addEventListener('popstate', syncToolFromUrl);
+    return () => {
+      window.removeEventListener('hashchange', syncToolFromUrl);
+      window.removeEventListener('popstate', syncToolFromUrl);
+    };
+  }, [enabledTools]);
+
+  useEffect(() => {
     updateSEO({
       title: `${siteCopy.arcade_heading || 'Games & Creative Tools'} — Anil Shrestha`,
       description:

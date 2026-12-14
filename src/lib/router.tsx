@@ -14,11 +14,17 @@ const RouterContext = createContext<RouterContextType>({
 
 export const useRouter = () => useContext(RouterContext);
 
-// Normalize path: clean query params, hashes, and remove trailing slash (except root '/')
+// Normalize path: clean query params, hashes, decode percent-encoding, and remove trailing slash (except root '/')
 export const normalizePath = (rawPath: string): string => {
   if (!rawPath) return '/';
   const clean = rawPath.split('?')[0].split('#')[0];
-  const trimmed = clean.replace(/\/+$/, '');
+  let decoded = clean;
+  try {
+    decoded = decodeURIComponent(clean);
+  } catch {
+    decoded = clean;
+  }
+  const trimmed = decoded.replace(/\/+$/, '');
   return trimmed === '' ? '/' : trimmed;
 };
 
@@ -26,6 +32,7 @@ export const RouterProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const getInitialPath = (): string => {
     if (typeof window === 'undefined') return '/';
     // Support hash fallback (e.g. /#/admin) if host doesn't support SPA rewrite
+    // (Auth callbacks like #access_token=... are intentionally ignored)
     const hash = window.location.hash;
     if (hash && hash.startsWith('#/')) {
       return normalizePath(hash.slice(1));
@@ -49,32 +56,46 @@ export const RouterProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, []);
 
   const navigate = (to: string) => {
-    const normalizedTo = normalizePath(to);
-    if (normalizedTo === path) return;
-    window.history.pushState({}, '', normalizedTo);
-    setPath(normalizedTo);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    const targetUrl = to || '/';
+    const normalizedTo = normalizePath(targetUrl);
+    if (typeof window !== 'undefined') {
+      const currentFull = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+      const normalizedTargetFull =
+        targetUrl.startsWith('/') ? targetUrl : `/${targetUrl}`;
+      if (normalizedTargetFull === currentFull && normalizedTo === path) return;
+      const hashChanged = targetUrl.includes('#');
+      window.history.pushState({}, '', normalizedTargetFull);
+      setPath(normalizedTo);
+      if (hashChanged) {
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    } else {
+      if (normalizedTo === path) return;
+      setPath(normalizedTo);
+    }
   };
 
   // Helper to extract route parameters
   const getParams = (): Record<string, string> => {
     // Check /work/:slug
-    const workMatch = path.match(/^\/work\/([a-zA-Z0-9_-]+)$/);
+    const workMatch = path.match(/^\/work\/([^/]+)$/);
     if (workMatch) {
       return { slug: workMatch[1] };
     }
     // Check /blog/:slug
-    const blogMatch = path.match(/^\/blog\/([a-zA-Z0-9_-]+)$/);
+    const blogMatch = path.match(/^\/blog\/([^/]+)$/);
     if (blogMatch) {
       return { slug: blogMatch[1] };
     }
     // Check /admin/projects/:id
-    const adminProjMatch = path.match(/^\/admin\/projects\/([a-zA-Z0-9_-]+)$/);
+    const adminProjMatch = path.match(/^\/admin\/projects\/([^/]+)$/);
     if (adminProjMatch && adminProjMatch[1] !== 'new') {
       return { id: adminProjMatch[1] };
     }
     // Check /admin/blog/:id
-    const adminBlogMatch = path.match(/^\/admin\/blog\/([a-zA-Z0-9_-]+)$/);
+    const adminBlogMatch = path.match(/^\/admin\/blog\/([^/]+)$/);
     if (adminBlogMatch && adminBlogMatch[1] !== 'new') {
       return { id: adminBlogMatch[1] };
     }

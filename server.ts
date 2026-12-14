@@ -1623,11 +1623,27 @@ async function startServer() {
         'image/jpeg',
         'image/png',
         'image/webp',
+        'image/avif',
         'image/gif',
         'image/svg+xml',
         'application/pdf',
       ]);
-      const normalizedMime = String(mime_type || 'image/jpeg').toLowerCase().trim();
+      const extMimeMap: Record<string, string> = {
+        jpg: 'image/jpeg',
+        jpeg: 'image/jpeg',
+        png: 'image/png',
+        webp: 'image/webp',
+        avif: 'image/avif',
+        gif: 'image/gif',
+        svg: 'image/svg+xml',
+        pdf: 'application/pdf',
+      };
+      const rawMime = String(mime_type || '').toLowerCase().trim();
+      const fileExt = String(filename || '').split('.').pop()?.toLowerCase() || '';
+      const normalizedMime =
+        rawMime && rawMime !== 'application/octet-stream'
+          ? rawMime
+          : extMimeMap[fileExt] || 'image/jpeg';
       if (!allowedMimes.has(normalizedMime)) {
         return res.status(400).json({ success: false, error: `Unsupported file type: ${normalizedMime}` });
       }

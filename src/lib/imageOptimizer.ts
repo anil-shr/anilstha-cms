@@ -36,8 +36,8 @@ export async function optimizeImageFile(
 ): Promise<OptimizedImageResult> {
   const { maxDimension = 1920, quality = 0.82, format = 'image/webp' } = options;
 
-  // If already an SVG, SVGs are vector and shouldn't be raster converted
-  if (file.type === 'image/svg+xml') {
+  // Preserve vector SVGs and animated GIFs untouched
+  if (file.type === 'image/svg+xml' || file.type === 'image/gif') {
     const dataUrl = await fileToDataUrl(file);
     return {
       file,
@@ -47,7 +47,7 @@ export async function optimizeImageFile(
       savedPercent: 0,
       width: 0,
       height: 0,
-      format: 'svg',
+      format: file.type === 'image/gif' ? 'gif' : 'svg',
     };
   }
 

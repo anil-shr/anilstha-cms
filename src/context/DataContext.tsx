@@ -338,9 +338,26 @@ class ApiRequestError extends Error {
 
 function shouldFallbackToDirectClient(err: unknown): boolean {
   if (err instanceof ApiRequestError) {
-    return err.status === 404 || err.status >= 500;
+    return err.status === 404 || err.status === 405 || err.status >= 500;
   }
   return true;
+}
+
+function inferUploadMimeType(file: File): string {
+  const rawType = (file.type || '').toLowerCase().trim();
+  if (rawType && rawType !== 'application/octet-stream') return rawType;
+  const ext = file.name.split('.').pop()?.toLowerCase() || '';
+  const map: Record<string, string> = {
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    png: 'image/png',
+    webp: 'image/webp',
+    avif: 'image/avif',
+    gif: 'image/gif',
+    svg: 'image/svg+xml',
+    pdf: 'application/pdf',
+  };
+  return map[ext] || 'image/jpeg';
 }
 
 async function apiPost(endpoint: string, body: any): Promise<any> {
@@ -2112,6 +2129,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (client) {
           const { error } = await client.from('media').delete().eq('id', id);
           if (!error) {
+            if (target?.filename && !target.filename.includes('..') && !target.filename.includes('/')) {
+              await client.storage.from('portfolio-media').remove([target.filename]).catch(() => {});
+            }
             setIsCloudConnected(true);
             setLastSyncError(null);
             return true;
@@ -2130,37 +2150,115 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const uploadMediaFile = async (
     file: File
   ): Promise<{ success: boolean; item?: MediaItem; error?: string }> => {
-    return new Promise((resolve) => {
-      const reader = new FileReader();
-      reader.onload = async () => {
-        const base64 = reader.result as string;
-        try {
-          const res = await apiPost('/api/admin/upload-media', {
-            filename: file.name,
-            mime_type: file.type,
-            base64,
-            dimensions: file.type.startsWith('image/') ? 'Standard' : 'Document',
-            alt_text: file.name.split('.')[0].replace(/[_-]/g, ' '),
-          });
-          if (res?.item) {
-            setMedia((prev) => [res.item, ...prev]);
-            setIsCloudConnected(true);
-            setLastSyncError(null);
-            resolve({ success: true, item: res.item });
-            return;
-          }
-          resolve({ success: false, error: 'Upload returned empty item' });
-        } catch (err: any) {
-          const errMessage = err?.message || 'Upload to Supabase Storage failed.';
-          reportSyncFailure('Media upload failed', err);
-          resolve({ success: false, error: errMessage });
-        }
+    const normalizedMime = inferUploadMimeType(file);
+    const altText = file.name.split('.')[0].replace(/[_-]/g, ' ') || 'Portfolio media';
+    const dimensions = normalizedMime.startsWith('image/') ? 'Standard' : 'Document';
+
+    const uploadDirectToSupabase = async (backendErr?: any): Promise<{ success: boolean; item?: MediaItem; error?: string }> => {
+      const client = getSupabaseClient();
+      if (!client) {
+        const errMessage = backendErr?.message || 'Supabase client is not configured.';
+        reportSyncFailure('Media upload failed', new Error(errMessage));
+        return { success: false, error: errMessage };
+      }
+
+      const authCheck = await ensureDirectSupabaseSession(client);
+      if (!authCheck.ok) {
+        const msg = authCheck.reason || 'Admin session required to upload media.';
+        reportSyncFailure('Media upload failed', new Error(msg));
+        return { success: false, error: msg };
+      }
+
+      const cleanFileName = `${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.-]/g, '_')}`;
+      const { error: storageErr } = await client.storage
+        .from('portfolio-media')
+        .upload(cleanFileName, file, {
+          contentType: normalizedMime,
+          upsert: true,
+        });
+
+      if (storageErr) {
+        const msg = `Supabase Storage upload failed: ${storageErr.message}`;
+        reportSyncFailure('Media upload failed', storageErr);
+        return { success: false, error: msg };
+      }
+
+      const { data: urlData } = client.storage.from('portfolio-media').getPublicUrl(cleanFileName);
+      const publicUrl = urlData?.publicUrl;
+      if (!publicUrl) {
+        const msg = 'Upload succeeded but public URL could not be resolved.';
+        reportSyncFailure('Media upload failed', new Error(msg));
+        return { success: false, error: msg };
+      }
+
+      const itemId =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `media-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+      const mediaRecord: MediaItem = {
+        id: itemId,
+        filename: cleanFileName,
+        original_name: file.name,
+        url: publicUrl,
+        file_size: file.size,
+        mime_type: normalizedMime,
+        dimensions,
+        alt_text: altText,
+        created_at: new Date().toISOString(),
       };
-      reader.onerror = () => {
-        resolve({ success: false, error: 'Could not read file data' });
-      };
-      reader.readAsDataURL(file);
-    });
+
+      const { data: savedData, error: dbErr } = await client
+        .from('media')
+        .upsert(mediaRecord, { onConflict: 'id' })
+        .select()
+        .maybeSingle();
+
+      if (dbErr) {
+        const msg = `File uploaded to storage, but media record save failed: ${dbErr.message}`;
+        reportSyncFailure('Media upload failed', dbErr);
+        return { success: false, error: msg };
+      }
+
+      const finalItem = (savedData as MediaItem) || mediaRecord;
+      setMedia((prev) => [finalItem, ...prev]);
+      setIsCloudConnected(true);
+      setLastSyncError(null);
+      return { success: true, item: finalItem };
+    };
+
+    try {
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as string);
+        reader.onerror = () => reject(new Error('Could not read file data'));
+        reader.readAsDataURL(file);
+      });
+
+      const res = await apiPost('/api/admin/upload-media', {
+        filename: file.name,
+        mime_type: normalizedMime,
+        base64,
+        dimensions,
+        alt_text: altText,
+      });
+
+      if (res?.item) {
+        setMedia((prev) => [res.item, ...prev]);
+        setIsCloudConnected(true);
+        setLastSyncError(null);
+        return { success: true, item: res.item };
+      }
+      return { success: false, error: 'Upload returned empty item' };
+    } catch (err: any) {
+      const isPayloadLimit = err instanceof ApiRequestError && err.status === 413;
+      if (shouldFallbackToDirectClient(err) || isPayloadLimit) {
+        return await uploadDirectToSupabase(err);
+      }
+      const errMessage = err?.message || 'Upload to Supabase Storage failed.';
+      reportSyncFailure('Media upload failed', err);
+      return { success: false, error: errMessage };
+    }
   };
 
   const updateSiteSettings = async (settings: SiteSettings): Promise<boolean> => {

@@ -18,7 +18,9 @@ export const MediaLibraryPage: React.FC = () => {
 
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadSuccess, setUploadSuccess] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
   const [deleteConfirmItem, setDeleteConfirmItem] = useState<MediaItem | null>(null);
 
   // Allowed MIME types and extensions
@@ -27,18 +29,20 @@ export const MediaLibraryPage: React.FC = () => {
     'image/png',
     'image/webp',
     'image/avif',
+    'image/gif',
     'image/svg+xml',
     'application/pdf',
   ];
 
-  const ALLOWED_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.avif', '.svg', '.pdf'];
+  const ALLOWED_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.avif', '.gif', '.svg', '.pdf'];
 
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const processFiles = async (files: FileList | File[]) => {
     setUploadError(null);
-    const files = e.target.files;
+    setUploadSuccess(null);
     if (!files || files.length === 0) return;
 
     setUploading(true);
+    let uploadedCount = 0;
     try {
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
@@ -49,29 +53,70 @@ export const MediaLibraryPage: React.FC = () => {
           continue;
         }
 
-        // MIME validation
-        if (!ALLOWED_MIME_TYPES.includes(file.type)) {
+        // Extension validation
+        const dotIdx = file.name.lastIndexOf('.');
+        const ext = dotIdx >= 0 ? file.name.slice(dotIdx).toLowerCase() : '';
+        if (!ALLOWED_EXTENSIONS.includes(ext)) {
           setUploadError(
-            `File "${file.name}" has an unsupported MIME type (${file.type}). Allowed: JPEG, PNG, WEBP, AVIF, SVG, PDF.`
+            `File extension "${ext || 'unknown'}" is not permitted. Allowed: JPEG, PNG, WEBP, AVIF, GIF, SVG, PDF.`
           );
           continue;
         }
 
-        // Extension validation
-        const ext = '.' + file.name.split('.').pop()?.toLowerCase();
-        if (!ALLOWED_EXTENSIONS.includes(ext)) {
-          setUploadError(`File extension "${ext}" is not permitted.`);
+        // MIME validation (permit browsers reporting empty or octet-stream when extension is valid)
+        const mime = (file.type || '').toLowerCase().trim();
+        if (mime && mime !== 'application/octet-stream' && !ALLOWED_MIME_TYPES.includes(mime)) {
+          setUploadError(
+            `File "${file.name}" has an unsupported MIME type (${file.type}). Allowed: JPEG, PNG, WEBP, AVIF, GIF, SVG, PDF.`
+          );
           continue;
         }
 
         const res = await uploadMediaFile(file);
-        if (!res.success && res.error) {
+        if (res.success) {
+          uploadedCount += 1;
+        } else if (res.error) {
           setUploadError(res.error);
         }
       }
+      if (uploadedCount > 0) {
+        setUploadSuccess(
+          `Uploaded ${uploadedCount} ${uploadedCount === 1 ? 'file' : 'files'} to Supabase Storage.`
+        );
+      }
     } finally {
       setUploading(false);
-      e.target.value = '';
+    }
+  };
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (files && files.length > 0) {
+      await processFiles(files);
+    }
+    e.target.value = '';
+  };
+
+  const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!uploading) setIsDragging(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+  };
+
+  const handleDrop = async (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+    if (uploading) return;
+    const files = e.dataTransfer?.files;
+    if (files && files.length > 0) {
+      await processFiles(files);
     }
   };
 
@@ -93,14 +138,23 @@ export const MediaLibraryPage: React.FC = () => {
     <AdminLayout title="Media Library">
       <div className="space-y-6 text-left">
         {/* Upload Zone */}
-        <div className="bg-white dark:bg-[#1e1e1e] border-2 border-dashed border-slate-200 dark:border-white/10 rounded-2xl p-8 text-center space-y-4 hover:border-blue-500 transition-colors shadow-xs">
+        <div
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+          className={`bg-white dark:bg-[#1e1e1e] border-2 border-dashed rounded-2xl p-8 text-center space-y-4 transition-colors shadow-xs ${
+            isDragging
+              ? 'border-blue-500 bg-blue-50/40 dark:bg-blue-950/20'
+              : 'border-slate-200 dark:border-white/10 hover:border-blue-500'
+          }`}
+        >
           <Upload className="w-8 h-8 text-blue-600 dark:text-sky-400 mx-auto" />
           <div className="space-y-1">
             <p className="text-xs uppercase font-bold text-slate-900 dark:text-white">
               Select or Drop Media Assets to Upload
             </p>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Permitted formats: JPEG, PNG, WEBP, AVIF, SVG, PDF. Maximum size: 10MB.
+              Permitted formats: JPEG, PNG, WEBP, AVIF, GIF, SVG, PDF. Maximum size: 10MB.
             </p>
           </div>
 
@@ -121,12 +175,19 @@ export const MediaLibraryPage: React.FC = () => {
               type="file"
               multiple
               disabled={uploading}
-              accept="image/jpeg,image/png,image/webp,image/avif,image/svg+xml,application/pdf"
+              accept="image/jpeg,image/png,image/webp,image/avif,image/gif,image/svg+xml,application/pdf"
               onChange={handleFileUpload}
               className="hidden"
             />
           </label>
         </div>
+
+        {uploadSuccess && (
+          <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/40 rounded-xl text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
+            <Check className="w-4 h-4 shrink-0 text-emerald-500" />
+            <span>{uploadSuccess}</span>
+          </div>
+        )}
 
         {uploadError && (
           <div className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/40 rounded-xl text-xs text-red-700 dark:text-red-300 flex items-center gap-2">

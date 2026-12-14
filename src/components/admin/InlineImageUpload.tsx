@@ -52,7 +52,9 @@ export const InlineImageUpload: React.FC<InlineImageUploadProps> = ({
   const [showMediaPicker, setShowMediaPicker] = useState(false);
 
   const processAndUploadFile = async (rawFile: File) => {
-    if (!rawFile.type.startsWith('image/')) {
+    const ext = rawFile.name.split('.').pop()?.toLowerCase() || '';
+    const isImageExt = ['jpg', 'jpeg', 'png', 'webp', 'avif', 'gif', 'svg'].includes(ext);
+    if (!rawFile.type.startsWith('image/') && !isImageExt) {
       setErrorNotice('Selected file is not an image.');
       return;
     }
@@ -61,15 +63,22 @@ export const InlineImageUpload: React.FC<InlineImageUploadProps> = ({
     setErrorNotice(null);
 
     try {
-      // 1. Optimize size and dimensions
-      const optimized = await optimizeImageFile(rawFile, {
-        maxDimension,
-        quality,
-      });
-      setLastOptimizedStats(optimized);
+      // 1. Optimize size and dimensions (fall back gracefully to raw file if optimization fails)
+      let fileToUpload = rawFile;
+      try {
+        const optimized = await optimizeImageFile(rawFile, {
+          maxDimension,
+          quality,
+        });
+        setLastOptimizedStats(optimized);
+        fileToUpload = optimized.file;
+      } catch (optErr) {
+        console.warn('Image optimization skipped, uploading original file:', optErr);
+        setLastOptimizedStats(null);
+      }
 
       // 2. Upload through DataContext to register into app state and backend/storage
-      const uploadRes = await uploadMediaFile(optimized.file);
+      const uploadRes = await uploadMediaFile(fileToUpload);
       if (uploadRes.success && uploadRes.item) {
         onChange(uploadRes.item.url);
       } else {
@@ -86,7 +95,7 @@ export const InlineImageUpload: React.FC<InlineImageUploadProps> = ({
       }
     } catch (err: any) {
       console.error('Image optimization/upload error:', err);
-      setErrorNotice(err.message || 'Failed to process and optimize image.');
+      setErrorNotice(err.message || 'Failed to upload image.');
     } finally {
       setIsProcessing(false);
     }
@@ -123,9 +132,9 @@ export const InlineImageUpload: React.FC<InlineImageUploadProps> = ({
 
   return (
     <div className="space-y-2">
-      {/* Label and Subheading */}
-      {(label || description) && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+      {/* Label, Subheading and Mode Switch Tabs */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+        {label || description ? (
           <div>
             {label && (
               <label className="text-xs uppercase tracking-wider font-semibold text-slate-700 dark:text-slate-300 block">
@@ -136,47 +145,49 @@ export const InlineImageUpload: React.FC<InlineImageUploadProps> = ({
               <p className="text-[11px] text-slate-500 dark:text-slate-400">{description}</p>
             )}
           </div>
+        ) : (
+          <div />
+        )}
 
-          {/* Mode Switch Tabs */}
-          <div className="flex items-center gap-1 bg-slate-100 dark:bg-white/5 p-0.5 rounded-lg border border-slate-200/80 dark:border-white/10 self-start sm:self-auto text-[10px] font-semibold">
+        {/* Mode Switch Tabs */}
+        <div className="flex items-center gap-1 bg-slate-100 dark:bg-white/5 p-0.5 rounded-lg border border-slate-200/80 dark:border-white/10 self-start sm:self-auto text-[10px] font-semibold">
+          <button
+            type="button"
+            onClick={() => setMode('upload')}
+            className={`px-2 py-1 rounded-md transition-all cursor-pointer flex items-center gap-1 ${
+              mode === 'upload'
+                ? 'bg-white dark:bg-blue-600 text-slate-900 dark:text-white shadow-xs font-bold'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <UploadCloud className="w-3 h-3" />
+            <span>Direct Upload</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode('url')}
+            className={`px-2 py-1 rounded-md transition-all cursor-pointer flex items-center gap-1 ${
+              mode === 'url'
+                ? 'bg-white dark:bg-blue-600 text-slate-900 dark:text-white shadow-xs font-bold'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <LinkIcon className="w-3 h-3" />
+            <span>URL / Path</span>
+          </button>
+          {media.length > 0 && (
             <button
               type="button"
-              onClick={() => setMode('upload')}
-              className={`px-2 py-1 rounded-md transition-all cursor-pointer flex items-center gap-1 ${
-                mode === 'upload'
-                  ? 'bg-white dark:bg-blue-600 text-slate-900 dark:text-white shadow-xs font-bold'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
+              onClick={() => setShowMediaPicker(!showMediaPicker)}
+              className="px-2 py-1 rounded-md text-slate-600 dark:text-slate-400 hover:text-blue-600 dark:hover:text-sky-300 transition-all cursor-pointer flex items-center gap-1"
+              title="Browse existing media files"
             >
-              <UploadCloud className="w-3 h-3" />
-              <span>Direct Upload</span>
+              <FolderOpen className="w-3 h-3" />
+              <span>Media ({media.length})</span>
             </button>
-            <button
-              type="button"
-              onClick={() => setMode('url')}
-              className={`px-2 py-1 rounded-md transition-all cursor-pointer flex items-center gap-1 ${
-                mode === 'url'
-                  ? 'bg-white dark:bg-blue-600 text-slate-900 dark:text-white shadow-xs font-bold'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              <LinkIcon className="w-3 h-3" />
-              <span>URL / Path</span>
-            </button>
-            {media.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setShowMediaPicker(!showMediaPicker)}
-                className="px-2 py-1 rounded-md text-slate-600 dark:text-slate-400 hover:text-blue-600 dark:hover:text-sky-300 transition-all cursor-pointer flex items-center gap-1"
-                title="Browse existing media files"
-              >
-                <FolderOpen className="w-3 h-3" />
-                <span>Media ({media.length})</span>
-              </button>
-            )}
-          </div>
+          )}
         </div>
-      )}
+      </div>
 
       {/* Hidden file input */}
       <input
