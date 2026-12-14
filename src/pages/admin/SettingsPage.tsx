@@ -101,6 +101,8 @@ export const SettingsPage: React.FC = () => {
     connected?: boolean;
     supabaseUrl?: string;
     serviceRoleConfigured?: boolean;
+    serviceRoleKeyRole?: 'service_role' | 'anon' | 'missing' | 'invalid';
+    serviceRoleVerified?: boolean;
     authMode?: 'service_role' | 'jwt_forwarded';
     envFlags?: {
       hasSupabaseUrl?: boolean;
@@ -822,20 +824,28 @@ export const SettingsPage: React.FC = () => {
                             {schemaHealth.supabaseUrl || supabaseUrl}
                           </span>
                         </div>
-                        <div className="p-2.5 rounded-lg bg-white dark:bg-[#121212] border border-slate-200 dark:border-white/10 flex items-center justify-between">
-                          <div>
+                        <div className="p-2.5 rounded-lg bg-white dark:bg-[#121212] border border-slate-200 dark:border-white/10 flex items-center justify-between gap-2">
+                          <div className="min-w-0">
                             <span className="text-slate-500 dark:text-slate-400 block text-[10px] uppercase font-bold">
                               Server Write Auth Mode
                             </span>
                             <span className="font-semibold text-slate-900 dark:text-slate-100 mt-0.5 block">
-                              {schemaHealth.serviceRoleConfigured
-                                ? 'Service Role Key (Full Server)'
+                              {schemaHealth.serviceRoleVerified
+                                ? 'Service Role Key (Verified)'
+                                : schemaHealth.serviceRoleKeyRole === 'anon'
+                                ? 'Warning: Anon Key pasted as Service Role!'
+                                : schemaHealth.serviceRoleKeyRole === 'invalid'
+                                ? 'Warning: Invalid Service Role Key!'
                                 : schemaHealth.authMode === 'jwt_forwarded'
                                 ? 'Admin JWT Forwarded (RLS)'
                                 : 'Anon Key Mode'}
                             </span>
                           </div>
-                          {schemaHealth.serviceRoleConfigured || schemaHealth.authMode === 'jwt_forwarded' ? (
+                          {schemaHealth.serviceRoleVerified ? (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                          ) : schemaHealth.serviceRoleKeyRole === 'anon' || schemaHealth.serviceRoleKeyRole === 'invalid' ? (
+                            <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
+                          ) : schemaHealth.authMode === 'jwt_forwarded' ? (
                             <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
                           ) : (
                             <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />

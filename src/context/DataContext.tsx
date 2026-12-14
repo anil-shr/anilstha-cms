@@ -299,6 +299,34 @@ async function getAuthToken(forceRefresh = false): Promise<string | null> {
   }
 }
 
+async function ensureDirectSupabaseSession(
+  client: ReturnType<typeof getSupabaseClient>
+): Promise<{ ok: boolean; email?: string; reason?: string }> {
+  if (!client) return { ok: false, reason: 'Supabase client is not configured.' };
+  try {
+    let { data: { session } } = await client.auth.getSession();
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (!session || (typeof session.expires_at === 'number' && session.expires_at <= nowSec + 30)) {
+      const refreshed = await client.auth.refreshSession();
+      if (refreshed.data?.session) {
+        session = refreshed.data.session;
+      }
+    }
+    if (!session?.access_token || !session.user) {
+      return {
+        ok: false,
+        reason: 'Your Supabase admin session is missing or expired. Please sign out and sign back in at /admin/login.',
+      };
+    }
+    return { ok: true, email: session.user.email || undefined };
+  } catch {
+    return {
+      ok: false,
+      reason: 'Could not verify your Supabase Auth session. Please sign in again at /admin/login.',
+    };
+  }
+}
+
 class ApiRequestError extends Error {
   status: number;
   constructor(message: string, status: number) {
@@ -2366,27 +2394,121 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
           message: `Push to Supabase failed: ${err.message || 'Network error'}.`,
         };
       }
+
+      const authCheck = await ensureDirectSupabaseSession(client);
+      if (!authCheck.ok) {
+        const combinedMsg = `${err?.message ? `Backend sync failed (${err.message}). ` : ''}${authCheck.reason}`;
+        reportSyncFailure('Push failed', new Error(combinedMsg));
+        return {
+          success: false,
+          message: combinedMsg,
+        };
+      }
+
       try {
         const tableErrors: string[] = [];
         const check = async (table: string, promise: PromiseLike<{ error: any }>) => {
           const { error } = await promise;
           if (error) tableErrors.push(`${table}: ${error.message}`);
         };
-        await check('profiles', client.from('profiles').upsert(profile, { onConflict: 'id' }));
+
+        const { data: existingProfile } = await client.from('profiles').select('id').limit(1).maybeSingle();
+        const profilePayload = {
+          id: existingProfile?.id || profile.id,
+          name: profile.name || 'Anil Shrestha',
+          profession: profile.profession || 'Graphic Designer & UI/UX Specialist',
+          headline: profile.headline || '',
+          short_bio: profile.short_bio || '',
+          long_bio: profile.long_bio || '',
+          location: profile.location || 'Pokhara, Nepal',
+          email: profile.email || 'inquiry@anilshrestha11.com.np',
+          availability: profile.availability || 'Available for Hire & Projects',
+          profile_image_url: profile.profile_image_url || null,
+          hero_heading: profile.hero_heading || '',
+          hero_description: profile.hero_description || '',
+          primary_cta_label: profile.primary_cta_label || 'Explore My Work',
+          primary_cta_url: profile.primary_cta_url || '/work',
+          secondary_cta_label: profile.secondary_cta_label || 'View Services',
+          secondary_cta_url: profile.secondary_cta_url || '/services',
+          resume_url: profile.resume_url || '/resume',
+          updated_at: new Date().toISOString(),
+        };
+        await check('profiles', client.from('profiles').upsert(profilePayload, { onConflict: 'id' }));
+
         if (projects.length > 0) {
           await check(
             'projects',
             client.from('projects').upsert(projects.map(buildDbProjectPayload), { onConflict: 'id' })
           );
         }
-        if (services.length > 0) await check('services', client.from('services').upsert(services, { onConflict: 'id' }));
-        if (skills.length > 0) await check('skills', client.from('skills').upsert(skills, { onConflict: 'id' }));
-        if (experience.length > 0) await check('experience', client.from('experience').upsert(experience, { onConflict: 'id' }));
-        if (socialLinks.length > 0) await check('social_links', client.from('social_links').upsert(socialLinks, { onConflict: 'id' }));
-        if (testimonials.length > 0) await check('testimonials', client.from('testimonials').upsert(testimonials, { onConflict: 'id' }));
-        if (blogPosts.length > 0) await check('blog_posts', client.from('blog_posts').upsert(blogPosts, { onConflict: 'id' }));
+        if (services.length > 0) {
+          const cleanServices = services.map((s) => ({
+            id: s.id,
+            title: s.title || 'Service Title',
+            description: s.description || '',
+            icon: s.icon || 'layout',
+            custom_icon_url: s.custom_icon_url || null,
+            deliverables: Array.isArray(s.deliverables) ? s.deliverables : [],
+            featured: Boolean(s.featured),
+            sort_order: typeof s.sort_order === 'number' ? s.sort_order : 0,
+            active: s.active !== false,
+            updated_at: new Date().toISOString(),
+          }));
+          await check('services', client.from('services').upsert(cleanServices, { onConflict: 'id' }));
+        }
+        if (skills.length > 0) {
+          const cleanSkills = skills.map((sk) => ({
+            id: sk.id,
+            name: sk.name || 'Skill',
+            category: sk.category || 'General',
+            custom_icon_url: sk.custom_icon_url || null,
+            sort_order: typeof sk.sort_order === 'number' ? sk.sort_order : 0,
+          }));
+          await check('skills', client.from('skills').upsert(cleanSkills, { onConflict: 'id' }));
+        }
+        if (experience.length > 0) {
+          const cleanExperience = experience.map((exp) => ({
+            id: exp.id,
+            company: exp.company || 'Company',
+            position: exp.position || 'Role',
+            description: exp.description || null,
+            start_date: exp.start_date || '2024',
+            end_date: exp.end_date || null,
+            current: Boolean(exp.current),
+            location: exp.location || 'Nepal',
+            sort_order: typeof exp.sort_order === 'number' ? exp.sort_order : 0,
+            updated_at: new Date().toISOString(),
+          }));
+          await check('experience', client.from('experience').upsert(cleanExperience, { onConflict: 'id' }));
+        }
+        if (socialLinks.length > 0) {
+          const cleanSocial = socialLinks.map((soc, idx) => ({
+            id: soc.id,
+            platform: soc.platform || 'Platform',
+            url: soc.url || 'https://',
+            custom_icon_url: soc.custom_icon_url || null,
+            sort_order: typeof soc.sort_order === 'number' ? soc.sort_order : idx + 1,
+            active: soc.active !== false,
+          }));
+          await check('social_links', client.from('social_links').upsert(cleanSocial, { onConflict: 'id' }));
+        }
+        if (testimonials.length > 0) {
+          await check('testimonials', client.from('testimonials').upsert(testimonials, { onConflict: 'id' }));
+        }
+        if (blogPosts.length > 0) {
+          await check('blog_posts', client.from('blog_posts').upsert(blogPosts, { onConflict: 'id' }));
+        }
 
-        const dbPayload = buildDbSettingsPayload(siteSettings);
+        const { data: existingSettingsRow } = await client
+          .from('site_settings')
+          .select('id')
+          .order('updated_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        const dbPayload = buildDbSettingsPayload({
+          ...siteSettings,
+          id: existingSettingsRow?.id || siteSettings.id || 'settings-1',
+        });
         const { error: settErr } = await client.from('site_settings').upsert(dbPayload, { onConflict: 'id' });
         if (settErr) {
           const { error: baseErr } = await client.from('site_settings').upsert(
@@ -2406,10 +2528,17 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
 
         if (tableErrors.length > 0) {
-          reportSyncFailure('Push failed', new Error(tableErrors.join(' | ')));
+          const errText = tableErrors.join(' | ');
+          const hasRlsError = /row-level security|permission denied|42501/i.test(errText);
+          const backendHint = err?.message ? ` (Backend route error: ${err.message})` : '';
+          const rlsHint = hasRlsError
+            ? ` — Signed in as "${authCheck.email || 'unknown'}". Run the updated Master Migration SQL in Supabase SQL Editor (so public.is_admin() authorizes your account) or verify SUPABASE_SERVICE_ROLE_KEY on the server.`
+            : '';
+          const fullMsg = `Failed tables during Supabase sync: ${errText}${backendHint}${rlsHint}`;
+          reportSyncFailure('Push failed', new Error(fullMsg));
           return {
             success: false,
-            message: `Failed tables during Supabase sync: ${tableErrors.join(' | ')}`,
+            message: fullMsg,
           };
         }
 
@@ -2608,6 +2737,14 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         pushResult = await pushAllToSupabase();
         if (pushResult.success) {
           await pullFromSupabase();
+        } else {
+          return {
+            success: false,
+            message: `Schema updated via ${schemaRes.method || 'Supabase API'}, but data push failed: ${pushResult.message}`,
+            method: schemaRes.method,
+            tables: schemaRes.tables,
+            pushResult,
+          };
         }
       } else {
         await pullFromSupabase();

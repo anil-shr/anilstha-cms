@@ -466,36 +466,31 @@ ALTER TABLE public.contact_messages ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.testimonials ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.blog_posts ENABLE ROW LEVEL SECURITY;
 
--- Clean drop previous insecure or duplicate policies
-DROP POLICY IF EXISTS "Full Access Profiles" ON public.profiles;
-DROP POLICY IF EXISTS "Full Access Projects" ON public.projects;
-DROP POLICY IF EXISTS "Full Access Services" ON public.services;
-DROP POLICY IF EXISTS "Full Access Skills" ON public.skills;
-DROP POLICY IF EXISTS "Full Access Experience" ON public.experience;
-DROP POLICY IF EXISTS "Full Access Social" ON public.social_links;
-DROP POLICY IF EXISTS "Full Access Media" ON public.media;
-DROP POLICY IF EXISTS "Full Access Settings" ON public.site_settings;
-DROP POLICY IF EXISTS "Full Access Messages" ON public.contact_messages;
-DROP POLICY IF EXISTS "Full Access Testimonials" ON public.testimonials;
-DROP POLICY IF EXISTS "Full Access Blog Posts" ON public.blog_posts;
+-- Clean drop ALL previous policies across the 11 CMS tables (prevents stale/restrictive policies from blocking writes)
+DO $$
+DECLARE
+  pol RECORD;
+BEGIN
+  FOR pol IN
+    SELECT policyname, tablename
+    FROM pg_policies
+    WHERE schemaname = 'public'
+      AND tablename IN (
+        'profiles', 'projects', 'services', 'skills', 'experience',
+        'social_links', 'media', 'site_settings', 'contact_messages', 'testimonials', 'blog_posts'
+      )
+  LOOP
+    EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I', pol.policyname, pol.tablename);
+  END LOOP;
+END $$;
 
-DROP POLICY IF EXISTS "Public Read Profiles" ON public.profiles;
-DROP POLICY IF EXISTS "Public Read Projects" ON public.projects;
-DROP POLICY IF EXISTS "Public Read Published Projects" ON public.projects;
-DROP POLICY IF EXISTS "Public Read Services" ON public.services;
-DROP POLICY IF EXISTS "Public Read Active Services" ON public.services;
-DROP POLICY IF EXISTS "Public Read Skills" ON public.skills;
-DROP POLICY IF EXISTS "Public Read Experience" ON public.experience;
-DROP POLICY IF EXISTS "Public Read Social" ON public.social_links;
-DROP POLICY IF EXISTS "Public Read Active Social" ON public.social_links;
-DROP POLICY IF EXISTS "Public Read Media" ON public.media;
-DROP POLICY IF EXISTS "Public Read Settings" ON public.site_settings;
-DROP POLICY IF EXISTS "Public Read Testimonials" ON public.testimonials;
-DROP POLICY IF EXISTS "Public Read Published Testimonials" ON public.testimonials;
-DROP POLICY IF EXISTS "Public Read Published Blog Posts" ON public.blog_posts;
-DROP POLICY IF EXISTS "Public Read Contact Messages" ON public.contact_messages;
-DROP POLICY IF EXISTS "Public Read Messages" ON public.contact_messages;
-DROP POLICY IF EXISTS "Public Submit Contact Inquiries" ON public.contact_messages;
+-- Ensure baseline table privileges exist alongside RLS policies
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+GRANT SELECT ON public.profiles, public.projects, public.services, public.skills, public.experience, public.social_links, public.media, public.site_settings, public.testimonials, public.blog_posts TO anon, authenticated;
+GRANT INSERT, UPDATE, DELETE ON public.profiles, public.projects, public.services, public.skills, public.experience, public.social_links, public.media, public.site_settings, public.testimonials, public.blog_posts TO authenticated;
+GRANT INSERT ON public.contact_messages TO anon, authenticated;
+GRANT SELECT, UPDATE, DELETE ON public.contact_messages TO authenticated;
+GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;
 
 -- Public Read Policies (Only published / active portfolio records)
 CREATE POLICY "Public Read Profiles" ON public.profiles
@@ -543,80 +538,76 @@ RETURNS BOOLEAN
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
+SET search_path = public, auth
 AS $$
   SELECT (
     auth.role() = 'service_role' OR
     (
       auth.role() = 'authenticated' AND (
         lower(COALESCE(auth.jwt() ->> 'email', '')) IN ('anya.24x7@gmail.com', 'inquiry@anilshrestha11.com.np') OR
+        lower(COALESCE(auth.jwt() ->> 'email', '')) IN (
+          SELECT lower(trim(p.email)) FROM public.profiles p WHERE p.email IS NOT NULL AND trim(p.email) <> ''
+        ) OR
         auth.jwt() -> 'app_metadata' ->> 'role' = 'admin'
       )
     )
   );
 $$;
 
--- Admin Write / Management Policies across all 10 tables
-DROP POLICY IF EXISTS "Admin Manage Profiles" ON public.profiles;
+REVOKE ALL ON FUNCTION public.is_admin() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.is_admin() TO authenticated, anon, service_role;
+
+-- Admin Write / Management Policies across all 11 tables
 CREATE POLICY "Admin Manage Profiles" ON public.profiles
   FOR ALL TO authenticated
   USING (public.is_admin())
   WITH CHECK (public.is_admin());
 
-DROP POLICY IF EXISTS "Admin Manage Projects" ON public.projects;
 CREATE POLICY "Admin Manage Projects" ON public.projects
   FOR ALL TO authenticated
   USING (public.is_admin())
   WITH CHECK (public.is_admin());
 
-DROP POLICY IF EXISTS "Admin Manage Services" ON public.services;
 CREATE POLICY "Admin Manage Services" ON public.services
   FOR ALL TO authenticated
   USING (public.is_admin())
   WITH CHECK (public.is_admin());
 
-DROP POLICY IF EXISTS "Admin Manage Skills" ON public.skills;
 CREATE POLICY "Admin Manage Skills" ON public.skills
   FOR ALL TO authenticated
   USING (public.is_admin())
   WITH CHECK (public.is_admin());
 
-DROP POLICY IF EXISTS "Admin Manage Experience" ON public.experience;
 CREATE POLICY "Admin Manage Experience" ON public.experience
   FOR ALL TO authenticated
   USING (public.is_admin())
   WITH CHECK (public.is_admin());
 
-DROP POLICY IF EXISTS "Admin Manage Social" ON public.social_links;
 CREATE POLICY "Admin Manage Social" ON public.social_links
   FOR ALL TO authenticated
   USING (public.is_admin())
   WITH CHECK (public.is_admin());
 
-DROP POLICY IF EXISTS "Admin Manage Media" ON public.media;
 CREATE POLICY "Admin Manage Media" ON public.media
   FOR ALL TO authenticated
   USING (public.is_admin())
   WITH CHECK (public.is_admin());
 
-DROP POLICY IF EXISTS "Admin Manage Settings" ON public.site_settings;
 CREATE POLICY "Admin Manage Settings" ON public.site_settings
   FOR ALL TO authenticated
   USING (public.is_admin())
   WITH CHECK (public.is_admin());
 
-DROP POLICY IF EXISTS "Admin Manage Inquiries" ON public.contact_messages;
 CREATE POLICY "Admin Manage Inquiries" ON public.contact_messages
   FOR ALL TO authenticated
   USING (public.is_admin())
   WITH CHECK (public.is_admin());
 
-DROP POLICY IF EXISTS "Admin Manage Testimonials" ON public.testimonials;
 CREATE POLICY "Admin Manage Testimonials" ON public.testimonials
   FOR ALL TO authenticated
   USING (public.is_admin())
   WITH CHECK (public.is_admin());
 
-DROP POLICY IF EXISTS "Admin Manage Blog Posts" ON public.blog_posts;
 CREATE POLICY "Admin Manage Blog Posts" ON public.blog_posts
   FOR ALL TO authenticated
   USING (public.is_admin())

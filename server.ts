@@ -51,34 +51,101 @@ function sanitizeSupabaseUrl(raw?: string): string {
   return match ? match[0] : raw.replace(/[\]\)\(\[].*$/, '').trim();
 }
 
+function cleanEnvSecret(raw?: string): string {
+  if (!raw) return '';
+  const trimmed = raw.trim();
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
+type SupabaseKeyRole = 'service_role' | 'anon' | 'missing' | 'invalid';
+
+function inspectSupabaseKeyRole(rawKey?: string): SupabaseKeyRole {
+  const key = cleanEnvSecret(rawKey);
+  if (!key) return 'missing';
+  if (key.startsWith('sb_secret_')) return 'service_role';
+  if (key.startsWith('sb_publishable_')) return 'anon';
+  const parts = key.split('.');
+  if (parts.length === 3) {
+    try {
+      const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+      const payload = JSON.parse(Buffer.from(padded, 'base64').toString('utf8'));
+      if (payload?.role === 'service_role') return 'service_role';
+      if (payload?.role === 'anon' || payload?.role === 'authenticated') return 'anon';
+    } catch {
+      return 'invalid';
+    }
+  }
+  return 'invalid';
+}
+
 const supabaseUrl = sanitizeSupabaseUrl(
-  process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL
+  cleanEnvSecret(process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL)
 );
-const supabaseAnonKey = (
-  process.env.SUPABASE_ANON_KEY ||
-  process.env.VITE_SUPABASE_ANON_KEY ||
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZra3JiaGxqZ2tua2FiYW5mYWd0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE0NDk0NjYsImV4cCI6MjEwNzAyNTQ2Nn0.wIYf-wxEKRfOTQ7RHfuI2BEj3VvVkNgpIKEd2W04COQ'
-).trim();
-const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+const supabaseAnonKey =
+  cleanEnvSecret(process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY) ||
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZra3JiaGxqZ2tua2FiYW5mYWd0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE0NDk0NjYsImV4cCI6MjEwNzAyNTQ2Nn0.wIYf-wxEKRfOTQ7RHfuI2BEj3VvVkNgpIKEd2W04COQ';
+const rawServiceRoleKey = cleanEnvSecret(process.env.SUPABASE_SERVICE_ROLE_KEY);
+const serviceRoleKeyRole = inspectSupabaseKeyRole(rawServiceRoleKey);
+const hasServiceRoleKeyFormat = serviceRoleKeyRole === 'service_role';
+const serviceRoleKey = hasServiceRoleKeyFormat ? rawServiceRoleKey : '';
 const supabaseKey = serviceRoleKey || supabaseAnonKey;
 
 let supabase: SupabaseClient | null = null;
+let serviceRoleVerifiedCache: { checkedAt: number; verified: boolean } | null = null;
+
 if (supabaseUrl && supabaseKey) {
   try {
     supabase = createClient(supabaseUrl, supabaseKey, {
       auth: { persistSession: false },
     });
-    console.log(
-      `[Server] Supabase client initialized (${serviceRoleKey ? 'service_role' : 'anon+jwt'} mode) with endpoint:`,
-      supabaseUrl
-    );
+    if (rawServiceRoleKey && !hasServiceRoleKeyFormat) {
+      console.warn(
+        `[Server] SUPABASE_SERVICE_ROLE_KEY detected with unexpected role "${serviceRoleKeyRole}". Falling back to admin JWT forwarding.`
+      );
+    } else {
+      console.log(
+        `[Server] Supabase client initialized (${hasServiceRoleKeyFormat ? 'service_role' : 'anon+jwt'} mode) with endpoint:`,
+        supabaseUrl
+      );
+    }
   } catch (err) {
     console.warn('[Server] Supabase init warning:', err);
   }
 }
 
+async function verifyServiceRoleAccess(forceRefresh = false): Promise<boolean> {
+  if (!hasServiceRoleKeyFormat || !supabase) return false;
+  const now = Date.now();
+  if (!forceRefresh && serviceRoleVerifiedCache && now - serviceRoleVerifiedCache.checkedAt < 60_000) {
+    return serviceRoleVerifiedCache.verified;
+  }
+  try {
+    const { error } = await supabase.auth.admin.listUsers({ page: 1, perPage: 1 });
+    const verified = !error;
+    serviceRoleVerifiedCache = { checkedAt: now, verified };
+    if (!verified) {
+      console.warn('[Server] SUPABASE_SERVICE_ROLE_KEY runtime verification failed; using admin JWT forwarding.');
+    }
+    return verified;
+  } catch {
+    serviceRoleVerifiedCache = { checkedAt: now, verified: false };
+    return false;
+  }
+}
+
 function getScopedSupabase(token: string): SupabaseClient {
-  if (serviceRoleKey && supabase) return supabase;
+  const canUseServiceRole =
+    hasServiceRoleKeyFormat &&
+    supabase &&
+    (serviceRoleVerifiedCache === null || serviceRoleVerifiedCache.verified);
+  if (canUseServiceRole && supabase) return supabase;
   return createClient(supabaseUrl, supabaseAnonKey, {
     global: {
       headers: {
@@ -126,6 +193,7 @@ export async function authenticateAdmin(req: Request, res: Response, next: NextF
   }
 
   try {
+    await verifyServiceRoleAccess();
     const { data: { user }, error } = await supabase.auth.getUser(token);
     if (error || !user) {
       return res.status(401).json({ success: false, error: 'Session expired or invalid. Please sign in again.' });
@@ -722,8 +790,8 @@ async function startServer() {
     next();
   });
 
-  app.use(express.json({ limit: '20mb' }));
-  app.use(express.urlencoded({ extended: true, limit: '20mb' }));
+  app.use(express.json({ limit: '50mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
   // API Route: Status check
   app.get('/api/status', async (_req: Request, res: Response) => {
@@ -732,6 +800,7 @@ async function startServer() {
     }
     try {
       const [
+        serviceRoleVerified,
         projRes,
         srvRes,
         skRes,
@@ -741,6 +810,7 @@ async function startServer() {
         blogRes,
         settRes,
       ] = await Promise.all([
+        verifyServiceRoleAccess(),
         supabase.from('projects').select('*', { count: 'exact', head: true }).eq('published', true),
         supabase.from('services').select('*', { count: 'exact', head: true }).eq('active', true),
         supabase.from('skills').select('*', { count: 'exact', head: true }),
@@ -764,7 +834,9 @@ async function startServer() {
         connected: true,
         backend: 'express',
         supabaseUrl,
-        writeMode: serviceRoleKey ? 'service_role' : 'admin_jwt_rls',
+        writeMode: serviceRoleVerified ? 'service_role' : 'admin_jwt_rls',
+        serviceRoleKeyRole,
+        serviceRoleVerified,
         schemaReady,
         counts: {
           projects: projRes.count || 0,
@@ -788,6 +860,7 @@ async function startServer() {
     }
     const db = getAdminDb(req);
     try {
+      const serviceRoleVerified = await verifyServiceRoleAccess(true);
       const tables = [
         'profiles',
         'projects',
@@ -821,12 +894,14 @@ async function startServer() {
       return res.json({
         connected: true,
         supabaseUrl,
-        authMode: serviceRoleKey ? 'service_role' : 'jwt_forwarded',
-        serviceRoleConfigured: Boolean(serviceRoleKey),
+        authMode: serviceRoleVerified ? 'service_role' : 'jwt_forwarded',
+        serviceRoleConfigured: serviceRoleVerified,
+        serviceRoleKeyRole,
+        serviceRoleVerified,
         envFlags: {
           hasSupabaseUrl: Boolean(process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL),
           hasAnonKey: Boolean(process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY),
-          hasServiceRoleKey: Boolean(serviceRoleKey),
+          hasServiceRoleKey: Boolean(rawServiceRoleKey),
           hasAdminEmail: Boolean(process.env.ADMIN_EMAIL),
         },
         extendedSettingsColumnReady: !extColErr,
@@ -1728,9 +1803,14 @@ async function startServer() {
       }
 
       if (errors.length > 0) {
-        return res.status(400).json({
+        const joined = errors.join(' | ');
+        const rlsBlocked = /row-level security|permission denied|42501/i.test(joined);
+        return res.status(rlsBlocked ? 403 : 400).json({
           success: false,
-          error: `Some tables failed to sync: ${errors.join(' | ')}`,
+          rlsBlocked,
+          error: rlsBlocked
+            ? `Supabase RLS blocked write access (${joined}). Ensure SUPABASE_SERVICE_ROLE_KEY is set to your valid service_role secret (currently: ${serviceRoleKeyRole}) OR run the Master Migration SQL in Supabase.`
+            : `Some tables failed to sync: ${joined}`,
           failedTables: errors,
         });
       }
@@ -2023,7 +2103,18 @@ Sitemap: https://anilshrestha11.com.np/sitemap.xml
 
   // 404 handler for unmatched API routes (prevents SPA HTML fallback for API endpoints)
   app.all('/api/*', (_req: Request, res: Response) => {
-    return res.status(404).json({ error: 'API endpoint not found' });
+    return res.status(404).json({ success: false, error: 'API endpoint not found' });
+  });
+
+  // Structured JSON error handler for API requests (e.g., payload limits, malformed JSON)
+  app.use('/api', (err: any, _req: Request, res: Response, _next: NextFunction) => {
+    const status = typeof err?.status === 'number' ? err.status : typeof err?.statusCode === 'number' ? err.statusCode : 500;
+    const message =
+      status === 413
+        ? 'Sync payload exceeds upload size limit. Try uploading large media files individually instead of inline.'
+        : err?.message || 'Internal server error';
+    console.error(`[Server] API middleware error (${status}):`, message);
+    return res.status(status).json({ success: false, error: message });
   });
 
   // Mount Vite or serve static assets
