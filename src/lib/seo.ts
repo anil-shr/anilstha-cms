@@ -7,7 +7,7 @@ export interface SEOConfig {
   ogType?: 'website' | 'article' | 'profile';
   ogImage?: string;
   noindex?: boolean;
-  jsonLd?: Record<string, any>;
+  jsonLd?: Record<string, any> | Record<string, any>[];
 }
 
 export const SITE_DOMAIN = 'https://anilshrestha11.com.np';
@@ -68,7 +68,18 @@ export const updateSEO = (config: SEOConfig) => {
     setMetaTag('twitter:image', config.ogImage, false);
   }
 
-  // JSON-LD structured data
+  // RSS autodiscovery link
+  let rssLink = document.querySelector('link[rel="alternate"][type="application/rss+xml"]');
+  if (!rssLink) {
+    rssLink = document.createElement('link');
+    rssLink.setAttribute('rel', 'alternate');
+    rssLink.setAttribute('type', 'application/rss+xml');
+    rssLink.setAttribute('title', 'Anil Shrestha Blog RSS');
+    rssLink.setAttribute('href', `${SITE_DOMAIN}/rss.xml`);
+    document.head.appendChild(rssLink);
+  }
+
+  // JSON-LD structured data (supports single object or array of schemas)
   let jsonLdScript = document.getElementById('seo-json-ld');
   if (config.jsonLd) {
     if (!jsonLdScript) {
@@ -189,6 +200,11 @@ export const updateSEOByRoute = (
     '/blog': {
       title: 'Blog, News & Creative Tips — Anil Shrestha',
       description: 'Design news, practical branding workflows, typography insights, print pre-press checklists, and studio tutorials by Anil Shrestha.',
+      ogType: 'website',
+    },
+    '/blog/search': {
+      title: 'Search Design Articles — Anil Shrestha Blog',
+      description: 'Search across branding, UI/UX, typography, print production, and creative studio notes by Anil Shrestha.',
       ogType: 'website',
     },
     '/contact': {

@@ -162,27 +162,208 @@ export interface ArcadeToolItem {
   sort_order: number;
 }
 
+export type BlogPostStatus = 'draft' | 'published' | 'scheduled' | 'archived';
+
+export type BlogCalloutVariant = 'tip' | 'note' | 'warning' | 'info' | 'important';
+
+export type BlogBlockType =
+  | 'heading'
+  | 'paragraph'
+  | 'list'
+  | 'blockquote'
+  | 'callout'
+  | 'code'
+  | 'table'
+  | 'divider'
+  | 'image'
+  | 'gallery'
+  | 'video'
+  | 'comparison'
+  | 'cta'
+  | 'accordion'
+  | 'tabs'
+  | 'file_download'
+  | 'footnote';
+
+export interface BlogGalleryImage {
+  url: string;
+  alt?: string;
+  caption?: string;
+  credit?: string;
+  focalPoint?: string;
+}
+
+export interface BlogBlock {
+  id: string;
+  type: BlogBlockType;
+  align?: 'left' | 'center' | 'right';
+  // Heading / Paragraph / Quote / Callout
+  level?: 1 | 2 | 3 | 4 | 5 | 6;
+  text?: string;
+  citation?: string;
+  variant?: BlogCalloutVariant;
+  title?: string;
+  // List
+  listStyle?: 'unordered' | 'ordered' | 'checklist';
+  items?: string[];
+  // Code
+  language?: string;
+  filename?: string;
+  code?: string;
+  // Table
+  headers?: string[];
+  rows?: string[][];
+  // Image
+  url?: string;
+  alt?: string;
+  caption?: string;
+  credit?: string;
+  width?: 'standard' | 'wide' | 'full';
+  aspectRatio?: 'auto' | '16/9' | '4/3' | '1/1' | '3/2';
+  focalPoint?: string;
+  // Gallery
+  galleryLayout?: 'grid' | 'masonry';
+  columns?: 2 | 3;
+  images?: BlogGalleryImage[];
+  // Video
+  videoUrl?: string;
+  // Before/After Comparison
+  beforeUrl?: string;
+  afterUrl?: string;
+  beforeLabel?: string;
+  afterLabel?: string;
+  // CTA
+  buttonLabel?: string;
+  buttonUrl?: string;
+  ctaStyle?: 'primary' | 'outline';
+  // Accordion / Tabs
+  sections?: { title: string; body: string }[];
+  // File download
+  fileSize?: string;
+  fileDescription?: string;
+  // Footnote
+  footnoteId?: string;
+}
+
 export interface BlogPost {
   id: string;
   title: string;
+  subtitle?: string;
   slug: string;
   excerpt: string;
   content: string;
+  content_blocks?: BlogBlock[];
+  editor_mode?: 'visual' | 'markdown';
   category: string;
+  category_slug?: string;
   tags: string[];
   cover_image_url?: string;
+  cover_image_caption?: string;
+  cover_image_credit?: string;
+  cover_focal_point?: string;
   alt_text?: string;
   author_name: string;
+  author_slug?: string;
+  author_bio?: string;
+  author_avatar_url?: string;
   reading_time: number;
+  word_count?: number;
   featured: boolean;
   published: boolean;
+  status?: BlogPostStatus;
   published_at?: string;
+  scheduled_at?: string;
+  archived_at?: string;
+  deleted_at?: string | null;
   sort_order: number;
   seo_title?: string;
   seo_description?: string;
+  canonical_url?: string;
   og_image_url?: string;
+  social_title?: string;
+  social_description?: string;
+  comments_enabled?: boolean;
+  views_count?: number;
+  previous_slugs?: string[];
   created_at?: string;
   updated_at?: string;
+}
+
+export interface BlogCategory {
+  id: string;
+  name: string;
+  slug: string;
+  description?: string;
+  color?: string;
+  sort_order: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface BlogTag {
+  id: string;
+  name: string;
+  slug: string;
+  description?: string;
+  created_at?: string;
+}
+
+export interface BlogPostTag {
+  post_id: string;
+  tag_id: string;
+  created_at?: string;
+}
+
+export interface BlogMediaItem {
+  id: string;
+  filename: string;
+  original_name: string;
+  url: string;
+  storage_path?: string;
+  file_size: number;
+  mime_type: string;
+  width?: number;
+  height?: number;
+  aspect_ratio?: string;
+  focal_point?: string;
+  alt_text?: string;
+  caption?: string;
+  credit?: string;
+  folder: string;
+  used_in_post_ids?: string[];
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface BlogRevision {
+  id: string;
+  post_id: string;
+  title: string;
+  subtitle?: string;
+  excerpt?: string;
+  content: string;
+  content_blocks?: BlogBlock[];
+  status: BlogPostStatus;
+  revision_note?: string;
+  author_name?: string;
+  created_at: string;
+}
+
+export interface BlogComment {
+  id: string;
+  post_id: string;
+  author_name: string;
+  author_email?: string;
+  body: string;
+  approved: boolean;
+  created_at: string;
+}
+
+export interface BlogBookmark {
+  id: string;
+  post_id: string;
+  visitor_key: string;
+  created_at: string;
 }
 
 export interface NavItemConfig {

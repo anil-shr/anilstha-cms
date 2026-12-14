@@ -30,6 +30,7 @@ import { RobotsPage } from './pages/public/RobotsPage';
 import { ResumePage } from './pages/public/ResumePage';
 import { BlogPage } from './pages/public/BlogPage';
 import { BlogPostDetailPage } from './pages/public/BlogPostDetailPage';
+import { RssPage } from './pages/public/RssPage';
 
 // Admin Pages
 import { AdminLoginPage } from './pages/admin/AdminLoginPage';
@@ -162,6 +163,9 @@ export default function App() {
   if (normalizedPath === '/sitemap.xml') {
     return <SitemapPage />;
   }
+  if (normalizedPath === '/rss.xml') {
+    return <RssPage />;
+  }
   if (normalizedPath === '/robots.txt') {
     return <RobotsPage />;
   }
@@ -181,7 +185,15 @@ export default function App() {
     if (normalizedPath === '/about') return <AboutPage />;
     if (normalizedPath === '/work') return <WorkPage />;
     if (normalizedPath.startsWith('/work/')) return <ProjectDetailPage />;
-    if (normalizedPath === '/blog') return <BlogPage />;
+    if (
+      normalizedPath === '/blog' ||
+      normalizedPath === '/blog/search' ||
+      normalizedPath.startsWith('/blog/category/') ||
+      normalizedPath.startsWith('/blog/tag/') ||
+      normalizedPath.startsWith('/blog/author/')
+    ) {
+      return <BlogPage />;
+    }
     if (normalizedPath.startsWith('/blog/')) return <BlogPostDetailPage />;
     if (normalizedPath === '/services') return <ServicesPage />;
     if (normalizedPath === '/skills') return <SkillsPage />;

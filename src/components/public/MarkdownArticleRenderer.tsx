@@ -1,10 +1,25 @@
-import React, { useState } from 'react';
-import { Lightbulb, Info, AlertTriangle, Sparkles, Copy, Check } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Link2, CheckSquare, Square, Quote } from 'lucide-react';
+import type { BlogBlock } from '../../types/database';
+import { markdownToBlocks, sanitizeSafeArticleUrl } from '../../lib/blogContent';
+import {
+  BlogAccordionBlock,
+  BlogCalloutBox,
+  BlogCodeBlock,
+  BlogCtaBlock,
+  BlogDownloadBlock,
+  BlogGalleryBlock,
+  BlogLightbox,
+  BlogTabsBlock,
+  BlogVideoEmbed,
+  BeforeAfterComparison,
+  type LightboxImageItem,
+} from './BlogInteractiveBlocks';
 
 export interface TocHeading {
   id: string;
   text: string;
-  level: 2 | 3;
+  level: 1 | 2 | 3;
 }
 
 export function slugifyHeading(text: string): string {
@@ -16,53 +31,33 @@ export function slugifyHeading(text: string): string {
     .replace(/-+/g, '-');
 }
 
-export function sanitizeSafeArticleUrl(raw?: string | null): string | null {
-  if (!raw || typeof raw !== 'string') return null;
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  if (
-    trimmed.startsWith('https://') ||
-    trimmed.startsWith('http://') ||
-    trimmed.startsWith('/') ||
-    trimmed.startsWith('#') ||
-    trimmed.startsWith('data:image/')
-  ) {
-    return trimmed;
-  }
-  return null;
-}
+export { sanitizeSafeArticleUrl };
 
-export function extractArticleHeadings(markdown: string): TocHeading[] {
-  const lines = (markdown || '').split('\n');
+export function extractArticleHeadings(markdown: string, blocks?: BlogBlock[]): TocHeading[] {
+  const sourceBlocks = Array.isArray(blocks) && blocks.length > 0 ? blocks : markdownToBlocks(markdown || '');
   const headings: TocHeading[] = [];
-  let inCode = false;
   const seen = new Map<string, number>();
 
-  for (const rawLine of lines) {
-    const line = rawLine.trim();
-    if (line.startsWith('```')) {
-      inCode = !inCode;
-      continue;
-    }
-    if (inCode) continue;
-
-    const match = line.match(/^(#{2,3})\s+(.+)$/);
-    if (match) {
-      const level = match[1].length === 2 ? 2 : 3;
-      const text = match[2].replace(/[*_`]/g, '').trim();
-      const baseId = slugifyHeading(text) || 'section';
-      const count = seen.get(baseId) || 0;
-      seen.set(baseId, count + 1);
-      const id = count === 0 ? baseId : `${baseId}-${count}`;
-      headings.push({ id, text, level });
+  for (const blk of sourceBlocks) {
+    if (blk.type === 'heading' && blk.text) {
+      const lvl = blk.level || 2;
+      if (lvl <= 3) {
+        const plainText = blk.text.replace(/[*_`~]/g, '').replace(/<\/?u>/gi, '').trim();
+        const baseId = slugifyHeading(plainText) || 'section';
+        const count = seen.get(baseId) || 0;
+        seen.set(baseId, count + 1);
+        const id = count === 0 ? baseId : `${baseId}-${count}`;
+        headings.push({ id, text: plainText, level: lvl as 1 | 2 | 3 });
+      }
     }
   }
   return headings;
 }
 
-function renderInlineNodes(text: string, keyPrefix: string): React.ReactNode[] {
+export function renderInlineNodes(text: string, keyPrefix: string): React.ReactNode[] {
   const nodes: React.ReactNode[] = [];
-  const tokenRegex = /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/g;
+  const tokenRegex =
+    /(\*\*[^*]+\*\*|\*[^*]+\*|~~[^~]+~~|<u>[^<]+<\/u>|`[^`]+`|\[\^[^\]]+\]|\[[^\]]+\]\([^)]+\))/g;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
   let tokenIdx = 0;
@@ -86,6 +81,18 @@ function renderInlineNodes(text: string, keyPrefix: string): React.ReactNode[] {
           {token.slice(1, -1)}
         </em>
       );
+    } else if (token.startsWith('~~') && token.endsWith('~~')) {
+      nodes.push(
+        <del key={k} className="line-through text-slate-400 dark:text-slate-500">
+          {token.slice(2, -2)}
+        </del>
+      );
+    } else if (token.toLowerCase().startsWith('<u>') && token.toLowerCase().endsWith('</u>')) {
+      nodes.push(
+        <span key={k} className="underline underline-offset-4 decoration-slate-400 dark:decoration-slate-500">
+          {token.slice(3, -4)}
+        </span>
+      );
     } else if (token.startsWith('`') && token.endsWith('`')) {
       nodes.push(
         <code
@@ -94,6 +101,18 @@ function renderInlineNodes(text: string, keyPrefix: string): React.ReactNode[] {
         >
           {token.slice(1, -1)}
         </code>
+      );
+    } else if (token.startsWith('[^') && token.endsWith(']')) {
+      const fnId = token.slice(2, -1);
+      nodes.push(
+        <a
+          key={k}
+          href={`#fn-${slugifyHeading(fnId)}`}
+          id={`fnref-${slugifyHeading(fnId)}`}
+          className="ml-0.5 text-[11px] font-mono font-semibold text-blue-600 dark:text-sky-400 align-super hover:underline"
+        >
+          [{fnId}]
+        </a>
       );
     } else if (token.startsWith('[')) {
       const linkMatch = token.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
@@ -129,270 +148,417 @@ function renderInlineNodes(text: string, keyPrefix: string): React.ReactNode[] {
   return nodes;
 }
 
-const CodeBlock: React.FC<{ language: string; code: string }> = ({ language, code }) => {
-  const [copied, setCopied] = useState(false);
+const alignClass = (align?: 'left' | 'center' | 'right') =>
+  align === 'center' ? 'text-center' : align === 'right' ? 'text-right' : 'text-left';
 
-  const handleCopy = () => {
-    navigator.clipboard?.writeText(code).catch(() => {});
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
-  return (
-    <div className="my-6 rounded-xl overflow-hidden border border-slate-200 dark:border-white/10 bg-slate-950 text-slate-100 shadow-sm">
-      <div className="px-4 py-2 bg-slate-900 border-b border-white/10 flex items-center justify-between text-[11px] font-mono text-slate-400">
-        <span className="uppercase tracking-wider">{language || 'code'}</span>
-        <button
-          type="button"
-          onClick={handleCopy}
-          className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md hover:bg-white/10 text-slate-300 transition-colors cursor-pointer"
-        >
-          {copied ? (
-            <>
-              <Check className="w-3.5 h-3.5 text-emerald-400" />
-              <span className="text-emerald-400">Copied</span>
-            </>
-          ) : (
-            <>
-              <Copy className="w-3.5 h-3.5" />
-              <span>Copy</span>
-            </>
-          )}
-        </button>
-      </div>
-      <pre className="p-4 overflow-x-auto text-xs sm:text-sm font-mono leading-relaxed">
-        <code>{code}</code>
-      </pre>
-    </div>
-  );
+const aspectClass = (ratio?: BlogBlock['aspectRatio']) => {
+  if (ratio === '16/9') return 'aspect-video';
+  if (ratio === '4/3') return 'aspect-[4/3]';
+  if (ratio === '1/1') return 'aspect-square';
+  if (ratio === '3/2') return 'aspect-[3/2]';
+  return '';
 };
 
-export const MarkdownArticleRenderer: React.FC<{ content: string }> = ({ content }) => {
-  const lines = (content || '').split('\n');
-  const elements: React.ReactNode[] = [];
+export const MarkdownArticleRenderer: React.FC<{
+  content?: string;
+  blocks?: BlogBlock[];
+}> = ({ content = '', blocks }) => {
+  const [lightboxState, setLightboxState] = useState<{
+    items: LightboxImageItem[];
+    index: number;
+  } | null>(null);
+
+  const resolvedBlocks = useMemo(() => {
+    if (Array.isArray(blocks) && blocks.length > 0) return blocks;
+    return markdownToBlocks(content || '');
+  }, [blocks, content]);
+
   const headingSeen = new Map<string, number>();
+  const footnotes: BlogBlock[] = [];
+  const rendered: React.ReactNode[] = [];
 
-  let i = 0;
-  let blockIdx = 0;
+  resolvedBlocks.forEach((blk, idx) => {
+    const k = blk.id || `blk-${idx}`;
 
-  while (i < lines.length) {
-    const rawLine = lines[i];
-    const trimmed = rawLine.trim();
-
-    if (!trimmed) {
-      i++;
-      continue;
+    if (blk.type === 'footnote') {
+      footnotes.push(blk);
+      return;
     }
 
-    // Fenced code block
-    if (trimmed.startsWith('```')) {
-      const lang = trimmed.slice(3).trim();
-      const codeLines: string[] = [];
-      i++;
-      while (i < lines.length && !lines[i].trim().startsWith('```')) {
-        codeLines.push(lines[i]);
-        i++;
-      }
-      i++; // skip closing ```
-      elements.push(<CodeBlock key={`b-${blockIdx++}`} language={lang} code={codeLines.join('\n')} />);
-      continue;
-    }
-
-    // Horizontal Rule
-    if (/^(-{3,}|\*{3,})$/.test(trimmed)) {
-      elements.push(
-        <hr key={`b-${blockIdx++}`} className="my-8 border-slate-200 dark:border-white/10" />
-      );
-      i++;
-      continue;
-    }
-
-    // Heading
-    const headingMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
-    if (headingMatch) {
-      const level = headingMatch[1].length;
-      const rawText = headingMatch[2];
-      const plainText = rawText.replace(/[*_`]/g, '').trim();
+    if (blk.type === 'heading') {
+      const level = blk.level || 2;
+      const rawText = blk.text || '';
+      const plainText = rawText.replace(/[*_`~]/g, '').replace(/<\/?u>/gi, '').trim();
       const baseId = slugifyHeading(plainText) || 'section';
       const count = headingSeen.get(baseId) || 0;
       headingSeen.set(baseId, count + 1);
       const id = count === 0 ? baseId : `${baseId}-${count}`;
-      const k = `b-${blockIdx++}`;
 
-      if (level === 1) {
-        elements.push(
-          <h2 id={id} key={k} className="scroll-mt-24 text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white tracking-tight mt-8 mb-3">
-            {renderInlineNodes(rawText, k)}
-          </h2>
-        );
-      } else if (level === 2) {
-        elements.push(
-          <h2 id={id} key={k} className="scroll-mt-24 text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight mt-8 mb-3">
-            {renderInlineNodes(rawText, k)}
-          </h2>
-        );
-      } else if (level === 3) {
-        elements.push(
-          <h3 id={id} key={k} className="scroll-mt-24 text-lg sm:text-xl font-bold text-slate-900 dark:text-white mt-6 mb-2.5">
-            {renderInlineNodes(rawText, k)}
-          </h3>
-        );
-      } else {
-        elements.push(
-          <h4 id={id} key={k} className="scroll-mt-24 text-base font-bold text-slate-900 dark:text-white mt-5 mb-2">
-            {renderInlineNodes(rawText, k)}
-          </h4>
-        );
-      }
-      i++;
-      continue;
+      const sizeClass =
+        level === 1
+          ? 'text-2xl sm:text-3xl font-bold mt-10 mb-4'
+          : level === 2
+          ? 'text-xl sm:text-2xl font-bold mt-9 mb-3.5'
+          : level === 3
+          ? 'text-lg sm:text-xl font-bold mt-7 mb-2.5'
+          : level === 4
+          ? 'text-base sm:text-lg font-bold mt-6 mb-2'
+          : 'text-sm sm:text-base font-bold uppercase tracking-wide mt-5 mb-2';
+
+      const Tag = (`h${Math.max(1, Math.min(6, level))}` as unknown) as React.ElementType;
+      rendered.push(
+        <Tag
+          id={id}
+          key={k}
+          className={`group scroll-mt-24 text-slate-950 dark:text-white tracking-tight ${sizeClass} ${alignClass(
+            blk.align
+          )}`}
+        >
+          <a href={`#${id}`} className="inline-flex items-center gap-2 hover:text-blue-600 dark:hover:text-sky-400 transition-colors">
+            <span>{renderInlineNodes(rawText, k)}</span>
+            <Link2 size={14} className="opacity-0 group-hover:opacity-60 transition-opacity shrink-0" />
+          </a>
+        </Tag>
+      );
+      return;
     }
 
-    // Standalone image ![alt](src)
-    const imgMatch = trimmed.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
-    if (imgMatch) {
-      const safeSrc = sanitizeSafeArticleUrl(imgMatch[2]);
-      if (safeSrc) {
-        elements.push(
-          <figure key={`b-${blockIdx++}`} className="my-6 space-y-2">
-            <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-black/30">
-              <img
-                src={safeSrc}
-                alt={imgMatch[1] || 'Article illustration'}
-                className="w-full h-auto max-h-[540px] object-cover"
-                loading="lazy"
-              />
-            </div>
-            {imgMatch[1] && (
-              <figcaption className="text-xs text-slate-500 dark:text-slate-400 text-center">
-                {imgMatch[1]}
-              </figcaption>
-            )}
-          </figure>
-        );
-      }
-      i++;
-      continue;
+    if (blk.type === 'paragraph') {
+      rendered.push(
+        <p
+          key={k}
+          className={`my-4 text-slate-700 dark:text-slate-300 text-[16px] leading-[1.8] whitespace-pre-line ${alignClass(
+            blk.align
+          )}`}
+        >
+          {renderInlineNodes(blk.text || '', k)}
+        </p>
+      );
+      return;
     }
 
-    // Blockquote & GitHub-style Callouts (> [!TIP], > [!NOTE], > [!WARNING], > [!IMPORTANT])
-    if (trimmed.startsWith('>')) {
-      const quoteLines: string[] = [];
-      while (i < lines.length && lines[i].trim().startsWith('>')) {
-        quoteLines.push(lines[i].trim().replace(/^>\s?/, ''));
-        i++;
-      }
-      const firstLine = quoteLines[0] || '';
-      const calloutMatch = firstLine.match(/^\[!(TIP|NOTE|WARNING|IMPORTANT)\]\s*(.*)$/i);
-      const k = `b-${blockIdx++}`;
-
-      if (calloutMatch) {
-        const variant = calloutMatch[1].toUpperCase();
-        const rest = [calloutMatch[2], ...quoteLines.slice(1)].filter(Boolean).join(' ');
-        const styleMap: Record<string, { box: string; title: string; icon: React.ReactNode }> = {
-          TIP: {
-            box: 'bg-emerald-50/80 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-700/50 text-emerald-950 dark:text-emerald-100',
-            title: 'Pro Tip',
-            icon: <Lightbulb className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />,
-          },
-          NOTE: {
-            box: 'bg-blue-50/80 dark:bg-blue-950/30 border-blue-300 dark:border-blue-700/50 text-blue-950 dark:text-blue-100',
-            title: 'Studio Note',
-            icon: <Info className="w-4 h-4 text-blue-600 dark:text-sky-400 shrink-0" />,
-          },
-          WARNING: {
-            box: 'bg-amber-50/80 dark:bg-amber-950/30 border-amber-300 dark:border-amber-700/50 text-amber-950 dark:text-amber-100',
-            title: 'Watch Out',
-            icon: <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />,
-          },
-          IMPORTANT: {
-            box: 'bg-violet-50/80 dark:bg-violet-950/30 border-violet-300 dark:border-violet-700/50 text-violet-950 dark:text-violet-100',
-            title: 'Key Takeaway',
-            icon: <Sparkles className="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0" />,
-          },
-        };
-        const cfg = styleMap[variant] || styleMap.NOTE;
-        elements.push(
-          <div key={k} className={`my-6 p-4 rounded-xl border ${cfg.box} space-y-1.5`}>
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider">
-              {cfg.icon}
-              <span>{cfg.title}</span>
-            </div>
-            <p className="text-sm leading-relaxed">{renderInlineNodes(rest, k)}</p>
-          </div>
+    if (blk.type === 'list') {
+      const items = Array.isArray(blk.items) ? blk.items : [];
+      if (blk.listStyle === 'checklist') {
+        rendered.push(
+          <ul key={k} className="my-5 space-y-2.5">
+            {items.map((raw, i) => {
+              const isNested = raw.startsWith('  ');
+              const clean = raw.trim();
+              const checked = /^\[[xX]\]\s/.test(clean);
+              const label = clean.replace(/^\[[ xX]\]\s*/, '');
+              return (
+                <li
+                  key={`${k}-${i}`}
+                  className={`flex items-start gap-2.5 text-[15px] leading-relaxed text-slate-700 dark:text-slate-300 ${
+                    isNested ? 'ml-6' : ''
+                  }`}
+                >
+                  {checked ? (
+                    <CheckSquare size={17} className="mt-1 shrink-0 text-blue-600 dark:text-sky-400" />
+                  ) : (
+                    <Square size={17} className="mt-1 shrink-0 text-slate-400 dark:text-slate-500" />
+                  )}
+                  <span className={checked ? 'line-through text-slate-400 dark:text-slate-500' : ''}>
+                    {renderInlineNodes(label, `${k}-${i}`)}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
         );
-      } else {
-        elements.push(
-          <blockquote
+      } else if (blk.listStyle === 'ordered') {
+        rendered.push(
+          <ol
             key={k}
-            className="my-6 pl-4 border-l-2 border-blue-500 dark:border-sky-400 text-slate-700 dark:text-slate-300 italic text-base leading-relaxed"
+            className="my-5 pl-6 space-y-2 list-decimal text-slate-700 dark:text-slate-300 text-[16px] leading-[1.75]"
           >
-            {renderInlineNodes(quoteLines.join(' '), k)}
-          </blockquote>
+            {items.map((raw, i) => {
+              const isNested = raw.startsWith('  ');
+              return (
+                <li key={`${k}-${i}`} className={isNested ? 'ml-5 list-[lower-alpha]' : ''}>
+                  {renderInlineNodes(raw.trim(), `${k}-${i}`)}
+                </li>
+              );
+            })}
+          </ol>
+        );
+      } else {
+        rendered.push(
+          <ul
+            key={k}
+            className="my-5 pl-6 space-y-2 list-disc text-slate-700 dark:text-slate-300 text-[16px] leading-[1.75]"
+          >
+            {items.map((raw, i) => {
+              const isNested = raw.startsWith('  ');
+              return (
+                <li key={`${k}-${i}`} className={isNested ? 'ml-5 list-[circle]' : ''}>
+                  {renderInlineNodes(raw.trim(), `${k}-${i}`)}
+                </li>
+              );
+            })}
+          </ul>
         );
       }
-      continue;
+      return;
     }
 
-    // Unordered list
-    if (/^[-*]\s+/.test(trimmed)) {
-      const items: string[] = [];
-      while (i < lines.length && /^[-*]\s+/.test(lines[i].trim())) {
-        items.push(lines[i].trim().replace(/^[-*]\s+/, ''));
-        i++;
-      }
-      const k = `b-${blockIdx++}`;
-      elements.push(
-        <ul key={k} className="my-4 pl-5 space-y-2 list-disc text-slate-700 dark:text-slate-300 text-[15px] sm:text-base leading-relaxed">
-          {items.map((item, idx) => (
-            <li key={`${k}-${idx}`}>{renderInlineNodes(item, `${k}-${idx}`)}</li>
-          ))}
-        </ul>
+    if (blk.type === 'blockquote') {
+      rendered.push(
+        <figure
+          key={k}
+          className="my-7 rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50/80 dark:bg-white/[0.025] p-6"
+        >
+          <Quote size={18} className="text-blue-600/70 dark:text-sky-400/70 mb-2.5" />
+          <blockquote className="font-serif italic text-lg sm:text-xl text-slate-900 dark:text-slate-100 leading-relaxed whitespace-pre-line">
+            {renderInlineNodes(blk.text || '', k)}
+          </blockquote>
+          {blk.citation && (
+            <figcaption className="mt-3 text-xs font-mono uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              — {blk.citation}
+            </figcaption>
+          )}
+        </figure>
       );
-      continue;
+      return;
     }
 
-    // Ordered list
-    if (/^\d+\.\s+/.test(trimmed)) {
-      const items: string[] = [];
-      while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
-        items.push(lines[i].trim().replace(/^\d+\.\s+/, ''));
-        i++;
-      }
-      const k = `b-${blockIdx++}`;
-      elements.push(
-        <ol key={k} className="my-4 pl-5 space-y-2 list-decimal text-slate-700 dark:text-slate-300 text-[15px] sm:text-base leading-relaxed">
-          {items.map((item, idx) => (
-            <li key={`${k}-${idx}`}>{renderInlineNodes(item, `${k}-${idx}`)}</li>
-          ))}
-        </ol>
+    if (blk.type === 'callout') {
+      rendered.push(
+        <BlogCalloutBox key={k} variant={blk.variant || 'info'} title={blk.title}>
+          <div className="whitespace-pre-line">{renderInlineNodes(blk.text || '', k)}</div>
+        </BlogCalloutBox>
       );
-      continue;
+      return;
     }
 
-    // Standard paragraph (collect contiguous lines)
-    const paraLines: string[] = [];
-    while (
-      i < lines.length &&
-      lines[i].trim() !== '' &&
-      !lines[i].trim().startsWith('```') &&
-      !lines[i].trim().startsWith('#') &&
-      !lines[i].trim().startsWith('>') &&
-      !/^[-*]\s+/.test(lines[i].trim()) &&
-      !/^\d+\.\s+/.test(lines[i].trim()) &&
-      !/^(-{3,}|\*{3,})$/.test(lines[i].trim()) &&
-      !/^!\[[^\]]*\]\([^)]+\)$/.test(lines[i].trim())
-    ) {
-      paraLines.push(lines[i].trim());
-      i++;
+    if (blk.type === 'code') {
+      rendered.push(
+        <BlogCodeBlock
+          key={k}
+          code={blk.code || ''}
+          language={blk.language || 'text'}
+          filename={blk.filename}
+        />
+      );
+      return;
     }
-    const k = `b-${blockIdx++}`;
-    elements.push(
-      <p key={k} className="my-4 text-slate-700 dark:text-slate-300 text-[15px] sm:text-base leading-[1.75]">
-        {renderInlineNodes(paraLines.join(' '), k)}
-      </p>
-    );
-  }
 
-  return <div className="space-y-1">{elements}</div>;
+    if (blk.type === 'table') {
+      const headers = Array.isArray(blk.headers) ? blk.headers : [];
+      const rows = Array.isArray(blk.rows) ? blk.rows : [];
+      rendered.push(
+        <div
+          key={k}
+          className="my-7 overflow-x-auto rounded-xl border border-slate-200 dark:border-white/10"
+        >
+          <table className="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr className="bg-slate-50 dark:bg-white/[0.04] border-b border-slate-200 dark:border-white/10">
+                {headers.map((h, hi) => (
+                  <th key={hi} className="px-4 py-3 font-semibold text-slate-900 dark:text-white">
+                    {renderInlineNodes(h, `${k}-h-${hi}`)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200 dark:divide-white/10">
+              {rows.map((row, ri) => (
+                <tr key={ri} className="hover:bg-slate-50/70 dark:hover:bg-white/[0.02]">
+                  {headers.map((_, ci) => (
+                    <td key={ci} className="px-4 py-3 text-slate-700 dark:text-slate-300">
+                      {renderInlineNodes(row[ci] || '', `${k}-r-${ri}-${ci}`)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+      return;
+    }
+
+    if (blk.type === 'divider') {
+      rendered.push(<hr key={k} className="my-9 border-slate-200 dark:border-white/10" />);
+      return;
+    }
+
+    if (blk.type === 'image') {
+      const safeSrc = sanitizeSafeArticleUrl(blk.url);
+      if (!safeSrc) return;
+      const widthCls =
+        blk.width === 'full'
+          ? 'w-full'
+          : blk.width === 'wide'
+          ? 'sm:-mx-6 lg:-mx-10'
+          : 'max-w-full';
+      const ratioCls = aspectClass(blk.aspectRatio);
+      const lbItem: LightboxImageItem = {
+        url: safeSrc,
+        alt: blk.alt,
+        caption: blk.caption,
+        credit: blk.credit,
+      };
+      rendered.push(
+        <figure key={k} className={`my-8 space-y-2.5 ${widthCls} ${alignClass(blk.align)}`}>
+          <button
+            type="button"
+            onClick={() => setLightboxState({ items: [lbItem], index: 0 })}
+            className={`group block w-full rounded-2xl overflow-hidden border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-[#18181b] cursor-zoom-in ${ratioCls}`}
+          >
+            <img
+              src={safeSrc}
+              alt={blk.alt || blk.caption || 'Article visual'}
+              loading="lazy"
+              referrerPolicy="no-referrer"
+              style={{ objectPosition: blk.focalPoint || '50% 50%' }}
+              className={`w-full ${ratioCls ? 'h-full object-cover' : 'h-auto max-h-[640px] object-cover'} transition-transform duration-300 group-hover:scale-[1.01]`}
+            />
+          </button>
+          {(blk.caption || blk.credit) && (
+            <figcaption className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center justify-between gap-2 px-1">
+              <span>{blk.caption}</span>
+              {blk.credit && <span className="font-mono text-[11px] opacity-80">Credit: {blk.credit}</span>}
+            </figcaption>
+          )}
+        </figure>
+      );
+      return;
+    }
+
+    if (blk.type === 'gallery') {
+      rendered.push(
+        <BlogGalleryBlock
+          key={k}
+          images={blk.images || []}
+          layout={blk.galleryLayout || 'grid'}
+          columns={blk.columns || 2}
+          caption={blk.caption}
+          onOpenLightbox={(items, index) => setLightboxState({ items, index })}
+        />
+      );
+      return;
+    }
+
+    if (blk.type === 'video') {
+      rendered.push(
+        <BlogVideoEmbed key={k} url={blk.videoUrl || blk.url || ''} caption={blk.caption} />
+      );
+      return;
+    }
+
+    if (blk.type === 'comparison') {
+      rendered.push(
+        <BeforeAfterComparison
+          key={k}
+          beforeUrl={blk.beforeUrl || ''}
+          afterUrl={blk.afterUrl || ''}
+          beforeLabel={blk.beforeLabel}
+          afterLabel={blk.afterLabel}
+          caption={blk.caption}
+        />
+      );
+      return;
+    }
+
+    if (blk.type === 'cta') {
+      rendered.push(
+        <BlogCtaBlock
+          key={k}
+          title={blk.title}
+          text={blk.text}
+          buttonLabel={blk.buttonLabel || 'Learn More'}
+          buttonUrl={blk.buttonUrl || '/contact'}
+          ctaStyle={blk.ctaStyle}
+        />
+      );
+      return;
+    }
+
+    if (blk.type === 'accordion') {
+      rendered.push(
+        <BlogAccordionBlock
+          key={k}
+          sections={blk.sections || []}
+          renderInline={(txt, p) => renderInlineNodes(txt, p)}
+        />
+      );
+      return;
+    }
+
+    if (blk.type === 'tabs') {
+      rendered.push(
+        <BlogTabsBlock
+          key={k}
+          sections={blk.sections || []}
+          renderInline={(txt: string, p: string) => renderInlineNodes(txt, p)}
+        />
+      );
+      return;
+    }
+
+    if (blk.type === 'file_download') {
+      rendered.push(
+        <BlogDownloadBlock
+          key={k}
+          title={blk.title || 'Download Resource'}
+          url={blk.url || ''}
+          fileSize={blk.fileSize}
+          description={blk.fileDescription}
+        />
+      );
+    }
+  });
+
+  return (
+    <div className="space-y-1">
+      {rendered}
+
+      {footnotes.length > 0 && (
+        <section
+          aria-label="Footnotes"
+          className="mt-10 pt-6 border-t border-slate-200 dark:border-white/10 space-y-2.5"
+        >
+          <h4 className="text-xs font-mono uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">
+            Notes &amp; References
+          </h4>
+          <ol className="space-y-1.5 text-sm text-slate-600 dark:text-slate-300">
+            {footnotes.map((fn, i) => {
+              const fid = fn.footnoteId || String(i + 1);
+              return (
+                <li
+                  key={fn.id || `fn-${i}`}
+                  id={`fn-${slugifyHeading(fid)}`}
+                  className="flex items-start gap-2.5"
+                >
+                  <span className="font-mono text-xs text-blue-600 dark:text-sky-400 font-semibold mt-0.5">
+                    [{fid}]
+                  </span>
+                  <span className="flex-1">
+                    {renderInlineNodes(fn.text || '', `fn-${i}`)}{' '}
+                    <a
+                      href={`#fnref-${slugifyHeading(fid)}`}
+                      className="text-xs font-mono text-slate-400 hover:text-blue-600 dark:hover:text-sky-400"
+                      aria-label="Back to reference"
+                    >
+                      ↩
+                    </a>
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      )}
+
+      {lightboxState && (
+        <BlogLightbox
+          images={lightboxState.items}
+          initialIndex={lightboxState.index}
+          onClose={() => setLightboxState(null)}
+        />
+      )}
+    </div>
+  );
 };

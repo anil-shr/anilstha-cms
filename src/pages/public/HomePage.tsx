@@ -13,6 +13,7 @@ import { Reveal, EASE_EDITORIAL } from '../../components/public/MotionPrimitives
 import { HeroSplitShowcase } from '../../components/public/HeroSplitShowcase';
 import { playClick, playModal } from '../../lib/soundEffects';
 import { getHomeSections, getSiteCopy } from '../../lib/siteDefaults';
+import { isBlogPostPubliclyLive } from '../../lib/blogContent';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -61,7 +62,7 @@ export const HomePage: React.FC = () => {
   const publishedBlogPosts = useMemo(
     () =>
       (blogPosts || [])
-        .filter((b) => b.published)
+        .filter((b) => isBlogPostPubliclyLive(b))
         .sort((a, b) => {
           if (a.featured !== b.featured) return a.featured ? -1 : 1;
           const dateA = new Date(a.published_at || a.created_at || 0).getTime();
@@ -419,6 +420,8 @@ export const HomePage: React.FC = () => {
                               src={post.cover_image_url}
                               alt={post.alt_text || post.title}
                               loading="lazy"
+                              referrerPolicy="no-referrer"
+                              style={{ objectPosition: post.cover_focal_point || '50% 50%' }}
                               className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
                             />
                           ) : (

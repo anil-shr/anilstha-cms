@@ -15,6 +15,12 @@ import {
   DatabaseSnapshot,
   Testimonial,
   BlogPost,
+  BlogCategory,
+  BlogTag,
+  BlogPostTag,
+  BlogMediaItem,
+  BlogRevision,
+  BlogComment,
 } from '../types/database';
 import {
   getSupabaseClient,
@@ -23,6 +29,13 @@ import {
   testSupabaseConnection,
 } from '../lib/supabase';
 import { applySiteFavicon } from '../lib/seo';
+import {
+  DEFAULT_BLOG_CATEGORIES,
+  calculateBlogMetrics,
+  isBlogPostPubliclyLive,
+  sanitizeSvgMarkup,
+  slugifyBlogText,
+} from '../lib/blogContent';
 
 interface DataContextType {
   profile: Profile;
@@ -36,6 +49,13 @@ interface DataContextType {
   contactMessages: ContactMessage[];
   testimonials: Testimonial[];
   blogPosts: BlogPost[];
+  blogCategories: BlogCategory[];
+  blogTags: BlogTag[];
+  blogPostTags: BlogPostTag[];
+  blogMedia: BlogMediaItem[];
+  blogRevisions: BlogRevision[];
+  blogComments: BlogComment[];
+  bookmarkedPostIds: string[];
   isLoading: boolean;
   isAuthChecking: boolean;
   isCloudConnected: boolean;
@@ -67,11 +87,39 @@ interface DataContextType {
   toggleTestimonialPublish: (id: string) => Promise<boolean>;
   toggleTestimonialFeatured: (id: string) => Promise<boolean>;
   reorderTestimonials: (newOrder: Testimonial[]) => Promise<boolean>;
-  saveBlogPost: (post: BlogPost) => Promise<boolean>;
-  deleteBlogPost: (id: string) => Promise<boolean>;
+  saveBlogPost: (post: BlogPost, opts?: { createRevision?: boolean; revisionNote?: string }) => Promise<boolean>;
+  duplicateBlogPost: (id: string) => Promise<BlogPost | null>;
+  deleteBlogPost: (id: string, permanent?: boolean) => Promise<boolean>;
+  restoreBlogPost: (id: string, status?: 'draft' | 'published') => Promise<boolean>;
+  bulkBlogAction: (
+    ids: string[],
+    action: 'publish' | 'unpublish' | 'draft' | 'archive' | 'trash' | 'restore' | 'delete'
+  ) => Promise<boolean>;
   toggleBlogPostPublish: (id: string) => Promise<boolean>;
   toggleBlogPostFeature: (id: string) => Promise<boolean>;
   reorderBlogPosts: (newOrder: BlogPost[]) => Promise<boolean>;
+  saveBlogCategory: (category: BlogCategory) => Promise<boolean>;
+  deleteBlogCategory: (id: string) => Promise<boolean>;
+  saveBlogTag: (tag: BlogTag) => Promise<boolean>;
+  deleteBlogTag: (id: string) => Promise<boolean>;
+  uploadBlogMediaFile: (
+    file: File,
+    opts?: { folder?: string; caption?: string; credit?: string; alt_text?: string; focal_point?: string }
+  ) => Promise<{ success: boolean; item?: BlogMediaItem; error?: string }>;
+  saveBlogMediaItem: (item: BlogMediaItem) => Promise<boolean>;
+  deleteBlogMediaItem: (id: string) => Promise<boolean>;
+  restoreBlogRevision: (revisionId: string) => Promise<BlogPost | null>;
+  submitBlogComment: (input: {
+    post_id: string;
+    author_name: string;
+    author_email?: string;
+    body: string;
+    _hp?: string;
+  }) => Promise<{ success: boolean; comment?: BlogComment; error?: string }>;
+  moderateBlogComment: (id: string, approved: boolean) => Promise<boolean>;
+  deleteBlogComment: (id: string) => Promise<boolean>;
+  toggleBlogBookmark: (postId: string) => Promise<boolean>;
+  trackBlogPostView: (postId: string) => Promise<void>;
   addMediaItem: (item: MediaItem) => Promise<boolean>;
   deleteMediaItem: (id: string) => Promise<boolean>;
   uploadMediaFile: (file: File) => Promise<{ success: boolean; item?: MediaItem; error?: string }>;
@@ -122,6 +170,11 @@ const STORAGE_KEYS = {
   MESSAGES: 'as_portfolio_messages',
   TESTIMONIALS: 'as_portfolio_testimonials',
   BLOG_POSTS: 'as_portfolio_blog_posts',
+  BLOG_CATEGORIES: 'as_portfolio_blog_categories',
+  BLOG_TAGS: 'as_portfolio_blog_tags',
+  BLOG_MEDIA: 'as_portfolio_blog_media',
+  BLOG_BOOKMARKS: 'as_portfolio_blog_bookmarks',
+  BLOG_VISITOR_KEY: 'as_blog_visitor_key',
   AUTH: 'as_portfolio_auth_user',
   COOKIES: 'as_portfolio_cookie_consent',
   ACTIVITY_LOGS: 'as_portfolio_activity_logs',
@@ -458,6 +511,34 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     readSafeArray<BlogPost>(STORAGE_KEYS.BLOG_POSTS)
   );
 
+  const [blogCategories, setBlogCategories] = useState<BlogCategory[]>(() => {
+    const saved = readSafeArray<BlogCategory>(STORAGE_KEYS.BLOG_CATEGORIES);
+    return saved.length > 0 ? saved : DEFAULT_BLOG_CATEGORIES;
+  });
+
+  const [blogTags, setBlogTags] = useState<BlogTag[]>(() =>
+    readSafeArray<BlogTag>(STORAGE_KEYS.BLOG_TAGS)
+  );
+
+  const [blogPostTags, setBlogPostTags] = useState<BlogPostTag[]>([]);
+
+  const [blogMedia, setBlogMedia] = useState<BlogMediaItem[]>(() =>
+    readSafeArray<BlogMediaItem>(STORAGE_KEYS.BLOG_MEDIA)
+  );
+
+  const [blogRevisions, setBlogRevisions] = useState<BlogRevision[]>([]);
+  const [blogComments, setBlogComments] = useState<BlogComment[]>([]);
+
+  const [bookmarkedPostIds, setBookmarkedPostIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.BLOG_BOOKMARKS);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+
   const [user, setUser] = useState<AuthUser | null>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.AUTH);
@@ -541,6 +622,22 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [blogPosts]);
 
   useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.BLOG_CATEGORIES, JSON.stringify(blogCategories));
+  }, [blogCategories]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.BLOG_TAGS, JSON.stringify(blogTags));
+  }, [blogTags]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.BLOG_MEDIA, JSON.stringify(blogMedia));
+  }, [blogMedia]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.BLOG_BOOKMARKS, JSON.stringify(bookmarkedPostIds));
+  }, [bookmarkedPostIds]);
+
+  useEffect(() => {
     if (user) {
       localStorage.setItem(STORAGE_KEYS.AUTH, JSON.stringify(user));
     } else {
@@ -555,6 +652,16 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.ACTIVITY_LOGS, JSON.stringify(activityLogs));
   }, [activityLogs]);
+
+  const notifyBlogBroadcast = () => {
+    if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+      try {
+        const ch = new BroadcastChannel('as_blog_sync');
+        ch.postMessage({ type: 'refresh', ts: Date.now() });
+        ch.close();
+      } catch {}
+    }
+  };
 
   const applyApiPayload = (apiData: any) => {
     if (!apiData) return;
@@ -574,6 +681,14 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (Array.isArray(apiData.contactMessages)) setContactMessages(apiData.contactMessages);
     if (Array.isArray(apiData.testimonials)) setTestimonials(apiData.testimonials);
     if (Array.isArray(apiData.blogPosts)) setBlogPosts(apiData.blogPosts);
+    if (Array.isArray(apiData.blogCategories) && apiData.blogCategories.length > 0) {
+      setBlogCategories(apiData.blogCategories);
+    }
+    if (Array.isArray(apiData.blogTags)) setBlogTags(apiData.blogTags);
+    if (Array.isArray(apiData.blogPostTags)) setBlogPostTags(apiData.blogPostTags);
+    if (Array.isArray(apiData.blogMedia)) setBlogMedia(apiData.blogMedia);
+    if (Array.isArray(apiData.blogRevisions)) setBlogRevisions(apiData.blogRevisions);
+    if (Array.isArray(apiData.blogComments)) setBlogComments(apiData.blogComments);
   };
 
   const loadAdminBootstrap = async (): Promise<{
@@ -625,6 +740,11 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             { data: mediaData },
             testiRes,
             blogRes,
+            blogCatRes,
+            blogTagRes,
+            blogPostTagRes,
+            blogMediaRes,
+            blogCommentRes,
           ] = await Promise.all([
             client.from('profiles').select('*').limit(1).maybeSingle(),
             client.from('projects').select('*').eq('published', true).order('sort_order', { ascending: true }),
@@ -635,7 +755,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             client.from('site_settings').select('*').order('updated_at', { ascending: false }).limit(1).maybeSingle(),
             client.from('media').select('*').order('created_at', { ascending: false }),
             client.from('testimonials').select('*').eq('published', true).order('sort_order', { ascending: true }).then((r) => r, () => ({ data: null })),
-            client.from('blog_posts').select('*').eq('published', true).order('sort_order', { ascending: true }).order('published_at', { ascending: false }).then((r) => r, () => ({ data: null })),
+            client.from('blog_posts').select('*').order('sort_order', { ascending: true }).order('published_at', { ascending: false }).then((r) => r, () => ({ data: null })),
+            client.from('blog_categories').select('*').order('sort_order', { ascending: true }).then((r) => r, () => ({ data: null })),
+            client.from('blog_tags').select('*').order('name', { ascending: true }).then((r) => r, () => ({ data: null })),
+            client.from('blog_post_tags').select('*').then((r) => r, () => ({ data: null })),
+            client.from('blog_media').select('*').order('created_at', { ascending: false }).then((r) => r, () => ({ data: null })),
+            client.from('blog_comments').select('*').eq('approved', true).order('created_at', { ascending: true }).then((r) => r, () => ({ data: null })),
           ]);
 
           if (profData) setProfile((prev) => ({ ...prev, ...profData }));
@@ -654,7 +779,19 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const liveTesti = (testiRes as any)?.data;
           if (Array.isArray(liveTesti)) setTestimonials(liveTesti);
           const liveBlogs = (blogRes as any)?.data;
-          if (Array.isArray(liveBlogs)) setBlogPosts(liveBlogs);
+          if (Array.isArray(liveBlogs)) {
+            setBlogPosts(isAdminRef.current ? liveBlogs : liveBlogs.filter(isBlogPostPubliclyLive));
+          }
+          const liveCats = (blogCatRes as any)?.data;
+          if (Array.isArray(liveCats) && liveCats.length > 0) setBlogCategories(liveCats);
+          const liveTags = (blogTagRes as any)?.data;
+          if (Array.isArray(liveTags)) setBlogTags(liveTags);
+          const livePostTags = (blogPostTagRes as any)?.data;
+          if (Array.isArray(livePostTags)) setBlogPostTags(livePostTags);
+          const liveBlogMedia = (blogMediaRes as any)?.data;
+          if (Array.isArray(liveBlogMedia)) setBlogMedia(liveBlogMedia);
+          const liveComments = (blogCommentRes as any)?.data;
+          if (Array.isArray(liveComments)) setBlogComments(liveComments);
           setIsCloudConnected(true);
         } catch (directErr) {
           console.warn('[DataContext] Direct Supabase read notice:', directErr);
@@ -877,14 +1014,14 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             (payload) => {
               if (payload.eventType === 'INSERT') {
                 const item = payload.new as BlogPost;
-                if (!isAdminRef.current && item.published === false) return;
+                if (!isAdminRef.current && !isBlogPostPubliclyLive(item)) return;
                 setBlogPosts((prev) =>
                   prev.some((b) => b.id === item.id) ? prev : bySortOrder([item, ...prev])
                 );
               } else if (payload.eventType === 'UPDATE') {
                 const item = payload.new as BlogPost;
                 setBlogPosts((prev) => {
-                  if (!isAdminRef.current && item.published === false) {
+                  if (!isAdminRef.current && !isBlogPostPubliclyLive(item)) {
                     return prev.filter((b) => b.id !== item.id);
                   }
                   const exists = prev.some((b) => b.id === item.id);
@@ -896,10 +1033,95 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
               }
             }
           )
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'blog_categories' },
+            (payload) => {
+              if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+                const item = payload.new as BlogCategory;
+                setBlogCategories((prev) => {
+                  const exists = prev.some((c) => c.id === item.id);
+                  const next = exists ? prev.map((c) => (c.id === item.id ? item : c)) : [...prev, item];
+                  return bySortOrder(next);
+                });
+              } else if (payload.eventType === 'DELETE') {
+                setBlogCategories((prev) => prev.filter((c) => c.id !== payload.old.id));
+              }
+            }
+          )
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'blog_tags' },
+            (payload) => {
+              if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+                const item = payload.new as BlogTag;
+                setBlogTags((prev) =>
+                  prev.some((t) => t.id === item.id)
+                    ? prev.map((t) => (t.id === item.id ? item : t))
+                    : [...prev, item]
+                );
+              } else if (payload.eventType === 'DELETE') {
+                setBlogTags((prev) => prev.filter((t) => t.id !== payload.old.id));
+              }
+            }
+          )
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'blog_media' },
+            (payload) => {
+              if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+                const item = payload.new as BlogMediaItem;
+                setBlogMedia((prev) =>
+                  prev.some((m) => m.id === item.id)
+                    ? prev.map((m) => (m.id === item.id ? item : m))
+                    : [item, ...prev]
+                );
+              } else if (payload.eventType === 'DELETE') {
+                setBlogMedia((prev) => prev.filter((m) => m.id !== payload.old.id));
+              }
+            }
+          )
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'blog_comments' },
+            (payload) => {
+              if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+                const item = payload.new as BlogComment;
+                setBlogComments((prev) => {
+                  if (!isAdminRef.current && item.approved === false) {
+                    return prev.filter((c) => c.id !== item.id);
+                  }
+                  const exists = prev.some((c) => c.id === item.id);
+                  return exists ? prev.map((c) => (c.id === item.id ? item : c)) : [...prev, item];
+                });
+              } else if (payload.eventType === 'DELETE') {
+                setBlogComments((prev) => prev.filter((c) => c.id !== payload.old.id));
+              }
+            }
+          )
           .subscribe();
       } catch (realtimeErr) {
         console.warn('Realtime channel subscription error:', realtimeErr);
       }
+    }
+
+    let broadcast: BroadcastChannel | null = null;
+    if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+      try {
+        broadcast = new BroadcastChannel('as_blog_sync');
+        broadcast.onmessage = () => {
+          if (isAdminRef.current) {
+            loadAdminBootstrap().catch(() => {});
+          } else {
+            fetch('/api/data', { cache: 'no-store' })
+              .then((r) => (r.ok ? r.json() : null))
+              .then((apiData) => {
+                if (apiData) applyApiPayload(apiData);
+              })
+              .catch(() => {});
+          }
+        };
+      } catch {}
     }
 
     const handleFocusRevalidate = () => {
@@ -924,6 +1146,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     return () => {
       if (channel && client) client.removeChannel(channel);
+      if (broadcast) broadcast.close();
       window.removeEventListener('focus', handleFocusRevalidate);
       document.removeEventListener('visibilitychange', handleFocusRevalidate);
     };
@@ -1909,32 +2132,65 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return ok;
   };
 
-  // Blog Post CRUD actions
-  const saveBlogPost = async (post: BlogPost): Promise<boolean> => {
+  // Blog Post & Editorial CMS CRUD actions
+  const saveBlogPost = async (
+    post: BlogPost,
+    opts?: { createRevision?: boolean; revisionNote?: string }
+  ): Promise<boolean> => {
     const prevBlogPosts = [...blogPosts];
-    const isNew = !blogPosts.some((b) => b.id === post.id);
+    const existing = blogPosts.find((b) => b.id === post.id);
+    const isNew = !existing;
+    const metrics = calculateBlogMetrics(post.content || '', post.content_blocks);
+    const derivedStatus = post.status || (post.published === false ? 'draft' : 'published');
+    const derivedPublished = derivedStatus === 'published';
+    const nextPrevSlugs = Array.from(
+      new Set([
+        ...(Array.isArray(existing?.previous_slugs) ? existing.previous_slugs : []),
+        ...(Array.isArray(post.previous_slugs) ? post.previous_slugs : []),
+        ...(existing?.slug && existing.slug !== post.slug ? [existing.slug] : []),
+      ])
+    ).filter((s) => s && s !== post.slug);
+
     const updated: BlogPost = {
       ...post,
+      slug: slugifyBlogText(post.slug || post.title),
+      category_slug: slugifyBlogText(post.category_slug || post.category, 'category'),
+      author_slug: slugifyBlogText(post.author_slug || post.author_name || 'Anil Shrestha', 'author'),
+      word_count: post.word_count ?? metrics.wordCount,
+      reading_time: post.reading_time > 0 ? post.reading_time : metrics.readingTime,
+      status: derivedStatus,
+      published: derivedPublished,
+      previous_slugs: nextPrevSlugs,
       updated_at: new Date().toISOString(),
       created_at: post.created_at || new Date().toISOString(),
-      published_at: post.published ? post.published_at || new Date().toISOString() : post.published_at,
+      published_at: derivedPublished ? post.published_at || new Date().toISOString() : post.published_at,
     };
+
     setBlogPosts((prev) =>
       isNew ? [updated, ...prev] : prev.map((b) => (b.id === post.id ? updated : b))
     );
     addActivityLog({
       action: isNew ? 'create' : 'update',
       entity: 'blog',
-      title: `${isNew ? 'Created' : 'Updated'} Blog Post: ${post.title}`,
-      details: `${post.category} • ${post.published ? 'Published' : 'Draft'}`,
+      title: `${isNew ? 'Created' : 'Updated'} Blog Post: ${updated.title}`,
+      details: `${updated.category} • ${updated.status}`,
     });
+
     try {
-      const res = await apiPost('/api/admin/save-blog-post', updated);
+      const res = await apiPost('/api/admin/save-blog-post', {
+        ...updated,
+        createRevision: opts?.createRevision,
+        revisionNote: opts?.revisionNote,
+      });
       if (res?.post) {
-        setBlogPosts((prev) => prev.map((b) => (b.id === post.id ? { ...b, ...res.post } : b)));
+        setBlogPosts((prev) => prev.map((b) => (b.id === updated.id ? { ...b, ...res.post } : b)));
       }
+      if (isAdminRef.current) {
+        loadAdminBootstrap().catch(() => {});
+      }
+      notifyBlogBroadcast();
       setIsCloudConnected(true);
-      setLastSyncError(null);
+      setLastSyncError(res?.schemaWarning ? String(res.schemaWarning) : null);
       return true;
     } catch (err) {
       if (shouldFallbackToDirectClient(err)) {
@@ -1942,6 +2198,27 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (client) {
           const { error } = await client.from('blog_posts').upsert(updated, { onConflict: 'id' });
           if (!error) {
+            if (opts?.createRevision !== false) {
+              await client
+                .from('blog_revisions')
+                .insert({
+                  id:
+                    typeof crypto !== 'undefined' && crypto.randomUUID
+                      ? crypto.randomUUID()
+                      : `rev-${Date.now()}`,
+                  post_id: updated.id,
+                  title: updated.title,
+                  subtitle: updated.subtitle || '',
+                  excerpt: updated.excerpt,
+                  content: updated.content,
+                  content_blocks: updated.content_blocks || [],
+                  status: derivedStatus,
+                  revision_note: opts?.revisionNote || `Saved ${derivedStatus} snapshot`,
+                  author_name: updated.author_name || 'Anil Shrestha',
+                })
+                .then(() => {}, () => {});
+            }
+            notifyBlogBroadcast();
             setIsCloudConnected(true);
             setLastSyncError(null);
             return true;
@@ -1957,17 +2234,69 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const deleteBlogPost = async (id: string): Promise<boolean> => {
+  const duplicateBlogPost = async (id: string): Promise<BlogPost | null> => {
+    const source = blogPosts.find((b) => b.id === id);
+    if (!source) return null;
+    try {
+      const res = await apiPost('/api/admin/duplicate-blog-post', { id });
+      if (res?.post) {
+        setBlogPosts((prev) => [res.post, ...prev]);
+        notifyBlogBroadcast();
+        setIsCloudConnected(true);
+        setLastSyncError(res?.schemaWarning ? String(res.schemaWarning) : null);
+        return res.post;
+      }
+    } catch (err) {
+      if (!shouldFallbackToDirectClient(err)) {
+        reportSyncFailure('Duplicate article failed', err);
+        return null;
+      }
+    }
+    const copyPost: BlogPost = {
+      ...source,
+      id:
+        typeof crypto !== 'undefined' && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `post-${Date.now()}`,
+      title: `${source.title} (Copy)`,
+      slug: `${source.slug}-copy-${Date.now().toString().slice(-4)}`,
+      status: 'draft',
+      published: false,
+      published_at: undefined,
+      scheduled_at: undefined,
+      archived_at: undefined,
+      deleted_at: null,
+      featured: false,
+      views_count: 0,
+      previous_slugs: [],
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+    const ok = await saveBlogPost(copyPost, { revisionNote: `Duplicated from "${source.title}"` });
+    return ok ? copyPost : null;
+  };
+
+  const deleteBlogPost = async (id: string, permanent = false): Promise<boolean> => {
     const target = blogPosts.find((b) => b.id === id);
     const prevList = [...blogPosts];
-    setBlogPosts((prev) => prev.filter((b) => b.id !== id));
+    const now = new Date().toISOString();
+    if (permanent) {
+      setBlogPosts((prev) => prev.filter((b) => b.id !== id));
+    } else {
+      setBlogPosts((prev) =>
+        prev.map((b) =>
+          b.id === id ? { ...b, deleted_at: now, published: false, status: 'archived' } : b
+        )
+      );
+    }
     addActivityLog({
       action: 'delete',
       entity: 'blog',
-      title: `Deleted Blog Post: ${target?.title || id}`,
+      title: `${permanent ? 'Permanently Deleted' : 'Moved to Trash'}: ${target?.title || id}`,
     });
     try {
-      await apiPost('/api/admin/delete-blog-post', { id });
+      await apiPost('/api/admin/delete-blog-post', { id, permanent });
+      notifyBlogBroadcast();
       setIsCloudConnected(true);
       setLastSyncError(null);
       return true;
@@ -1975,8 +2304,14 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (shouldFallbackToDirectClient(err)) {
         const client = getSupabaseClient();
         if (client) {
-          const { error } = await client.from('blog_posts').delete().eq('id', id);
+          const { error } = permanent
+            ? await client.from('blog_posts').delete().eq('id', id)
+            : await client
+                .from('blog_posts')
+                .update({ deleted_at: now, published: false, status: 'archived', updated_at: now })
+                .eq('id', id);
           if (!error) {
+            notifyBlogBroadcast();
             setIsCloudConnected(true);
             setLastSyncError(null);
             return true;
@@ -1992,13 +2327,115 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const restoreBlogPost = async (id: string, status: 'draft' | 'published' = 'draft'): Promise<boolean> => {
+    const prevList = [...blogPosts];
+    const now = new Date().toISOString();
+    setBlogPosts((prev) =>
+      prev.map((b) =>
+        b.id === id
+          ? {
+              ...b,
+              deleted_at: null,
+              archived_at: undefined,
+              status,
+              published: status === 'published',
+              updated_at: now,
+            }
+          : b
+      )
+    );
+    try {
+      await apiPost('/api/admin/restore-blog-post', { id, status });
+      notifyBlogBroadcast();
+      setIsCloudConnected(true);
+      setLastSyncError(null);
+      return true;
+    } catch (err) {
+      if (shouldFallbackToDirectClient(err)) {
+        const client = getSupabaseClient();
+        if (client) {
+          const { error } = await client
+            .from('blog_posts')
+            .update({
+              deleted_at: null,
+              archived_at: null,
+              status,
+              published: status === 'published',
+              updated_at: now,
+            })
+            .eq('id', id);
+          if (!error) {
+            notifyBlogBroadcast();
+            setIsCloudConnected(true);
+            setLastSyncError(null);
+            return true;
+          }
+        }
+      }
+      setBlogPosts(prevList);
+      reportSyncFailure('Restore blog post failed', err);
+      return false;
+    }
+  };
+
+  const bulkBlogAction = async (
+    ids: string[],
+    action: 'publish' | 'unpublish' | 'draft' | 'archive' | 'trash' | 'restore' | 'delete'
+  ): Promise<boolean> => {
+    if (ids.length === 0) return true;
+    const prevList = [...blogPosts];
+    const idSet = new Set(ids);
+    const now = new Date().toISOString();
+
+    setBlogPosts((prev) => {
+      if (action === 'delete') return prev.filter((b) => !idSet.has(b.id));
+      return prev.map((b) => {
+        if (!idSet.has(b.id)) return b;
+        if (action === 'trash') return { ...b, deleted_at: now, published: false, status: 'archived' };
+        if (action === 'restore') return { ...b, deleted_at: null, archived_at: undefined, status: 'draft', published: false };
+        if (action === 'publish') return { ...b, deleted_at: null, archived_at: undefined, status: 'published', published: true, published_at: b.published_at || now };
+        if (action === 'archive') return { ...b, status: 'archived', published: false, archived_at: now };
+        return { ...b, status: 'draft', published: false };
+      });
+    });
+
+    try {
+      await apiPost('/api/admin/bulk-blog-action', { ids, action });
+      notifyBlogBroadcast();
+      setIsCloudConnected(true);
+      setLastSyncError(null);
+      return true;
+    } catch (err) {
+      if (shouldFallbackToDirectClient(err)) {
+        const client = getSupabaseClient();
+        if (client) {
+          for (const id of ids) {
+            if (action === 'delete') await client.from('blog_posts').delete().eq('id', id);
+            else if (action === 'trash') await client.from('blog_posts').update({ deleted_at: now, published: false, status: 'archived' }).eq('id', id);
+            else if (action === 'restore') await client.from('blog_posts').update({ deleted_at: null, archived_at: null, status: 'draft', published: false }).eq('id', id);
+            else if (action === 'publish') await client.from('blog_posts').update({ deleted_at: null, archived_at: null, status: 'published', published: true, published_at: now }).eq('id', id);
+            else if (action === 'archive') await client.from('blog_posts').update({ status: 'archived', published: false, archived_at: now }).eq('id', id);
+            else await client.from('blog_posts').update({ status: 'draft', published: false }).eq('id', id);
+          }
+          notifyBlogBroadcast();
+          return true;
+        }
+      }
+      setBlogPosts(prevList);
+      reportSyncFailure('Bulk blog action failed', err);
+      return false;
+    }
+  };
+
   const toggleBlogPostPublish = async (id: string): Promise<boolean> => {
     const target = blogPosts.find((b) => b.id === id);
     if (!target) return false;
     const newPublished = !target.published;
     const updated: BlogPost = {
       ...target,
+      status: newPublished ? 'published' : 'draft',
       published: newPublished,
+      deleted_at: null,
       published_at: newPublished ? target.published_at || new Date().toISOString() : target.published_at,
       updated_at: new Date().toISOString(),
     };
@@ -2010,6 +2447,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
     try {
       await apiPost('/api/admin/toggle-blog-publish', { id, published: newPublished });
+      notifyBlogBroadcast();
       setIsCloudConnected(true);
       setLastSyncError(null);
       return true;
@@ -2019,9 +2457,10 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (client) {
           const { error } = await client
             .from('blog_posts')
-            .update({ published: newPublished, published_at: updated.published_at })
+            .update({ published: newPublished, status: updated.status, published_at: updated.published_at })
             .eq('id', id);
           if (!error) {
+            notifyBlogBroadcast();
             setIsCloudConnected(true);
             setLastSyncError(null);
             return true;
@@ -2044,6 +2483,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setBlogPosts((prev) => prev.map((b) => (b.id === id ? { ...b, featured: newFeatured } : b)));
     try {
       await apiPost('/api/admin/toggle-blog-feature', { id, featured: newFeatured });
+      notifyBlogBroadcast();
       setIsCloudConnected(true);
       setLastSyncError(null);
       return true;
@@ -2053,6 +2493,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (client) {
           const { error } = await client.from('blog_posts').update({ featured: newFeatured }).eq('id', id);
           if (!error) {
+            notifyBlogBroadcast();
             setIsCloudConnected(true);
             setLastSyncError(null);
             return true;
@@ -2082,7 +2523,425 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       ordered.map((b) => ({ id: b.id, sort_order: b.sort_order }))
     );
     if (!ok) setBlogPosts(prevBlogPosts);
+    else notifyBlogBroadcast();
     return ok;
+  };
+
+  const saveBlogCategory = async (category: BlogCategory): Promise<boolean> => {
+    const prev = [...blogCategories];
+    const cleanCat: BlogCategory = {
+      ...category,
+      slug: slugifyBlogText(category.slug || category.name, 'category'),
+      updated_at: new Date().toISOString(),
+    };
+    const isNew = !blogCategories.some((c) => c.id === cleanCat.id);
+    setBlogCategories((list) =>
+      isNew ? [...list, cleanCat] : list.map((c) => (c.id === cleanCat.id ? cleanCat : c))
+    );
+    try {
+      const res = await apiPost('/api/admin/save-blog-category', cleanCat);
+      if (res?.category) {
+        setBlogCategories((list) => list.map((c) => (c.id === cleanCat.id ? res.category : c)));
+      }
+      notifyBlogBroadcast();
+      return true;
+    } catch (err) {
+      if (shouldFallbackToDirectClient(err)) {
+        const client = getSupabaseClient();
+        if (client) {
+          const { error } = await client.from('blog_categories').upsert(cleanCat, { onConflict: 'id' });
+          if (!error) {
+            notifyBlogBroadcast();
+            return true;
+          }
+        }
+      }
+      setBlogCategories(prev);
+      reportSyncFailure('Category save failed', err);
+      return false;
+    }
+  };
+
+  const deleteBlogCategory = async (id: string): Promise<boolean> => {
+    const prev = [...blogCategories];
+    setBlogCategories((list) => list.filter((c) => c.id !== id));
+    try {
+      await apiPost('/api/admin/delete-blog-category', { id });
+      notifyBlogBroadcast();
+      return true;
+    } catch (err) {
+      if (shouldFallbackToDirectClient(err)) {
+        const client = getSupabaseClient();
+        if (client) {
+          const { error } = await client.from('blog_categories').delete().eq('id', id);
+          if (!error) {
+            notifyBlogBroadcast();
+            return true;
+          }
+        }
+      }
+      setBlogCategories(prev);
+      reportSyncFailure('Category delete failed', err);
+      return false;
+    }
+  };
+
+  const saveBlogTag = async (tag: BlogTag): Promise<boolean> => {
+    const prev = [...blogTags];
+    const cleanTag: BlogTag = {
+      ...tag,
+      slug: slugifyBlogText(tag.slug || tag.name, 'tag'),
+    };
+    const isNew = !blogTags.some((t) => t.id === cleanTag.id);
+    setBlogTags((list) =>
+      isNew ? [...list, cleanTag] : list.map((t) => (t.id === cleanTag.id ? cleanTag : t))
+    );
+    try {
+      const res = await apiPost('/api/admin/save-blog-tag', cleanTag);
+      if (res?.tag) {
+        setBlogTags((list) => list.map((t) => (t.id === cleanTag.id ? res.tag : t)));
+      }
+      notifyBlogBroadcast();
+      return true;
+    } catch (err) {
+      if (shouldFallbackToDirectClient(err)) {
+        const client = getSupabaseClient();
+        if (client) {
+          const { error } = await client.from('blog_tags').upsert(cleanTag, { onConflict: 'id' });
+          if (!error) {
+            notifyBlogBroadcast();
+            return true;
+          }
+        }
+      }
+      setBlogTags(prev);
+      reportSyncFailure('Tag save failed', err);
+      return false;
+    }
+  };
+
+  const deleteBlogTag = async (id: string): Promise<boolean> => {
+    const prev = [...blogTags];
+    setBlogTags((list) => list.filter((t) => t.id !== id));
+    try {
+      await apiPost('/api/admin/delete-blog-tag', { id });
+      notifyBlogBroadcast();
+      return true;
+    } catch (err) {
+      if (shouldFallbackToDirectClient(err)) {
+        const client = getSupabaseClient();
+        if (client) {
+          const { error } = await client.from('blog_tags').delete().eq('id', id);
+          if (!error) {
+            notifyBlogBroadcast();
+            return true;
+          }
+        }
+      }
+      setBlogTags(prev);
+      reportSyncFailure('Tag delete failed', err);
+      return false;
+    }
+  };
+
+  const uploadBlogMediaFile = async (
+    file: File,
+    opts?: { folder?: string; caption?: string; credit?: string; alt_text?: string; focal_point?: string }
+  ): Promise<{ success: boolean; item?: BlogMediaItem; error?: string }> => {
+    const normalizedMime = inferUploadMimeType(file);
+    const altText = opts?.alt_text || file.name.split('.')[0].replace(/[_-]/g, ' ') || 'Blog image';
+    const folder = opts?.folder || 'general';
+
+    let uploadTarget: File | Blob = file;
+    let base64 = '';
+    if (normalizedMime === 'image/svg+xml') {
+      const rawText = await file.text();
+      const safeSvg = sanitizeSvgMarkup(rawText);
+      uploadTarget = new Blob([safeSvg], { type: 'image/svg+xml' });
+      base64 = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(safeSvg)))}`;
+    } else {
+      base64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as string);
+        reader.onerror = () => reject(new Error('Could not read file data'));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // Measure image dimensions safely in browser
+    let width: number | undefined;
+    let height: number | undefined;
+    if (normalizedMime.startsWith('image/') && normalizedMime !== 'image/svg+xml') {
+      try {
+        const dims = await new Promise<{ w: number; h: number }>((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight });
+          img.onerror = reject;
+          img.src = base64;
+        });
+        width = dims.w;
+        height = dims.h;
+      } catch {}
+    }
+
+    try {
+      const res = await apiPost('/api/admin/upload-blog-media', {
+        filename: file.name,
+        mime_type: normalizedMime,
+        base64,
+        folder,
+        caption: opts?.caption,
+        credit: opts?.credit,
+        alt_text: altText,
+        focal_point: opts?.focal_point || '50% 50%',
+        width,
+        height,
+      });
+      if (res?.item) {
+        setBlogMedia((prev) => [res.item, ...prev]);
+        setIsCloudConnected(true);
+        setLastSyncError(null);
+        return { success: true, item: res.item };
+      }
+      return { success: false, error: 'Upload returned empty asset' };
+    } catch (err: any) {
+      if (shouldFallbackToDirectClient(err)) {
+        const client = getSupabaseClient();
+        if (client) {
+          const authCheck = await ensureDirectSupabaseSession(client);
+          if (!authCheck.ok) return { success: false, error: authCheck.reason };
+          const storagePath = `blog/${folder}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.-]/g, '_')}`;
+          const { error: stErr } = await client.storage
+            .from('portfolio-media')
+            .upload(storagePath, uploadTarget, { contentType: normalizedMime, upsert: true });
+          if (stErr) return { success: false, error: stErr.message };
+          const { data: urlData } = client.storage.from('portfolio-media').getPublicUrl(storagePath);
+          const item: BlogMediaItem = {
+            id:
+              typeof crypto !== 'undefined' && crypto.randomUUID
+                ? crypto.randomUUID()
+                : `bm-${Date.now()}`,
+            filename: storagePath,
+            original_name: file.name,
+            url: urlData.publicUrl,
+            storage_path: storagePath,
+            file_size: file.size,
+            mime_type: normalizedMime,
+            width,
+            height,
+            focal_point: opts?.focal_point || '50% 50%',
+            alt_text: altText,
+            caption: opts?.caption || '',
+            credit: opts?.credit || '',
+            folder,
+            used_in_post_ids: [],
+            created_at: new Date().toISOString(),
+          };
+          await client.from('blog_media').upsert(item, { onConflict: 'id' }).then(() => {}, () => {});
+          setBlogMedia((prev) => [item, ...prev]);
+          return { success: true, item };
+        }
+      }
+      return { success: false, error: err?.message || 'Blog media upload failed' };
+    }
+  };
+
+  const saveBlogMediaItem = async (item: BlogMediaItem): Promise<boolean> => {
+    const prev = [...blogMedia];
+    setBlogMedia((list) => list.map((m) => (m.id === item.id ? item : m)));
+    try {
+      await apiPost('/api/admin/save-blog-media', item);
+      return true;
+    } catch (err) {
+      if (shouldFallbackToDirectClient(err)) {
+        const client = getSupabaseClient();
+        if (client) {
+          const { error } = await client.from('blog_media').upsert(item, { onConflict: 'id' });
+          if (!error) return true;
+        }
+      }
+      setBlogMedia(prev);
+      reportSyncFailure('Blog media metadata save failed', err);
+      return false;
+    }
+  };
+
+  const deleteBlogMediaItem = async (id: string): Promise<boolean> => {
+    const target = blogMedia.find((m) => m.id === id);
+    const prev = [...blogMedia];
+    setBlogMedia((list) => list.filter((m) => m.id !== id));
+    try {
+      await apiPost('/api/admin/delete-blog-media', { id, filename: target?.filename });
+      return true;
+    } catch (err) {
+      if (shouldFallbackToDirectClient(err)) {
+        const client = getSupabaseClient();
+        if (client) {
+          const { error } = await client.from('blog_media').delete().eq('id', id);
+          if (!error) {
+            if (target?.filename && !target.filename.includes('..')) {
+              await client.storage.from('portfolio-media').remove([target.filename]).catch(() => {});
+            }
+            return true;
+          }
+        }
+      }
+      setBlogMedia(prev);
+      reportSyncFailure('Delete blog media failed', err);
+      return false;
+    }
+  };
+
+  const restoreBlogRevision = async (revisionId: string): Promise<BlogPost | null> => {
+    const rev = blogRevisions.find((r) => r.id === revisionId);
+    try {
+      const res = await apiPost('/api/admin/restore-blog-revision', { revisionId });
+      if (res?.post) {
+        setBlogPosts((prev) => prev.map((p) => (p.id === res.post.id ? res.post : p)));
+        notifyBlogBroadcast();
+        return res.post;
+      }
+    } catch (err) {
+      if (!shouldFallbackToDirectClient(err)) {
+        reportSyncFailure('Restore revision failed', err);
+        return null;
+      }
+    }
+    if (rev) {
+      const target = blogPosts.find((p) => p.id === rev.post_id);
+      if (target) {
+        const updated: BlogPost = {
+          ...target,
+          title: rev.title,
+          subtitle: rev.subtitle,
+          excerpt: rev.excerpt || target.excerpt,
+          content: rev.content,
+          content_blocks: rev.content_blocks || target.content_blocks,
+        };
+        const ok = await saveBlogPost(updated, { revisionNote: 'Restored earlier revision' });
+        return ok ? updated : null;
+      }
+    }
+    return null;
+  };
+
+  const submitBlogComment = async (input: {
+    post_id: string;
+    author_name: string;
+    author_email?: string;
+    body: string;
+    _hp?: string;
+  }): Promise<{ success: boolean; comment?: BlogComment; error?: string }> => {
+    try {
+      const res = await fetch('/api/blog/comments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.comment) {
+        setBlogComments((prev) => [...prev, data.comment]);
+        return { success: true, comment: data.comment };
+      }
+      if (res.status < 500 && res.status !== 404) {
+        return { success: false, error: data?.error || 'Could not post comment.' };
+      }
+    } catch {}
+
+    const client = getSupabaseClient();
+    if (client) {
+      const newComment: BlogComment = {
+        id:
+          typeof crypto !== 'undefined' && crypto.randomUUID
+            ? crypto.randomUUID()
+            : `cmt-${Date.now()}`,
+        post_id: input.post_id,
+        author_name: input.author_name.trim().slice(0, 80),
+        author_email: input.author_email?.trim().slice(0, 120),
+        body: input.body.trim().slice(0, 2000),
+        approved: true,
+        created_at: new Date().toISOString(),
+      };
+      const { error } = await client.from('blog_comments').insert(newComment);
+      if (!error) {
+        setBlogComments((prev) => [...prev, newComment]);
+        return { success: true, comment: newComment };
+      }
+      return { success: false, error: error.message };
+    }
+    return { success: false, error: 'Comments are temporarily unavailable.' };
+  };
+
+  const moderateBlogComment = async (id: string, approved: boolean): Promise<boolean> => {
+    const prev = [...blogComments];
+    setBlogComments((list) => list.map((c) => (c.id === id ? { ...c, approved } : c)));
+    try {
+      await apiPost('/api/admin/moderate-blog-comment', { id, approved });
+      return true;
+    } catch (err) {
+      if (shouldFallbackToDirectClient(err)) {
+        const client = getSupabaseClient();
+        if (client) {
+          const { error } = await client.from('blog_comments').update({ approved }).eq('id', id);
+          if (!error) return true;
+        }
+      }
+      setBlogComments(prev);
+      reportSyncFailure('Comment moderation failed', err);
+      return false;
+    }
+  };
+
+  const deleteBlogComment = async (id: string): Promise<boolean> => {
+    const prev = [...blogComments];
+    setBlogComments((list) => list.filter((c) => c.id !== id));
+    try {
+      await apiPost('/api/admin/delete-blog-comment', { id });
+      return true;
+    } catch (err) {
+      if (shouldFallbackToDirectClient(err)) {
+        const client = getSupabaseClient();
+        if (client) {
+          const { error } = await client.from('blog_comments').delete().eq('id', id);
+          if (!error) return true;
+        }
+      }
+      setBlogComments(prev);
+      reportSyncFailure('Comment delete failed', err);
+      return false;
+    }
+  };
+
+  const toggleBlogBookmark = async (postId: string): Promise<boolean> => {
+    const currentlySaved = bookmarkedPostIds.includes(postId);
+    const nextSaved = !currentlySaved;
+    setBookmarkedPostIds((prev) =>
+      nextSaved ? Array.from(new Set([...prev, postId])) : prev.filter((id) => id !== postId)
+    );
+    let visitorKey = '';
+    try {
+      visitorKey = localStorage.getItem(STORAGE_KEYS.BLOG_VISITOR_KEY) || '';
+      if (!visitorKey) {
+        visitorKey = `v-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+        localStorage.setItem(STORAGE_KEYS.BLOG_VISITOR_KEY, visitorKey);
+      }
+    } catch {
+      visitorKey = 'anonymous-browser';
+    }
+    try {
+      await fetch('/api/blog/bookmarks/toggle', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-visitor-key': visitorKey },
+        body: JSON.stringify({ post_id: postId, visitor_key: visitorKey }),
+      });
+    } catch {}
+    return nextSaved;
+  };
+
+  const trackBlogPostView = async (postId: string): Promise<void> => {
+    try {
+      await fetch(`/api/blog/posts/${encodeURIComponent(postId)}/view`, { method: 'POST' });
+    } catch {}
   };
 
   const addMediaItem = async (item: MediaItem): Promise<boolean> => {
@@ -2465,6 +3324,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         media,
         testimonials,
         blogPosts,
+        blogCategories,
+        blogTags,
+        blogMedia,
       });
 
       setIsCloudConnected(true);
@@ -2884,6 +3746,13 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         contactMessages,
         testimonials,
         blogPosts,
+        blogCategories,
+        blogTags,
+        blogPostTags,
+        blogMedia,
+        blogRevisions,
+        blogComments,
+        bookmarkedPostIds,
         isLoading,
         isAuthChecking,
         isCloudConnected,
@@ -2916,10 +3785,26 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         toggleTestimonialFeatured,
         reorderTestimonials,
         saveBlogPost,
+        duplicateBlogPost,
         deleteBlogPost,
+        restoreBlogPost,
+        bulkBlogAction,
         toggleBlogPostPublish,
         toggleBlogPostFeature,
         reorderBlogPosts,
+        saveBlogCategory,
+        deleteBlogCategory,
+        saveBlogTag,
+        deleteBlogTag,
+        uploadBlogMediaFile,
+        saveBlogMediaItem,
+        deleteBlogMediaItem,
+        restoreBlogRevision,
+        submitBlogComment,
+        moderateBlogComment,
+        deleteBlogComment,
+        toggleBlogBookmark,
+        trackBlogPostView,
         addMediaItem,
         deleteMediaItem,
         uploadMediaFile,

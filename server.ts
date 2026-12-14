@@ -531,6 +531,21 @@ function sanitizeSafeUrl(raw?: string | null): string | null {
   return null;
 }
 
+function sanitizeSvgMarkup(rawSvg: string): string {
+  if (!rawSvg || typeof rawSvg !== 'string') return '';
+  return rawSvg
+    .replace(/<\?xml[\s\S]*?\?>/gi, '')
+    .replace(/<!DOCTYPE[\s\S]*?>/gi, '')
+    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
+    .replace(/<foreignObject[\s\S]*?>[\s\S]*?<\/foreignObject>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(
+      /(href|xlink:href|src)\s*=\s*(?:"\s*(?:javascript:|data:text\/html)[^"]*"|'\s*(?:javascript:|data:text\/html)[^']*')/gi,
+      '$1="#"'
+    )
+    .trim();
+}
+
 function sanitizeBlogSlug(raw: string, fallbackTitle?: string): string {
   const source = (raw || fallbackTitle || `post-${Date.now()}`).trim().toLowerCase();
   const clean = source
@@ -540,40 +555,269 @@ function sanitizeBlogSlug(raw: string, fallbackTitle?: string): string {
   return clean || `post-${Date.now()}`;
 }
 
+function extractTextFromBlocks(blocks: any[]): string {
+  if (!Array.isArray(blocks)) return '';
+  return blocks
+    .map((block) => {
+      if (!block || typeof block !== 'object') return '';
+      const parts: string[] = [];
+      if (typeof block.content === 'string') parts.push(block.content);
+      if (typeof block.title === 'string') parts.push(block.title);
+      if (typeof block.caption === 'string') parts.push(block.caption);
+      if (Array.isArray(block.items)) {
+        for (const it of block.items) {
+          if (typeof it === 'string') parts.push(it);
+          else if (it && typeof it === 'object') {
+            if (typeof it.text === 'string') parts.push(it.text);
+            if (typeof it.label === 'string') parts.push(it.label);
+            if (typeof it.title === 'string') parts.push(it.title);
+            if (typeof it.content === 'string') parts.push(it.content);
+          }
+        }
+      }
+      if (Array.isArray(block.rows)) {
+        for (const row of block.rows) {
+          if (Array.isArray(row)) parts.push(row.join(' '));
+        }
+      }
+      return parts.join(' ');
+    })
+    .join(' ');
+}
+
+function isBlogPostPubliclyLive(b: any): boolean {
+  if (!b || b.deleted_at) return false;
+  const rawStatus = typeof b.status === 'string' ? b.status : b.published === false ? 'draft' : 'published';
+  if (rawStatus === 'draft' || rawStatus === 'archived') return false;
+  if (rawStatus === 'scheduled') {
+    if (!b.scheduled_at) return false;
+    const ts = new Date(b.scheduled_at).getTime();
+    return Number.isFinite(ts) && ts <= Date.now();
+  }
+  return b.published !== false;
+}
+
+const LEGACY_BLOG_POST_COLUMNS = new Set([
+  'id',
+  'title',
+  'slug',
+  'excerpt',
+  'content',
+  'category',
+  'tags',
+  'cover_image_url',
+  'alt_text',
+  'author_name',
+  'reading_time',
+  'featured',
+  'published',
+  'published_at',
+  'sort_order',
+  'seo_title',
+  'seo_description',
+  'og_image_url',
+  'created_at',
+  'updated_at',
+]);
+
+function pickLegacyBlogPostFields(full: Record<string, any>): Record<string, any> {
+  const out: Record<string, any> = {};
+  for (const key of Object.keys(full)) {
+    if (LEGACY_BLOG_POST_COLUMNS.has(key)) {
+      out[key] = full[key];
+    }
+  }
+  return out;
+}
+
 function sanitizeBlogPost(b: any) {
   const title = typeof b?.title === 'string' && b.title.trim() ? b.title.trim() : 'Untitled Article';
   const content = typeof b?.content === 'string' ? b.content : '';
-  const wordCount = content.trim() ? content.trim().split(/\s+/).length : 0;
+  const contentBlocks = Array.isArray(b?.content_blocks) ? b.content_blocks : [];
+  const blockText = extractTextFromBlocks(contentBlocks);
+  const combinedText = (content || blockText).replace(/```[\s\S]*?```/g, ' ').replace(/[#>*_`~\[\]()|-]/g, ' ');
+  const computedWords = combinedText.trim() ? combinedText.trim().split(/\s+/).filter(Boolean).length : 0;
+  const wordCount =
+    typeof b?.word_count === 'number' && b.word_count >= 0 ? Math.round(b.word_count) : computedWords;
   const computedReadingTime = Math.max(1, Math.min(120, Math.round(wordCount / 200) || 1));
-  const published = b?.published !== false;
+
+  const validStatuses = new Set(['draft', 'published', 'scheduled', 'archived']);
+  const derivedStatus = validStatuses.has(b?.status)
+    ? b.status
+    : b?.published === false
+    ? 'draft'
+    : 'published';
+  const published = derivedStatus === 'published' || (derivedStatus === 'scheduled' && Boolean(b?.published));
+  const category = typeof b?.category === 'string' && b.category.trim() ? b.category.trim() : 'Tips & Tricks';
+  const authorName =
+    typeof b?.author_name === 'string' && b.author_name.trim() ? b.author_name.trim() : 'Anil Shrestha';
+  const normalizeFocalPoint = (raw: any): string => {
+    if (typeof raw === 'string' && raw.trim()) return raw.trim();
+    if (raw && typeof raw === 'object' && typeof raw.x === 'number' && typeof raw.y === 'number') {
+      return `${Math.max(0, Math.min(100, Math.round(raw.x)))}% ${Math.max(0, Math.min(100, Math.round(raw.y)))}%`;
+    }
+    return '50% 50%';
+  };
+  const focalPoint = normalizeFocalPoint(b?.cover_focal_point);
+
   return {
     id: normalizeRecordId(b?.id),
     title,
+    subtitle: typeof b?.subtitle === 'string' && b.subtitle.trim() ? b.subtitle.trim() : null,
     slug: sanitizeBlogSlug(b?.slug || '', title),
     excerpt: typeof b?.excerpt === 'string' ? b.excerpt.trim() : '',
     content,
-    category: typeof b?.category === 'string' && b.category.trim() ? b.category.trim() : 'Tips & Tricks',
+    content_blocks: contentBlocks,
+    editor_mode: b?.editor_mode === 'markdown' ? 'markdown' : 'visual',
+    category,
+    category_slug: sanitizeBlogSlug(b?.category_slug || '', category),
     tags: Array.isArray(b?.tags)
-      ? b.tags.map((t: any) => String(t).trim()).filter(Boolean)
+      ? Array.from(new Set(b.tags.map((t: any) => String(t).trim()).filter(Boolean)))
       : [],
     cover_image_url: sanitizeSafeUrl(b?.cover_image_url),
+    cover_image_caption:
+      typeof b?.cover_image_caption === 'string' && b.cover_image_caption.trim()
+        ? b.cover_image_caption.trim()
+        : null,
+    cover_image_credit:
+      typeof b?.cover_image_credit === 'string' && b.cover_image_credit.trim()
+        ? b.cover_image_credit.trim()
+        : null,
+    cover_focal_point: focalPoint,
     alt_text: typeof b?.alt_text === 'string' && b.alt_text.trim() ? b.alt_text.trim() : title,
-    author_name: typeof b?.author_name === 'string' && b.author_name.trim() ? b.author_name.trim() : 'Anil Shrestha',
+    author_name: authorName,
+    author_slug: sanitizeBlogSlug(b?.author_slug || '', authorName),
+    author_bio: typeof b?.author_bio === 'string' && b.author_bio.trim() ? b.author_bio.trim() : null,
+    author_avatar_url: sanitizeSafeUrl(b?.author_avatar_url),
     reading_time:
       typeof b?.reading_time === 'number' && b.reading_time > 0
         ? Math.min(120, Math.round(b.reading_time))
         : computedReadingTime,
+    word_count: wordCount,
     featured: Boolean(b?.featured),
     published,
-    published_at: b?.published_at || (published ? new Date().toISOString() : null),
+    status: derivedStatus,
+    published_at: b?.published_at || (derivedStatus === 'published' ? new Date().toISOString() : null),
+    scheduled_at: b?.scheduled_at || null,
+    archived_at: derivedStatus === 'archived' ? b?.archived_at || new Date().toISOString() : null,
+    deleted_at: b?.deleted_at || null,
     sort_order: typeof b?.sort_order === 'number' ? b.sort_order : 0,
     seo_title: typeof b?.seo_title === 'string' && b.seo_title.trim() ? b.seo_title.trim() : null,
     seo_description:
       typeof b?.seo_description === 'string' && b.seo_description.trim()
         ? b.seo_description.trim()
         : null,
+    canonical_url: sanitizeSafeUrl(b?.canonical_url),
     og_image_url: sanitizeSafeUrl(b?.og_image_url),
+    social_title: typeof b?.social_title === 'string' && b.social_title.trim() ? b.social_title.trim() : null,
+    social_description:
+      typeof b?.social_description === 'string' && b.social_description.trim()
+        ? b.social_description.trim()
+        : null,
+    comments_enabled: b?.comments_enabled !== false,
+    views_count: typeof b?.views_count === 'number' && b.views_count >= 0 ? Math.round(b.views_count) : 0,
+    previous_slugs: Array.isArray(b?.previous_slugs)
+      ? Array.from(new Set(b.previous_slugs.map((s: any) => String(s).trim()).filter(Boolean)))
+      : [],
     updated_at: new Date().toISOString(),
+  };
+}
+
+function sanitizeBlogCategory(c: any) {
+  const name = typeof c?.name === 'string' && c.name.trim() ? c.name.trim() : 'Category';
+  return {
+    id: normalizeRecordId(c?.id),
+    name,
+    slug: sanitizeBlogSlug(c?.slug || '', name),
+    description: typeof c?.description === 'string' ? c.description.trim() : '',
+    color: typeof c?.color === 'string' && c.color.trim() ? c.color.trim() : '#2563eb',
+    sort_order: typeof c?.sort_order === 'number' ? c.sort_order : 0,
+    updated_at: new Date().toISOString(),
+  };
+}
+
+function sanitizeBlogTag(t: any) {
+  const name = typeof t?.name === 'string' && t.name.trim() ? t.name.trim() : 'tag';
+  return {
+    id: normalizeRecordId(t?.id),
+    name,
+    slug: sanitizeBlogSlug(t?.slug || '', name),
+    description: typeof t?.description === 'string' ? t.description.trim() : '',
+  };
+}
+
+function sanitizeBlogMedia(m: any) {
+  const focal =
+    typeof m?.focal_point === 'string' && m.focal_point.trim()
+      ? m.focal_point.trim()
+      : m?.focal_point && typeof m.focal_point === 'object'
+      ? `${Math.max(0, Math.min(100, Math.round(Number(m.focal_point.x ?? 50))))}% ${Math.max(0, Math.min(100, Math.round(Number(m.focal_point.y ?? 50))))}%`
+      : '50% 50%';
+  return {
+    id: normalizeRecordId(m?.id),
+    filename: m?.filename || `blog-media-${Date.now()}`,
+    original_name: m?.original_name || m?.filename || 'asset',
+    url: sanitizeSafeUrl(m?.url) || '',
+    storage_path: typeof m?.storage_path === 'string' ? m.storage_path : null,
+    folder: typeof m?.folder === 'string' && m.folder.trim() ? m.folder.trim() : 'general',
+    mime_type: m?.mime_type || 'image/jpeg',
+    file_size: typeof m?.file_size === 'number' ? m.file_size : 0,
+    width: typeof m?.width === 'number' ? m.width : null,
+    height: typeof m?.height === 'number' ? m.height : null,
+    aspect_ratio: typeof m?.aspect_ratio === 'string' ? m.aspect_ratio : null,
+    alt_text: typeof m?.alt_text === 'string' ? m.alt_text.trim() : null,
+    caption: typeof m?.caption === 'string' ? m.caption.trim() : null,
+    credit: typeof m?.credit === 'string' ? m.credit.trim() : null,
+    focal_point: focal,
+    used_in_post_ids: Array.isArray(m?.used_in_post_ids)
+      ? m.used_in_post_ids.map((id: any) => String(id).trim()).filter(Boolean)
+      : [],
+    created_at: m?.created_at || new Date().toISOString(),
+  };
+}
+
+function sanitizeBlogComment(c: any) {
+  const rawName = typeof c?.author_name === 'string' ? c.author_name.trim() : '';
+  const rawBody = typeof c?.body === 'string' ? c.body.trim() : '';
+  return {
+    id: normalizeRecordId(c?.id),
+    post_id: String(c?.post_id || '').trim(),
+    author_name: rawName.replace(/<[^>]*>?/gm, '').slice(0, 80) || 'Reader',
+    author_email:
+      typeof c?.author_email === 'string' && c.author_email.trim()
+        ? c.author_email.trim().slice(0, 120)
+        : null,
+    body: rawBody.replace(/<[^>]*>?/gm, '').slice(0, 2000),
+    approved: c?.approved !== false,
+    created_at: c?.created_at || new Date().toISOString(),
+  };
+}
+
+async function upsertBlogPostGraceful(
+  db: SupabaseClient,
+  clean: Record<string, any>
+): Promise<{ data: any; error: any; schemaWarning?: string }> {
+  const attempt = await upsertRowWithAutoHeal(db, 'blog_posts', clean);
+  if (!attempt.error) {
+    return { data: attempt.data, error: null };
+  }
+  const isMissingCol =
+    attempt.error.code === '42703' ||
+    attempt.error.code === 'PGRST204' ||
+    /column|schema cache/i.test(attempt.error.message || '');
+  if (!isMissingCol) {
+    return { data: null, error: attempt.error };
+  }
+  const legacyPayload = pickLegacyBlogPostFields(clean);
+  const fallback = await upsertRowWithAutoHeal(db, 'blog_posts', legacyPayload);
+  if (fallback.error) {
+    return { data: null, error: fallback.error };
+  }
+  return {
+    data: { ...clean, ...(fallback.data || {}) },
+    error: null,
+    schemaWarning:
+      'Extended blog columns are not yet present in Supabase. Core article saved; run the 1-Click Schema Updater in Settings to persist subtitle, blocks, scheduling, and revision history in the cloud.',
   };
 }
 
@@ -873,6 +1117,13 @@ async function startServer() {
         'contact_messages',
         'testimonials',
         'blog_posts',
+        'blog_categories',
+        'blog_tags',
+        'blog_post_tags',
+        'blog_media',
+        'blog_revisions',
+        'blog_comments',
+        'blog_bookmarks',
       ];
       const tableResults: Record<string, { ok: boolean; count: number | null; error?: string }> = {};
       await Promise.all(
@@ -963,6 +1214,13 @@ async function startServer() {
         'contact_messages',
         'testimonials',
         'blog_posts',
+        'blog_categories',
+        'blog_tags',
+        'blog_post_tags',
+        'blog_media',
+        'blog_revisions',
+        'blog_comments',
+        'blog_bookmarks',
       ];
       const tableResults: Record<string, { ok: boolean; count: number | null; error?: string }> = {};
       await Promise.all(
@@ -1065,6 +1323,11 @@ async function startServer() {
         { data: media },
         testiRes,
         blogRes,
+        blogCatRes,
+        blogTagRes,
+        blogPostTagRes,
+        blogMediaRes,
+        blogCommentRes,
       ] = await Promise.all([
         supabase.from('profiles').select('*').limit(1).maybeSingle(),
         supabase.from('projects').select('*').eq('published', true).order('sort_order', { ascending: true }),
@@ -1075,7 +1338,12 @@ async function startServer() {
         supabase.from('site_settings').select('*').order('updated_at', { ascending: false }).limit(1).maybeSingle(),
         supabase.from('media').select('*').order('created_at', { ascending: false }),
         supabase.from('testimonials').select('*').eq('published', true).order('sort_order', { ascending: true }).then((r) => r, () => ({ data: null })),
-        supabase.from('blog_posts').select('*').eq('published', true).order('sort_order', { ascending: true }).order('published_at', { ascending: false }).then((r) => r, () => ({ data: null })),
+        supabase.from('blog_posts').select('*').order('sort_order', { ascending: true }).order('published_at', { ascending: false }).then((r) => r, () => ({ data: null })),
+        supabase.from('blog_categories').select('*').order('sort_order', { ascending: true }).then((r) => r, () => ({ data: null })),
+        supabase.from('blog_tags').select('*').order('name', { ascending: true }).then((r) => r, () => ({ data: null })),
+        supabase.from('blog_post_tags').select('*').then((r) => r, () => ({ data: null })),
+        supabase.from('blog_media').select('*').order('created_at', { ascending: false }).then((r) => r, () => ({ data: null })),
+        supabase.from('blog_comments').select('*').eq('approved', true).order('created_at', { ascending: true }).then((r) => r, () => ({ data: null })),
       ]);
 
       if (profErr || projErr || settsErr) {
@@ -1089,7 +1357,13 @@ async function startServer() {
         ? liveTestimonials
         : getTestimonialsFromFile().filter((t: any) => t.published !== false);
 
-      const liveBlogs = (blogRes as any)?.data;
+      const rawBlogs = Array.isArray((blogRes as any)?.data) ? (blogRes as any).data : [];
+      const liveBlogs = rawBlogs.filter(isBlogPostPubliclyLive);
+      const livePostIds = new Set(liveBlogs.map((b: any) => String(b.id)));
+      const rawComments = Array.isArray((blogCommentRes as any)?.data) ? (blogCommentRes as any).data : [];
+      const liveComments = rawComments
+        .filter((c: any) => livePostIds.has(String(c.post_id)))
+        .map(({ author_email: _omitEmail, ...safeComment }: any) => safeComment);
 
       return res.json({
         profile: profile || null,
@@ -1101,7 +1375,12 @@ async function startServer() {
         siteSettings: publicSettings,
         media: media || [],
         testimonials: resolvedTestimonials || [],
-        blogPosts: Array.isArray(liveBlogs) ? liveBlogs : [],
+        blogPosts: liveBlogs,
+        blogCategories: Array.isArray((blogCatRes as any)?.data) ? (blogCatRes as any).data : [],
+        blogTags: Array.isArray((blogTagRes as any)?.data) ? (blogTagRes as any).data : [],
+        blogPostTags: Array.isArray((blogPostTagRes as any)?.data) ? (blogPostTagRes as any).data : [],
+        blogMedia: Array.isArray((blogMediaRes as any)?.data) ? (blogMediaRes as any).data : [],
+        blogComments: liveComments,
       });
     } catch (err: any) {
       console.error('[Server] /api/data error:', err);
@@ -1109,7 +1388,7 @@ async function startServer() {
     }
   });
 
-  // API Route: Authenticated Admin Full Bootstrap (includes drafts, inactive links, inquiries, blog drafts)
+  // API Route: Authenticated Admin Full Bootstrap (includes drafts, inactive links, inquiries, blog drafts, revisions, comments)
   app.get('/api/admin/bootstrap', authenticateAdmin, async (req: Request, res: Response) => {
     if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
     const db = getAdminDb(req);
@@ -1125,6 +1404,12 @@ async function startServer() {
         { data: media },
         testiRes,
         blogRes,
+        blogCatRes,
+        blogTagRes,
+        blogPostTagRes,
+        blogMediaRes,
+        blogRevRes,
+        blogCommentRes,
         { data: contactMessages },
       ] = await Promise.all([
         db.from('profiles').select('*').limit(1).maybeSingle(),
@@ -1137,6 +1422,12 @@ async function startServer() {
         db.from('media').select('*').order('created_at', { ascending: false }),
         db.from('testimonials').select('*').order('sort_order', { ascending: true }).then((r) => r, () => ({ data: null })),
         db.from('blog_posts').select('*').order('sort_order', { ascending: true }).order('published_at', { ascending: false }).then((r) => r, () => ({ data: null })),
+        db.from('blog_categories').select('*').order('sort_order', { ascending: true }).then((r) => r, () => ({ data: null })),
+        db.from('blog_tags').select('*').order('name', { ascending: true }).then((r) => r, () => ({ data: null })),
+        db.from('blog_post_tags').select('*').then((r) => r, () => ({ data: null })),
+        db.from('blog_media').select('*').order('created_at', { ascending: false }).then((r) => r, () => ({ data: null })),
+        db.from('blog_revisions').select('*').order('created_at', { ascending: false }).limit(200).then((r) => r, () => ({ data: null })),
+        db.from('blog_comments').select('*').order('created_at', { ascending: false }).then((r) => r, () => ({ data: null })),
         db.from('contact_messages').select('*').order('created_at', { ascending: false }),
       ]);
 
@@ -1154,6 +1445,12 @@ async function startServer() {
         media: media || [],
         testimonials: Array.isArray((testiRes as any)?.data) ? (testiRes as any).data : getTestimonialsFromFile(),
         blogPosts: Array.isArray((blogRes as any)?.data) ? (blogRes as any).data : [],
+        blogCategories: Array.isArray((blogCatRes as any)?.data) ? (blogCatRes as any).data : [],
+        blogTags: Array.isArray((blogTagRes as any)?.data) ? (blogTagRes as any).data : [],
+        blogPostTags: Array.isArray((blogPostTagRes as any)?.data) ? (blogPostTagRes as any).data : [],
+        blogMedia: Array.isArray((blogMediaRes as any)?.data) ? (blogMediaRes as any).data : [],
+        blogRevisions: Array.isArray((blogRevRes as any)?.data) ? (blogRevRes as any).data : [],
+        blogComments: Array.isArray((blogCommentRes as any)?.data) ? (blogCommentRes as any).data : [],
         contactMessages: contactMessages || [],
       });
     } catch (err: any) {
@@ -1237,13 +1534,277 @@ async function startServer() {
     }
   });
 
-  // API Route: Admin Save Blog Post
+  // API Route: Public Blog Posts Query (paginated, searchable, filterable, live-only)
+  app.get('/api/blog/posts', async (req: Request, res: Response) => {
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    try {
+      const category = typeof req.query.category === 'string' ? req.query.category.trim().toLowerCase() : '';
+      const tag = typeof req.query.tag === 'string' ? req.query.tag.trim().toLowerCase() : '';
+      const author = typeof req.query.author === 'string' ? req.query.author.trim().toLowerCase() : '';
+      const q = typeof req.query.q === 'string' ? req.query.q.trim().toLowerCase() : '';
+      const sort = typeof req.query.sort === 'string' ? req.query.sort : 'latest';
+      const page = Math.max(1, Number(req.query.page) || 1);
+      const limit = Math.max(1, Math.min(50, Number(req.query.limit) || 12));
+
+      const { data: rawPosts, error } = await supabase
+        .from('blog_posts')
+        .select('*')
+        .order('sort_order', { ascending: true })
+        .order('published_at', { ascending: false });
+      if (error) return res.status(400).json({ success: false, error: error.message });
+
+      let list = (rawPosts || []).filter(isBlogPostPubliclyLive);
+
+      if (category) {
+        list = list.filter(
+          (p: any) =>
+            sanitizeBlogSlug(p.category_slug || '', p.category) === category ||
+            String(p.category || '').toLowerCase() === category
+        );
+      }
+      if (tag) {
+        list = list.filter((p: any) =>
+          (Array.isArray(p.tags) ? p.tags : []).some(
+            (t: string) => sanitizeBlogSlug(t) === tag || t.toLowerCase() === tag
+          )
+        );
+      }
+      if (author) {
+        list = list.filter(
+          (p: any) =>
+            sanitizeBlogSlug(p.author_slug || '', p.author_name) === author ||
+            String(p.author_name || '').toLowerCase() === author
+        );
+      }
+      if (q) {
+        list = list.filter((p: any) => {
+          const hay = [
+            p.title,
+            p.subtitle,
+            p.excerpt,
+            p.category,
+            p.author_name,
+            Array.isArray(p.tags) ? p.tags.join(' ') : '',
+            p.content,
+          ]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase();
+          return hay.includes(q);
+        });
+      }
+
+      if (sort === 'popular') {
+        list.sort((a: any, b: any) => (b.views_count || 0) - (a.views_count || 0));
+      } else if (sort === 'oldest') {
+        list.sort(
+          (a: any, b: any) =>
+            new Date(a.published_at || a.created_at || 0).getTime() -
+            new Date(b.published_at || b.created_at || 0).getTime()
+        );
+      } else if (sort === 'featured') {
+        list.sort((a: any, b: any) => Number(Boolean(b.featured)) - Number(Boolean(a.featured)));
+      } else {
+        list.sort(
+          (a: any, b: any) =>
+            new Date(b.published_at || b.created_at || 0).getTime() -
+            new Date(a.published_at || a.created_at || 0).getTime()
+        );
+      }
+
+      const total = list.length;
+      const totalPages = Math.max(1, Math.ceil(total / limit));
+      const safePage = Math.min(page, totalPages);
+      const items = list.slice((safePage - 1) * limit, safePage * limit);
+
+      return res.json({
+        success: true,
+        items,
+        total,
+        page: safePage,
+        limit,
+        totalPages,
+      });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // API Route: Public Single Blog Post by Slug (resolves previous_slugs redirects)
+  app.get('/api/blog/posts/:slug', async (req: Request, res: Response) => {
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    try {
+      const targetSlug = sanitizeBlogSlug(req.params.slug || '');
+      if (!targetSlug) return res.status(404).json({ success: false, error: 'Article not found' });
+
+      const { data: rawPosts, error } = await supabase.from('blog_posts').select('*');
+      if (error) return res.status(400).json({ success: false, error: error.message });
+
+      const livePosts = (rawPosts || []).filter(isBlogPostPubliclyLive);
+      const exactMatch = livePosts.find((p: any) => p.slug === targetSlug);
+      if (exactMatch) {
+        return res.json({ success: true, post: exactMatch, redirectToSlug: null });
+      }
+
+      const prevMatch = livePosts.find(
+        (p: any) => Array.isArray(p.previous_slugs) && p.previous_slugs.includes(targetSlug)
+      );
+      if (prevMatch) {
+        if (req.query.rawRedirect === '1') {
+          return res.redirect(301, `/blog/${prevMatch.slug}`);
+        }
+        return res.json({ success: true, post: prevMatch, redirectToSlug: prevMatch.slug });
+      }
+
+      return res.status(404).json({ success: false, error: 'Article not found' });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // API Route: Track Public Article View
+  app.post('/api/blog/posts/:id/view', async (req: Request, res: Response) => {
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    try {
+      const postId = String(req.params.id || '').trim();
+      if (!postId) return res.status(400).json({ success: false, error: 'Invalid post ID' });
+      const { error: rpcErr } = await supabase.rpc('increment_blog_view', { target_post_id: postId });
+      if (!rpcErr) {
+        return res.json({ success: true });
+      }
+      const { data: row } = await supabase
+        .from('blog_posts')
+        .select('id, views_count')
+        .eq('id', postId)
+        .maybeSingle();
+      if (row) {
+        await supabase
+          .from('blog_posts')
+          .update({ views_count: (Number(row.views_count) || 0) + 1 })
+          .eq('id', postId);
+      }
+      return res.json({ success: true });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // API Route: Public Comments Read & Submit
+  app.get('/api/blog/comments/:postId', async (req: Request, res: Response) => {
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    try {
+      const postId = String(req.params.postId || '').trim();
+      const { data, error } = await supabase
+        .from('blog_comments')
+        .select('id, post_id, author_name, body, approved, created_at')
+        .eq('post_id', postId)
+        .eq('approved', true)
+        .order('created_at', { ascending: true });
+      if (error) return res.json({ success: true, comments: [] });
+      return res.json({ success: true, comments: data || [] });
+    } catch {
+      return res.json({ success: true, comments: [] });
+    }
+  });
+
+  app.post('/api/blog/comments', async (req: Request, res: Response) => {
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    try {
+      const clientIp =
+        (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown';
+      if (!checkContactRateLimit(`comment:${clientIp}`)) {
+        return res.status(429).json({ success: false, error: 'Too many comments submitted recently. Please wait a bit.' });
+      }
+      if (req.body?._hp || req.body?.website) {
+        return res.status(400).json({ success: false, error: 'Spam check failed.' });
+      }
+      const postId = String(req.body?.post_id || '').trim();
+      const authorName = typeof req.body?.author_name === 'string' ? req.body.author_name.trim() : '';
+      const bodyText = typeof req.body?.body === 'string' ? req.body.body.trim() : '';
+      if (!postId || authorName.length < 2 || bodyText.length < 3) {
+        return res.status(400).json({ success: false, error: 'Name and comment message are required.' });
+      }
+      const { data: targetPost } = await supabase.from('blog_posts').select('*').eq('id', postId).maybeSingle();
+      if (!targetPost || !isBlogPostPubliclyLive(targetPost)) {
+        return res.status(404).json({ success: false, error: 'Article not found.' });
+      }
+      if (targetPost.comments_enabled === false) {
+        return res.status(403).json({ success: false, error: 'Comments are closed for this article.' });
+      }
+      const cleanComment = sanitizeBlogComment({
+        id: crypto.randomUUID(),
+        post_id: postId,
+        author_name: authorName,
+        author_email: req.body?.author_email,
+        body: bodyText,
+        approved: true,
+      });
+      const { data, error } = await supabase
+        .from('blog_comments')
+        .insert(cleanComment)
+        .select('id, post_id, author_name, body, approved, created_at')
+        .single();
+      if (error) return res.status(400).json({ success: false, error: error.message });
+      return res.json({ success: true, comment: data });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // API Route: Public Bookmarks Toggle
+  app.post('/api/blog/bookmarks/toggle', async (req: Request, res: Response) => {
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    try {
+      const postId = String(req.body?.post_id || '').trim();
+      const visitorKey = String(req.body?.visitor_key || req.headers['x-visitor-key'] || '').trim();
+      if (!postId || !visitorKey || visitorKey.length > 120) {
+        return res.status(400).json({ success: false, error: 'Valid post_id and visitor_key required.' });
+      }
+      const { data: existing } = await supabase
+        .from('blog_bookmarks')
+        .select('id')
+        .eq('post_id', postId)
+        .eq('visitor_key', visitorKey)
+        .maybeSingle();
+      if (existing?.id) {
+        await supabase.from('blog_bookmarks').delete().eq('id', existing.id);
+        return res.json({ success: true, bookmarked: false, post_id: postId });
+      }
+      await supabase.from('blog_bookmarks').insert({
+        id: crypto.randomUUID(),
+        post_id: postId,
+        visitor_key: visitorKey,
+      });
+      return res.json({ success: true, bookmarked: true, post_id: postId });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // API Route: Admin Save Blog Post (with slug redirect history, tag links, and revision snapshot)
   app.post('/api/admin/save-blog-post', authenticateAdmin, async (req: Request, res: Response) => {
     if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
     const db = getAdminDb(req);
     try {
       const clean = sanitizeBlogPost(req.body);
-      const { data, error } = await upsertRowWithAutoHeal(db, 'blog_posts', clean);
+
+      // Preserve previous slug for 301/canonical redirects if slug changed
+      const { data: existingPost } = await db
+        .from('blog_posts')
+        .select('id, slug, previous_slugs')
+        .eq('id', clean.id)
+        .maybeSingle();
+      if (existingPost?.slug && existingPost.slug !== clean.slug) {
+        const mergedPrev = new Set<string>([
+          ...(Array.isArray(existingPost.previous_slugs) ? existingPost.previous_slugs : []),
+          ...(Array.isArray(clean.previous_slugs) ? clean.previous_slugs : []),
+          String(existingPost.slug),
+        ]);
+        mergedPrev.delete(clean.slug);
+        clean.previous_slugs = Array.from(mergedPrev);
+      }
+
+      const { data, error, schemaWarning } = await upsertBlogPostGraceful(db, clean);
       if (error) {
         if (error.code === '23505') {
           return res.status(400).json({
@@ -1253,21 +1814,215 @@ async function startServer() {
         }
         return res.status(400).json({ success: false, error: error.message });
       }
-      return res.json({ success: true, post: data || clean });
+
+      // Sync category & tags relation tables gracefully
+      try {
+        if (clean.category) {
+          const catSlug = sanitizeBlogSlug(clean.category_slug || '', clean.category);
+          await db
+            .from('blog_categories')
+            .upsert(
+              {
+                id: `cat-${catSlug}`,
+                name: clean.category,
+                slug: catSlug,
+                updated_at: new Date().toISOString(),
+              },
+              { onConflict: 'slug' }
+            );
+        }
+
+        if (Array.isArray(clean.tags)) {
+          await db.from('blog_post_tags').delete().eq('post_id', clean.id);
+          for (const rawTag of clean.tags) {
+            const tagName = String(rawTag || '').trim();
+            if (!tagName) continue;
+            const tagSlug = sanitizeBlogSlug(tagName);
+            const { data: savedTag } = await db
+              .from('blog_tags')
+              .upsert(
+                { id: `tag-${tagSlug}`, name: tagName, slug: tagSlug },
+                { onConflict: 'slug' }
+              )
+              .select('id')
+              .maybeSingle();
+            const tagId = savedTag?.id || `tag-${tagSlug}`;
+            await db.from('blog_post_tags').upsert({ post_id: clean.id, tag_id: tagId });
+          }
+        }
+
+        if (req.body?.createRevision !== false) {
+          await db.from('blog_revisions').insert({
+            id: crypto.randomUUID(),
+            post_id: clean.id,
+            title: clean.title,
+            subtitle: clean.subtitle || '',
+            excerpt: clean.excerpt,
+            content: clean.content,
+            content_blocks: clean.content_blocks,
+            status: clean.status,
+            revision_note:
+              typeof req.body?.revisionNote === 'string' && req.body.revisionNote.trim()
+                ? req.body.revisionNote.trim()
+                : `Saved ${clean.status} snapshot`,
+            author_name: (req as any).adminUser?.email || clean.author_name || 'Anil Shrestha',
+            created_at: new Date().toISOString(),
+          });
+        }
+      } catch {
+        // Non-blocking if auxiliary tables haven't been created yet
+      }
+
+      return res.json({
+        success: true,
+        post: data || clean,
+        ...(schemaWarning ? { schemaWarning } : {}),
+      });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err.message });
     }
   });
 
-  // API Route: Admin Delete Blog Post
+  // API Route: Admin Delete Blog Post (soft-delete to Trash by default, permanent when requested)
   app.post('/api/admin/delete-blog-post', authenticateAdmin, async (req: Request, res: Response) => {
     if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
     const db = getAdminDb(req);
     try {
-      const { id } = req.body;
+      const { id, permanent } = req.body;
+      if (!permanent) {
+        const now = new Date().toISOString();
+        const { error: softErr } = await updateRowByIdWithFallback(db, 'blog_posts', id, {
+          deleted_at: now,
+          published: false,
+          status: 'archived',
+          updated_at: now,
+        });
+        if (!softErr) {
+          return res.json({ success: true, id, trashed: true });
+        }
+        const isMissingCol =
+          softErr.code === '42703' || softErr.code === 'PGRST204' || /column|schema cache/i.test(softErr.message || '');
+        if (!isMissingCol) {
+          return res.status(400).json({ success: false, error: softErr.message });
+        }
+      }
       const { error } = await deleteRowByIdWithFallback(db, 'blog_posts', id);
       if (error) return res.status(400).json({ success: false, error: error.message });
-      return res.json({ success: true, id });
+      return res.json({ success: true, id, permanent: true });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // API Route: Admin Restore Trashed Blog Post
+  app.post('/api/admin/restore-blog-post', authenticateAdmin, async (req: Request, res: Response) => {
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    const db = getAdminDb(req);
+    try {
+      const { id, status } = req.body;
+      const targetStatus = status === 'published' ? 'published' : 'draft';
+      const now = new Date().toISOString();
+      const { error } = await updateRowByIdWithFallback(db, 'blog_posts', id, {
+        deleted_at: null,
+        archived_at: null,
+        status: targetStatus,
+        published: targetStatus === 'published',
+        updated_at: now,
+      });
+      if (error) return res.status(400).json({ success: false, error: error.message });
+      return res.json({ success: true, id, status: targetStatus });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // API Route: Admin Duplicate Blog Post
+  app.post('/api/admin/duplicate-blog-post', authenticateAdmin, async (req: Request, res: Response) => {
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    const db = getAdminDb(req);
+    try {
+      const { id } = req.body;
+      const { data: source, error: fetchErr } = await db.from('blog_posts').select('*').eq('id', id).maybeSingle();
+      if (fetchErr || !source) {
+        return res.status(404).json({ success: false, error: 'Source post not found' });
+      }
+      const copyPayload = sanitizeBlogPost({
+        ...source,
+        id: crypto.randomUUID(),
+        title: `${source.title} (Copy)`,
+        slug: `${source.slug}-copy-${Date.now().toString().slice(-4)}`,
+        status: 'draft',
+        published: false,
+        published_at: null,
+        scheduled_at: null,
+        archived_at: null,
+        deleted_at: null,
+        featured: false,
+        views_count: 0,
+        previous_slugs: [],
+      });
+      const { data, error, schemaWarning } = await upsertBlogPostGraceful(db, copyPayload);
+      if (error) return res.status(400).json({ success: false, error: error.message });
+      return res.json({ success: true, post: data || copyPayload, ...(schemaWarning ? { schemaWarning } : {}) });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // API Route: Admin Bulk Blog Actions
+  app.post('/api/admin/bulk-blog-action', authenticateAdmin, async (req: Request, res: Response) => {
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    const db = getAdminDb(req);
+    try {
+      const ids: string[] = Array.isArray(req.body?.ids) ? req.body.ids.map(String).filter(Boolean) : [];
+      const action = String(req.body?.action || '').trim();
+      if (ids.length === 0 || !action) {
+        return res.status(400).json({ success: false, error: 'ids and action are required' });
+      }
+      const now = new Date().toISOString();
+      for (const id of ids) {
+        if (action === 'delete') {
+          await deleteRowByIdWithFallback(db, 'blog_posts', id);
+        } else if (action === 'trash') {
+          await updateRowByIdWithFallback(db, 'blog_posts', id, {
+            deleted_at: now,
+            published: false,
+            status: 'archived',
+            updated_at: now,
+          });
+        } else if (action === 'restore') {
+          await updateRowByIdWithFallback(db, 'blog_posts', id, {
+            deleted_at: null,
+            archived_at: null,
+            status: 'draft',
+            published: false,
+            updated_at: now,
+          });
+        } else if (action === 'publish') {
+          await updateRowByIdWithFallback(db, 'blog_posts', id, {
+            status: 'published',
+            published: true,
+            published_at: now,
+            deleted_at: null,
+            archived_at: null,
+            updated_at: now,
+          });
+        } else if (action === 'unpublish' || action === 'draft') {
+          await updateRowByIdWithFallback(db, 'blog_posts', id, {
+            status: 'draft',
+            published: false,
+            updated_at: now,
+          });
+        } else if (action === 'archive') {
+          await updateRowByIdWithFallback(db, 'blog_posts', id, {
+            status: 'archived',
+            published: false,
+            archived_at: now,
+            updated_at: now,
+          });
+        }
+      }
+      return res.json({ success: true, count: ids.length, action });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err.message });
     }
@@ -1279,14 +2034,26 @@ async function startServer() {
     const db = getAdminDb(req);
     try {
       const { id, published } = req.body;
+      const now = new Date().toISOString();
       const updates: Record<string, any> = {
         published: Boolean(published),
-        updated_at: new Date().toISOString(),
+        status: published ? 'published' : 'draft',
+        updated_at: now,
       };
       if (published) {
-        updates.published_at = new Date().toISOString();
+        updates.published_at = now;
+        updates.deleted_at = null;
+        updates.archived_at = null;
       }
-      const { error } = await updateRowByIdWithFallback(db, 'blog_posts', id, updates);
+      let { error } = await updateRowByIdWithFallback(db, 'blog_posts', id, updates);
+      if (error && (error.code === '42703' || error.code === 'PGRST204')) {
+        const legacyFallback = await updateRowByIdWithFallback(db, 'blog_posts', id, {
+          published: Boolean(published),
+          ...(published ? { published_at: now } : {}),
+          updated_at: now,
+        });
+        error = legacyFallback.error;
+      }
       if (error) return res.status(400).json({ success: false, error: error.message });
       return res.json({ success: true, id, published: Boolean(published) });
     } catch (err: any) {
@@ -1306,6 +2073,123 @@ async function startServer() {
       });
       if (error) return res.status(400).json({ success: false, error: error.message });
       return res.json({ success: true, id, featured: Boolean(featured) });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // API Route: Admin Blog Categories CRUD
+  app.post('/api/admin/save-blog-category', authenticateAdmin, async (req: Request, res: Response) => {
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    const db = getAdminDb(req);
+    try {
+      const clean = sanitizeBlogCategory(req.body);
+      const { data, error } = await upsertRowWithAutoHeal(db, 'blog_categories', clean);
+      if (error) return res.status(400).json({ success: false, error: error.message });
+      return res.json({ success: true, category: data || clean });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post('/api/admin/delete-blog-category', authenticateAdmin, async (req: Request, res: Response) => {
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    const db = getAdminDb(req);
+    try {
+      const { error } = await deleteRowByIdWithFallback(db, 'blog_categories', req.body?.id);
+      if (error) return res.status(400).json({ success: false, error: error.message });
+      return res.json({ success: true, id: req.body?.id });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // API Route: Admin Blog Tags CRUD
+  app.post('/api/admin/save-blog-tag', authenticateAdmin, async (req: Request, res: Response) => {
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    const db = getAdminDb(req);
+    try {
+      const clean = sanitizeBlogTag(req.body);
+      const { data, error } = await upsertRowWithAutoHeal(db, 'blog_tags', clean);
+      if (error) return res.status(400).json({ success: false, error: error.message });
+      return res.json({ success: true, tag: data || clean });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post('/api/admin/delete-blog-tag', authenticateAdmin, async (req: Request, res: Response) => {
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    const db = getAdminDb(req);
+    try {
+      const { error } = await deleteRowByIdWithFallback(db, 'blog_tags', req.body?.id);
+      if (error) return res.status(400).json({ success: false, error: error.message });
+      return res.json({ success: true, id: req.body?.id });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // API Route: Admin Restore Blog Revision
+  app.post('/api/admin/restore-blog-revision', authenticateAdmin, async (req: Request, res: Response) => {
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    const db = getAdminDb(req);
+    try {
+      const revisionId = String(req.body?.revisionId || '').trim();
+      const { data: rev, error: revErr } = await db
+        .from('blog_revisions')
+        .select('*')
+        .eq('id', revisionId)
+        .maybeSingle();
+      if (revErr || !rev) {
+        return res.status(404).json({ success: false, error: 'Revision not found' });
+      }
+      const { data: existingPost } = await db
+        .from('blog_posts')
+        .select('*')
+        .eq('id', rev.post_id)
+        .maybeSingle();
+      if (!existingPost) {
+        return res.status(404).json({ success: false, error: 'Parent article not found' });
+      }
+      const restored = sanitizeBlogPost({
+        ...existingPost,
+        title: rev.title || existingPost.title,
+        subtitle: rev.subtitle ?? existingPost.subtitle,
+        excerpt: rev.excerpt ?? existingPost.excerpt,
+        content: rev.content ?? existingPost.content,
+        content_blocks: Array.isArray(rev.content_blocks) ? rev.content_blocks : existingPost.content_blocks,
+      });
+      const { data, error } = await upsertBlogPostGraceful(db, restored);
+      if (error) return res.status(400).json({ success: false, error: error.message });
+      return res.json({ success: true, post: data || restored });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // API Route: Admin Moderate & Delete Blog Comments
+  app.post('/api/admin/moderate-blog-comment', authenticateAdmin, async (req: Request, res: Response) => {
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    const db = getAdminDb(req);
+    try {
+      const { id, approved } = req.body;
+      const isApproved = Boolean(approved);
+      const { error } = await updateRowByIdWithFallback(db, 'blog_comments', id, { approved: isApproved });
+      if (error) return res.status(400).json({ success: false, error: error.message });
+      return res.json({ success: true, id, approved: isApproved });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post('/api/admin/delete-blog-comment', authenticateAdmin, async (req: Request, res: Response) => {
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    const db = getAdminDb(req);
+    try {
+      const { error } = await deleteRowByIdWithFallback(db, 'blog_comments', req.body?.id);
+      if (error) return res.status(400).json({ success: false, error: error.message });
+      return res.json({ success: true, id: req.body?.id });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err.message });
     }
@@ -1610,7 +2494,7 @@ async function startServer() {
     }
   });
 
-  // API Route: Admin Upload Media directly to Supabase Storage & Database
+  // API Route: Admin Upload Media directly to Supabase Storage & Database (supports SVG sanitization)
   app.post('/api/admin/upload-media', authenticateAdmin, async (req: Request, res: Response) => {
     if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
     const db = getAdminDb(req);
@@ -1649,7 +2533,11 @@ async function startServer() {
       }
 
       const rawBase64 = String(base64).replace(/^data:.*?;base64,/, '');
-      const buffer = Buffer.from(rawBase64, 'base64');
+      let buffer = Buffer.from(rawBase64, 'base64');
+      if (normalizedMime === 'image/svg+xml') {
+        const sanitizedSvg = sanitizeSvgMarkup(buffer.toString('utf8'));
+        buffer = Buffer.from(sanitizedSvg, 'utf8');
+      }
       if (buffer.length > 10 * 1024 * 1024) {
         return res.status(400).json({ success: false, error: 'File exceeds 10 MB upload limit.' });
       }
@@ -1707,6 +2595,139 @@ async function startServer() {
       return res.json({ success: true, item: savedData || mediaRecord });
     } catch (err: any) {
       console.error('[Server] upload-media exception:', err);
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // API Route: Admin Upload & Manage Dedicated Blog Media Library
+  app.post('/api/admin/upload-blog-media', authenticateAdmin, async (req: Request, res: Response) => {
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    const db = getAdminDb(req);
+    try {
+      const { filename, mime_type, base64, alt_text, caption, credit, folder, width, height, focal_point } = req.body;
+      if (!base64 || !filename) {
+        return res.status(400).json({ success: false, error: 'Missing file content' });
+      }
+      const allowedMimes = new Set([
+        'image/jpeg',
+        'image/png',
+        'image/webp',
+        'image/avif',
+        'image/gif',
+        'image/svg+xml',
+        'application/pdf',
+      ]);
+      const extMimeMap: Record<string, string> = {
+        jpg: 'image/jpeg',
+        jpeg: 'image/jpeg',
+        png: 'image/png',
+        webp: 'image/webp',
+        avif: 'image/avif',
+        gif: 'image/gif',
+        svg: 'image/svg+xml',
+        pdf: 'application/pdf',
+      };
+      const rawMime = String(mime_type || '').toLowerCase().trim();
+      const fileExt = String(filename || '').split('.').pop()?.toLowerCase() || '';
+      const normalizedMime =
+        rawMime && rawMime !== 'application/octet-stream' ? rawMime : extMimeMap[fileExt] || 'image/jpeg';
+      if (!allowedMimes.has(normalizedMime)) {
+        return res.status(400).json({ success: false, error: `Unsupported file type: ${normalizedMime}` });
+      }
+
+      const rawBase64 = String(base64).replace(/^data:.*?;base64,/, '');
+      let buffer = Buffer.from(rawBase64, 'base64');
+      if (normalizedMime === 'image/svg+xml') {
+        buffer = Buffer.from(sanitizeSvgMarkup(buffer.toString('utf8')), 'utf8');
+      }
+      if (buffer.length > 10 * 1024 * 1024) {
+        return res.status(400).json({ success: false, error: 'File exceeds 10 MB upload limit.' });
+      }
+
+      const cleanFolder = typeof folder === 'string' && folder.trim() ? folder.trim().replace(/[^a-z0-9-_]/gi, '_') : 'general';
+      const storagePath = `blog/${cleanFolder}/${Date.now()}-${String(filename).replace(/[^a-zA-Z0-9.-]/g, '_')}`;
+
+      const { error: uploadErr } = await db.storage
+        .from('portfolio-media')
+        .upload(storagePath, buffer, {
+          contentType: normalizedMime,
+          upsert: true,
+        });
+
+      if (uploadErr) {
+        return res.status(400).json({ success: false, error: `Supabase Storage upload failed: ${uploadErr.message}` });
+      }
+
+      const { data: urlData } = db.storage.from('portfolio-media').getPublicUrl(storagePath);
+      const publicUrl = urlData?.publicUrl;
+      if (!publicUrl) {
+        return res.status(500).json({ success: false, error: 'Public URL could not be resolved.' });
+      }
+
+      const blogMediaRecord = sanitizeBlogMedia({
+        id: crypto.randomUUID(),
+        filename: storagePath,
+        original_name: filename,
+        url: publicUrl,
+        folder: cleanFolder,
+        mime_type: normalizedMime,
+        file_size: buffer.length,
+        width: typeof width === 'number' ? width : null,
+        height: typeof height === 'number' ? height : null,
+        alt_text: alt_text || String(filename).split('.')[0],
+        caption: caption || null,
+        credit: credit || null,
+        focal_point: focal_point || { x: 50, y: 50 },
+      });
+
+      const { data: savedData, error: dbErr } = await upsertRowWithAutoHeal(db, 'blog_media', blogMediaRecord);
+      if (dbErr) {
+        // Fallback to general media table if blog_media table isn't provisioned yet
+        await upsertRowWithAutoHeal(db, 'media', sanitizeMedia({
+          id: blogMediaRecord.id,
+          filename: storagePath,
+          original_name: filename,
+          url: publicUrl,
+          file_size: buffer.length,
+          mime_type: normalizedMime,
+          dimensions: width && height ? `${width}×${height}` : 'Standard',
+          alt_text: blogMediaRecord.alt_text,
+        }));
+      }
+
+      return res.json({ success: true, item: savedData || blogMediaRecord });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post('/api/admin/save-blog-media', authenticateAdmin, async (req: Request, res: Response) => {
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    const db = getAdminDb(req);
+    try {
+      const clean = sanitizeBlogMedia(req.body);
+      const { data, error } = await upsertRowWithAutoHeal(db, 'blog_media', clean);
+      if (error) return res.status(400).json({ success: false, error: error.message });
+      return res.json({ success: true, item: data || clean });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post('/api/admin/delete-blog-media', authenticateAdmin, async (req: Request, res: Response) => {
+    if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
+    const db = getAdminDb(req);
+    try {
+      const { id, filename } = req.body;
+      const { error } = await deleteRowByIdWithFallback(db, 'blog_media', id);
+      if (error) return res.status(400).json({ success: false, error: error.message });
+      if (filename && !String(filename).includes('..')) {
+        try {
+          await db.storage.from('portfolio-media').remove([String(filename)]);
+        } catch {}
+      }
+      return res.json({ success: true, id });
+    } catch (err: any) {
       return res.status(500).json({ success: false, error: err.message });
     }
   });
@@ -1794,8 +2815,28 @@ async function startServer() {
 
       if (Array.isArray(blogPosts) && blogPosts.length > 0) {
         for (const b of blogPosts) {
-          const { error } = await upsertRowWithAutoHeal(db, 'blog_posts', sanitizeBlogPost(b));
+          const { error } = await upsertBlogPostGraceful(db, sanitizeBlogPost(b));
           if (error) { errors.push(`blog_posts: ${error.message}`); break; }
+        }
+      }
+
+      const { blogCategories, blogTags, blogMedia } = req.body;
+      if (Array.isArray(blogCategories) && blogCategories.length > 0) {
+        for (const c of blogCategories) {
+          const { error } = await upsertRowWithAutoHeal(db, 'blog_categories', sanitizeBlogCategory(c));
+          if (error) break;
+        }
+      }
+      if (Array.isArray(blogTags) && blogTags.length > 0) {
+        for (const t of blogTags) {
+          const { error } = await upsertRowWithAutoHeal(db, 'blog_tags', sanitizeBlogTag(t));
+          if (error) break;
+        }
+      }
+      if (Array.isArray(blogMedia) && blogMedia.length > 0) {
+        for (const bm of blogMedia) {
+          const { error } = await upsertRowWithAutoHeal(db, 'blog_media', sanitizeBlogMedia(bm));
+          if (error) break;
         }
       }
 
@@ -2030,24 +3071,31 @@ async function startServer() {
     }
   });
 
-  // Dynamic Sitemap endpoint
+  // Dynamic Sitemap endpoint (includes live blog posts, categories, tags, and authors)
   app.get('/sitemap.xml', async (_req: Request, res: Response) => {
     const DOMAIN = 'https://anilshrestha11.com.np';
     let projects: any[] = [];
     let blogPosts: any[] = [];
+    let blogCategories: any[] = [];
+    let blogTags: any[] = [];
     if (supabase) {
-      const [{ data: projData }, blogRes] = await Promise.all([
+      const [{ data: projData }, blogRes, catRes, tagRes] = await Promise.all([
         supabase.from('projects').select('slug, updated_at').eq('published', true),
-        supabase.from('blog_posts').select('slug, updated_at').eq('published', true).then((r) => r, () => ({ data: [] })),
+        supabase.from('blog_posts').select('*').then((r) => r, () => ({ data: [] })),
+        supabase.from('blog_categories').select('slug, updated_at').then((r) => r, () => ({ data: [] })),
+        supabase.from('blog_tags').select('slug').then((r) => r, () => ({ data: [] })),
       ]);
       projects = projData || [];
-      blogPosts = (blogRes as any)?.data || [];
+      blogPosts = ((blogRes as any)?.data || []).filter(isBlogPostPubliclyLive);
+      blogCategories = (catRes as any)?.data || [];
+      blogTags = (tagRes as any)?.data || [];
     }
 
     const staticRoutes = [
       { url: `${DOMAIN}/`, priority: '1.0', changefreq: 'weekly' },
       { url: `${DOMAIN}/work`, priority: '0.9', changefreq: 'weekly' },
-      { url: `${DOMAIN}/blog`, priority: '0.9', changefreq: 'weekly' },
+      { url: `${DOMAIN}/blog`, priority: '0.9', changefreq: 'daily' },
+      { url: `${DOMAIN}/blog/search`, priority: '0.6', changefreq: 'weekly' },
       { url: `${DOMAIN}/about`, priority: '0.8', changefreq: 'monthly' },
       { url: `${DOMAIN}/services`, priority: '0.8', changefreq: 'monthly' },
       { url: `${DOMAIN}/skills`, priority: '0.8', changefreq: 'monthly' },
@@ -2058,6 +3106,22 @@ async function startServer() {
       { url: `${DOMAIN}/terms`, priority: '0.3', changefreq: 'yearly' },
       { url: `${DOMAIN}/cookies`, priority: '0.3', changefreq: 'yearly' },
     ];
+
+    const categorySlugs = Array.from(
+      new Set<string>([
+        ...blogCategories.map((c: any) => String(c.slug || '').trim()).filter(Boolean),
+        ...blogPosts.map((b: any) => sanitizeBlogSlug(b.category_slug || '', b.category)).filter(Boolean),
+      ])
+    );
+    const tagSlugs = Array.from(
+      new Set<string>([
+        ...blogTags.map((t: any) => String(t.slug || '').trim()).filter(Boolean),
+        ...blogPosts.flatMap((b: any) => (Array.isArray(b.tags) ? b.tags.map((t: string) => sanitizeBlogSlug(t)) : [])),
+      ])
+    );
+    const authorSlugs = Array.from(
+      new Set<string>(blogPosts.map((b: any) => sanitizeBlogSlug(b.author_slug || '', b.author_name)).filter(Boolean))
+    );
 
     const escapeXml = (str: string) =>
       String(str || '').replace(/[<>&'"]/g, (ch) =>
@@ -2094,14 +3158,94 @@ ${blogPosts
     <loc>${escapeXml(`${DOMAIN}/blog/${b.slug}`)}</loc>
     <lastmod>${b.updated_at ? escapeXml(b.updated_at.split('T')[0]) : todayDate}</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
+    <priority>0.85</priority>
+  </url>`
+  )
+  .join('\n')}
+${categorySlugs
+  .map(
+    (slug) => `  <url>
+    <loc>${escapeXml(`${DOMAIN}/blog/category/${slug}`)}</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>`
+  )
+  .join('\n')}
+${tagSlugs
+  .map(
+    (slug) => `  <url>
+    <loc>${escapeXml(`${DOMAIN}/blog/tag/${slug}`)}</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>`
+  )
+  .join('\n')}
+${authorSlugs
+  .map(
+    (slug) => `  <url>
+    <loc>${escapeXml(`${DOMAIN}/blog/author/${slug}`)}</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
   </url>`
   )
   .join('\n')}
 </urlset>`;
 
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     res.header('Content-Type', 'application/xml; charset=utf-8');
     return res.send(xml);
+  });
+
+  // Dynamic RSS 2.0 Feed endpoint for Blog Articles
+  app.get('/rss.xml', async (_req: Request, res: Response) => {
+    const DOMAIN = 'https://anilshrestha11.com.np';
+    let blogPosts: any[] = [];
+    if (supabase) {
+      const blogRes = await supabase
+        .from('blog_posts')
+        .select('*')
+        .order('published_at', { ascending: false })
+        .then((r) => r, () => ({ data: [] }));
+      blogPosts = ((blogRes as any)?.data || []).filter(isBlogPostPubliclyLive);
+    }
+
+    const escapeXml = (str: string) =>
+      String(str || '').replace(/[<>&'"]/g, (ch) =>
+        ch === '<' ? '&lt;' : ch === '>' ? '&gt;' : ch === '&' ? '&amp;' : ch === "'" ? '&apos;' : '&quot;'
+      );
+
+    const rssXml = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Anil Shrestha — Design Journal, News &amp; Creative Tips</title>
+    <link>${DOMAIN}/blog</link>
+    <description>Design news, brand workflows, typography insights, print pre-press checklists, and creative tutorials by Anil Shrestha.</description>
+    <language>en-us</language>
+    <lastBuildDate>${new Date().toUTCString()}</lastBuildDate>
+    <atom:link href="${DOMAIN}/rss.xml" rel="self" type="application/rss+xml" />
+${blogPosts
+  .slice(0, 50)
+  .map((post) => {
+    const postUrl = `${DOMAIN}/blog/${post.slug}`;
+    const pubDate = new Date(post.published_at || post.created_at || Date.now()).toUTCString();
+    const desc = post.seo_description || post.excerpt || post.subtitle || '';
+    return `    <item>
+      <title>${escapeXml(post.title)}</title>
+      <link>${escapeXml(postUrl)}</link>
+      <guid isPermaLink="true">${escapeXml(postUrl)}</guid>
+      <pubDate>${pubDate}</pubDate>
+      <author>${escapeXml(post.author_name || 'Anil Shrestha')}</author>
+      <category>${escapeXml(post.category || 'Tips & Tricks')}</category>
+      <description>${escapeXml(desc)}</description>
+    </item>`;
+  })
+  .join('\n')}
+  </channel>
+</rss>`;
+
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.header('Content-Type', 'application/rss+xml; charset=utf-8');
+    return res.send(rssXml);
   });
 
   // Dynamic Robots.txt endpoint

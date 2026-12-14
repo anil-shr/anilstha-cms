@@ -13,6 +13,13 @@ export const ALLOWED_CMS_TABLES = new Set([
   'contact_messages',
   'testimonials',
   'blog_posts',
+  'blog_categories',
+  'blog_tags',
+  'blog_post_tags',
+  'blog_media',
+  'blog_revisions',
+  'blog_comments',
+  'blog_bookmarks',
 ]);
 
 const SAFE_COLUMN_IDENT = /^[a-z][a-z0-9_]{1,50}$/;

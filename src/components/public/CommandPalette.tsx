@@ -31,6 +31,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { getArcadeTools } from '../../lib/siteDefaults';
+import { isBlogPostPubliclyLive } from '../../lib/blogContent';
 
 interface PaletteItem {
   id: string;
@@ -97,7 +98,7 @@ export const CommandPalette: React.FC<{
   }, [isOpen]);
 
   const publishedProjects = (projects || []).filter((p) => p.published);
-  const publishedBlogs = (blogPosts || []).filter((b) => b.published);
+  const publishedBlogs = (blogPosts || []).filter((b) => isBlogPostPubliclyLive(b));
   const enabledArcadeTools = getArcadeTools(siteSettings).filter((t) => t.enabled);
 
   const navigationItems: PaletteItem[] = [

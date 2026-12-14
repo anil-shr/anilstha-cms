@@ -1,25 +1,38 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useData } from '../../context/DataContext';
-import { Link } from '../../lib/router';
-import { updateSEO } from '../../lib/seo';
+import { Link, useRouter } from '../../lib/router';
+import { SITE_DOMAIN, updateSEO } from '../../lib/seo';
 import { trackEvent } from '../../lib/analytics';
 import { getSiteCopy } from '../../lib/siteDefaults';
 import { playClick } from '../../lib/soundEffects';
+import {
+  DEFAULT_BLOG_CATEGORIES,
+  isBlogPostPubliclyLive,
+  slugifyBlogText,
+} from '../../lib/blogContent';
 import { SpotlightCard } from '../../components/public/SpotlightCard';
 import { Reveal } from '../../components/public/MotionPrimitives';
-import { BlogPost } from '../../types/database';
+import type { BlogPost } from '../../types/database';
 import {
+  ArrowLeft,
   ArrowRight,
+  Bookmark,
   BookOpen,
   Calendar,
+  ChevronLeft,
+  ChevronRight,
   Clock,
+  Flame,
+  Rss,
   Search,
   Sparkles,
-  Tag,
+  User,
   X,
 } from 'lucide-react';
 
-type SortOption = 'newest' | 'featured' | 'quickest';
+type SortOption = 'newest' | 'popular' | 'featured' | 'quickest' | 'oldest';
+
+const POSTS_PER_PAGE = 9;
 
 const formatPostDate = (post: BlogPost): string => {
   const raw = post.published_at || post.created_at;
@@ -34,112 +47,376 @@ const formatPostDate = (post: BlogPost): string => {
 };
 
 export const BlogPage: React.FC = () => {
-  const { blogPosts, siteSettings, cookieConsent, isLoading } = useData();
+  const { path, search, params, navigate } = useRouter();
+  const {
+    profile,
+    blogPosts,
+    blogCategories,
+    blogTags,
+    bookmarkedPostIds,
+    toggleBlogBookmark,
+    siteSettings,
+    cookieConsent,
+    isLoading,
+  } = useData();
   const siteCopy = getSiteCopy(siteSettings);
 
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('All');
+  const searchParams = useMemo(() => new URLSearchParams(search || ''), [search]);
+  const initialQ = searchParams.get('q') || '';
+  const initialPage = Math.max(1, Number(searchParams.get('page') || 1) || 1);
+
+  const categorySlugParam = params.categorySlug ? decodeURIComponent(params.categorySlug).toLowerCase() : '';
+  const tagSlugParam = params.tagSlug ? decodeURIComponent(params.tagSlug).toLowerCase() : '';
+  const authorSlugParam = params.authorSlug ? decodeURIComponent(params.authorSlug).toLowerCase() : '';
+  const isSearchRoute = path === '/blog/search';
+
+  const [searchQuery, setSearchQuery] = useState(initialQ);
   const [sortBy, setSortBy] = useState<SortOption>('newest');
+  const [savedOnly, setSavedOnly] = useState(false);
+  const [currentPage, setCurrentPage] = useState(initialPage);
 
   useEffect(() => {
-    updateSEO({
-      title: `${siteCopy.blog_heading || 'News, Tips & Creative Tricks'} — Anil Shrestha`,
-      description:
-        siteCopy.blog_subtitle ||
-        'Practical branding workflows, typography insights, print pre-press checklists, and studio updates by Anil Shrestha.',
-      canonicalUrl:
-        typeof window !== 'undefined'
-          ? `${window.location.origin}/blog`
-          : 'https://anilshrestha11.com.np/blog',
-    });
-    trackEvent('page_view', { page_path: '/blog' }, cookieConsent.analytics);
-  }, [siteCopy.blog_heading, siteCopy.blog_subtitle, cookieConsent.analytics]);
+    setSearchQuery(searchParams.get('q') || '');
+    setCurrentPage(Math.max(1, Number(searchParams.get('page') || 1) || 1));
+  }, [searchParams, path]);
 
-  const publishedPosts = useMemo(
-    () => (blogPosts || []).filter((post) => post.published),
+  const livePosts = useMemo(
+    () => (blogPosts || []).filter((post) => isBlogPostPubliclyLive(post)),
     [blogPosts]
   );
 
-  const categories = useMemo(() => {
-    const distinct = Array.from(
-      new Set(publishedPosts.map((p) => p.category).filter(Boolean))
+  const allCategories = useMemo(() => {
+    const base = blogCategories.length > 0 ? blogCategories : DEFAULT_BLOG_CATEGORIES;
+    const map = new Map<string, { name: string; slug: string; description?: string; count: number }>();
+    for (const c of base) {
+      map.set(c.slug, { name: c.name, slug: c.slug, description: c.description, count: 0 });
+    }
+    for (const post of livePosts) {
+      const catSlug = post.category_slug || slugifyBlogText(post.category || 'general', 'general');
+      const existing = map.get(catSlug);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        map.set(catSlug, {
+          name: post.category || 'General',
+          slug: catSlug,
+          count: 1,
+        });
+      }
+    }
+    return Array.from(map.values()).filter((c) => c.count > 0 || c.slug === categorySlugParam);
+  }, [blogCategories, livePosts, categorySlugParam]);
+
+  const activeCategoryMeta = useMemo(
+    () => allCategories.find((c) => c.slug.toLowerCase() === categorySlugParam) || null,
+    [allCategories, categorySlugParam]
+  );
+
+  const allTagList = useMemo(() => {
+    const counts = new Map<string, { name: string; slug: string; count: number }>();
+    for (const t of blogTags) {
+      counts.set(t.slug, { name: t.name, slug: t.slug, count: 0 });
+    }
+    for (const post of livePosts) {
+      for (const tName of post.tags || []) {
+        const tSlug = slugifyBlogText(tName, 'tag');
+        const prev = counts.get(tSlug);
+        if (prev) prev.count += 1;
+        else counts.set(tSlug, { name: tName, slug: tSlug, count: 1 });
+      }
+    }
+    return Array.from(counts.values())
+      .filter((t) => t.count > 0)
+      .sort((a, b) => b.count - a.count);
+  }, [blogTags, livePosts]);
+
+  const activeTagMeta = useMemo(
+    () =>
+      allTagList.find((t) => t.slug.toLowerCase() === tagSlugParam) ||
+      (tagSlugParam ? { name: tagSlugParam.replace(/-/g, ' '), slug: tagSlugParam, count: 0 } : null),
+    [allTagList, tagSlugParam]
+  );
+
+  const activeAuthorInfo = useMemo(() => {
+    if (!authorSlugParam) return null;
+    const matched = livePosts.find(
+      (p) => slugifyBlogText(p.author_slug || p.author_name || 'anil-shrestha', 'author') === authorSlugParam
     );
-    return ['All', ...distinct];
-  }, [publishedPosts]);
+    return {
+      name: matched?.author_name || profile.name || 'Anil Shrestha',
+      slug: authorSlugParam,
+      bio: matched?.author_bio || profile.short_bio || 'Multidisciplinary graphic designer and UI/UX specialist.',
+      avatar: matched?.author_avatar_url || profile.profile_image_url || '',
+    };
+  }, [authorSlugParam, livePosts, profile]);
 
   const filteredPosts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const filtered = publishedPosts.filter((post) => {
-      const catMatch =
-        selectedCategory === 'All' || post.category === selectedCategory;
-      if (!catMatch) return false;
+    const list = livePosts.filter((post) => {
+      if (categorySlugParam) {
+        const postCatSlug = (post.category_slug || slugifyBlogText(post.category || '', 'general')).toLowerCase();
+        if (postCatSlug !== categorySlugParam) return false;
+      }
+      if (tagSlugParam) {
+        const tagSlugs = (post.tags || []).map((t) => slugifyBlogText(t, 'tag').toLowerCase());
+        if (!tagSlugs.includes(tagSlugParam)) return false;
+      }
+      if (authorSlugParam) {
+        const postAuthorSlug = slugifyBlogText(post.author_slug || post.author_name || 'anil-shrestha', 'author').toLowerCase();
+        if (postAuthorSlug !== authorSlugParam) return false;
+      }
+      if (savedOnly && !bookmarkedPostIds.includes(post.id)) {
+        return false;
+      }
       if (!q) return true;
       return (
         post.title.toLowerCase().includes(q) ||
+        (post.subtitle || '').toLowerCase().includes(q) ||
         post.excerpt.toLowerCase().includes(q) ||
         post.category.toLowerCase().includes(q) ||
+        (post.author_name || '').toLowerCase().includes(q) ||
         (post.tags || []).some((t) => t.toLowerCase().includes(q))
       );
     });
 
-    return [...filtered].sort((a, b) => {
-      if (sortBy === 'featured') {
+    return [...list].sort((a, b) => {
+      if (sortBy === 'popular') {
+        const va = a.views_count || 0;
+        const vb = b.views_count || 0;
+        if (va !== vb) return vb - va;
+      } else if (sortBy === 'featured') {
         if (a.featured !== b.featured) return a.featured ? -1 : 1;
       } else if (sortBy === 'quickest') {
         if ((a.reading_time || 3) !== (b.reading_time || 3)) {
           return (a.reading_time || 3) - (b.reading_time || 3);
         }
+      } else if (sortBy === 'oldest') {
+        const da = new Date(a.published_at || a.created_at || 0).getTime();
+        const db = new Date(b.published_at || b.created_at || 0).getTime();
+        return da - db;
       }
       const dateA = new Date(a.published_at || a.created_at || 0).getTime();
       const dateB = new Date(b.published_at || b.created_at || 0).getTime();
       if (dateA !== dateB) return dateB - dateA;
       return (a.sort_order ?? 0) - (b.sort_order ?? 0);
     });
-  }, [publishedPosts, searchQuery, selectedCategory, sortBy]);
+  }, [
+    livePosts,
+    categorySlugParam,
+    tagSlugParam,
+    authorSlugParam,
+    savedOnly,
+    bookmarkedPostIds,
+    searchQuery,
+    sortBy,
+  ]);
+
+  const isMainUnfiltered =
+    !categorySlugParam &&
+    !tagSlugParam &&
+    !authorSlugParam &&
+    !isSearchRoute &&
+    !searchQuery.trim() &&
+    !savedOnly &&
+    sortBy === 'newest' &&
+    currentPage === 1;
 
   const spotlightPost = useMemo(() => {
-    if (searchQuery.trim() || selectedCategory !== 'All' || sortBy !== 'newest') {
-      return null;
-    }
-    return (
-      filteredPosts.find((p) => p.featured) ||
-      (filteredPosts.length > 0 ? filteredPosts[0] : null)
-    );
-  }, [filteredPosts, searchQuery, selectedCategory, sortBy]);
+    if (!isMainUnfiltered) return null;
+    return filteredPosts.find((p) => p.featured) || (filteredPosts.length > 0 ? filteredPosts[0] : null);
+  }, [isMainUnfiltered, filteredPosts]);
 
-  const gridPosts = useMemo(() => {
+  const popularPosts = useMemo(() => {
+    if (!isMainUnfiltered || livePosts.length < 3) return [];
+    return [...livePosts]
+      .filter((p) => p.id !== spotlightPost?.id)
+      .sort((a, b) => (b.views_count || 0) - (a.views_count || 0))
+      .slice(0, 3);
+  }, [isMainUnfiltered, livePosts, spotlightPost]);
+
+  const gridSource = useMemo(() => {
     if (!spotlightPost) return filteredPosts;
     return filteredPosts.filter((p) => p.id !== spotlightPost.id);
   }, [filteredPosts, spotlightPost]);
 
+  const totalPages = Math.max(1, Math.ceil(gridSource.length / POSTS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedPosts = useMemo(() => {
+    const start = (safePage - 1) * POSTS_PER_PAGE;
+    return gridSource.slice(start, start + POSTS_PER_PAGE);
+  }, [gridSource, safePage]);
+
+  // Dynamic SEO per archive view
+  useEffect(() => {
+    let pageTitle = `${siteCopy.blog_heading || 'News, Tips & Creative Tricks'} — Anil Shrestha`;
+    let pageDesc =
+      siteCopy.blog_subtitle ||
+      'Practical branding workflows, typography insights, print pre-press checklists, and studio updates by Anil Shrestha.';
+    let canonical = `${SITE_DOMAIN}/blog`;
+
+    if (categorySlugParam && activeCategoryMeta) {
+      pageTitle = `${activeCategoryMeta.name} Articles — Anil Shrestha Blog`;
+      pageDesc = activeCategoryMeta.description || `Browse all ${activeCategoryMeta.name} guides and articles.`;
+      canonical = `${SITE_DOMAIN}/blog/category/${categorySlugParam}`;
+    } else if (tagSlugParam && activeTagMeta) {
+      pageTitle = `#${activeTagMeta.name} Articles — Anil Shrestha Blog`;
+      pageDesc = `Articles tagged with #${activeTagMeta.name} by Anil Shrestha.`;
+      canonical = `${SITE_DOMAIN}/blog/tag/${tagSlugParam}`;
+    } else if (authorSlugParam && activeAuthorInfo) {
+      pageTitle = `Articles by ${activeAuthorInfo.name} — Anil Shrestha Blog`;
+      pageDesc = activeAuthorInfo.bio;
+      canonical = `${SITE_DOMAIN}/blog/author/${authorSlugParam}`;
+    } else if (isSearchRoute) {
+      pageTitle = searchQuery
+        ? `Search: "${searchQuery}" — Anil Shrestha Blog`
+        : 'Search Design Articles — Anil Shrestha Blog';
+      canonical = `${SITE_DOMAIN}/blog/search`;
+    }
+
+    updateSEO({
+      title: pageTitle,
+      description: pageDesc,
+      canonicalUrl: canonical,
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@type': 'CollectionPage',
+        name: pageTitle,
+        description: pageDesc,
+        url: canonical,
+      },
+    });
+    trackEvent('page_view', { page_path: path }, cookieConsent.analytics);
+  }, [
+    path,
+    siteCopy.blog_heading,
+    siteCopy.blog_subtitle,
+    categorySlugParam,
+    activeCategoryMeta,
+    tagSlugParam,
+    activeTagMeta,
+    authorSlugParam,
+    activeAuthorInfo,
+    isSearchRoute,
+    searchQuery,
+    cookieConsent.analytics,
+  ]);
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    playClick();
+    setCurrentPage(1);
+    const trimmed = searchQuery.trim();
+    if (trimmed) {
+      navigate(`/blog/search?q=${encodeURIComponent(trimmed)}`);
+    } else if (isSearchRoute) {
+      navigate('/blog');
+    }
+  };
+
   return (
-    <div className="min-h-screen py-10 sm:py-16 md:py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-8 sm:space-y-12 text-zinc-950 dark:text-zinc-100 text-left">
-      {/* Header */}
+    <div className="min-h-screen py-10 sm:py-16 md:py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-8 sm:space-y-11 text-zinc-950 dark:text-zinc-100 text-left">
+      {/* Contextual Archive Breadcrumb & Header */}
       <Reveal>
-        <div className="max-w-3xl space-y-3">
-          <p className="text-xs font-mono uppercase tracking-widest text-blue-600 dark:text-sky-400 font-semibold">
-            {siteCopy.blog_eyebrow}
-          </p>
-          <h1 className="font-serif text-3xl sm:text-5xl font-bold text-zinc-950 dark:text-white tracking-tight">
-            {siteCopy.blog_heading}
-          </h1>
-          <p className="text-sm sm:text-base text-zinc-600 dark:text-zinc-400 leading-relaxed max-w-2xl">
-            {siteCopy.blog_subtitle}
-          </p>
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+          <div className="max-w-3xl space-y-3">
+            {(categorySlugParam || tagSlugParam || authorSlugParam || isSearchRoute) && (
+              <Link
+                to="/blog"
+                onClick={() => playClick()}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 dark:text-sky-400 hover:underline mb-1"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>All Articles</span>
+              </Link>
+            )}
+
+            <p className="text-xs font-mono uppercase tracking-widest text-blue-600 dark:text-sky-400 font-semibold">
+              {categorySlugParam
+                ? 'Category Archive'
+                : tagSlugParam
+                ? 'Topic Tag'
+                : authorSlugParam
+                ? 'Author Archive'
+                : isSearchRoute
+                ? 'Article Search'
+                : siteCopy.blog_eyebrow}
+            </p>
+
+            {authorSlugParam && activeAuthorInfo ? (
+              <div className="flex items-start gap-4 pt-1">
+                {activeAuthorInfo.avatar ? (
+                  <img
+                    src={activeAuthorInfo.avatar}
+                    alt={activeAuthorInfo.name}
+                    referrerPolicy="no-referrer"
+                    className="w-14 h-14 rounded-full object-cover border border-zinc-200 dark:border-white/15 shrink-0"
+                  />
+                ) : (
+                  <div className="w-14 h-14 rounded-full bg-blue-600/10 text-blue-600 dark:text-sky-400 flex items-center justify-center font-bold text-lg shrink-0">
+                    {activeAuthorInfo.name.slice(0, 2).toUpperCase()}
+                  </div>
+                )}
+                <div className="space-y-1.5">
+                  <h1 className="font-serif text-3xl sm:text-4xl font-bold text-zinc-950 dark:text-white tracking-tight">
+                    {activeAuthorInfo.name}
+                  </h1>
+                  <p className="text-sm text-zinc-600 dark:text-zinc-400 max-w-2xl leading-relaxed">
+                    {activeAuthorInfo.bio}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <>
+                <h1 className="font-serif text-3xl sm:text-5xl font-bold text-zinc-950 dark:text-white tracking-tight">
+                  {categorySlugParam && activeCategoryMeta
+                    ? activeCategoryMeta.name
+                    : tagSlugParam && activeTagMeta
+                    ? `#${activeTagMeta.name}`
+                    : isSearchRoute
+                    ? searchQuery
+                      ? `Results for "${searchQuery}"`
+                      : 'Search Articles'
+                    : siteCopy.blog_heading}
+                </h1>
+                <p className="text-sm sm:text-base text-zinc-600 dark:text-zinc-400 leading-relaxed max-w-2xl">
+                  {categorySlugParam && activeCategoryMeta?.description
+                    ? activeCategoryMeta.description
+                    : tagSlugParam
+                    ? `Curated guides, notes, and case breakdowns tagged with #${activeTagMeta?.name}.`
+                    : siteCopy.blog_subtitle}
+                </p>
+              </>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <a
+              href="/rss.xml"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-white/10 hover:border-blue-500/40 text-xs font-semibold text-zinc-700 dark:text-zinc-300 inline-flex items-center gap-1.5 transition-colors"
+            >
+              <Rss className="w-3.5 h-3.5 text-amber-500" />
+              <span>RSS Feed</span>
+            </a>
+          </div>
         </div>
       </Reveal>
 
-      {/* Filter, Search & Sort Controls */}
-      {publishedPosts.length > 0 && (
+      {/* Search, Sort & Filter Toolbar */}
+      {livePosts.length > 0 && (
         <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+          <form onSubmit={handleSearchSubmit} className="flex flex-col md:flex-row items-stretch md:items-center gap-3">
             <div className="relative flex-1">
               <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="search"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search tips, design news, workflows, or tags..."
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setCurrentPage(1);
+                }}
+                placeholder="Search tips, design news, workflows, authors, or tags..."
                 aria-label="Search blog posts"
                 className="w-full min-h-[44px] pl-10 pr-10 py-2.5 text-sm bg-white dark:bg-[#18181b] text-zinc-900 dark:text-white border border-zinc-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none"
               />
@@ -149,6 +426,8 @@ export const BlogPage: React.FC = () => {
                   onClick={() => {
                     playClick();
                     setSearchQuery('');
+                    setCurrentPage(1);
+                    if (isSearchRoute) navigate('/blog');
                   }}
                   aria-label="Clear search"
                   className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-zinc-400 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
@@ -158,56 +437,116 @@ export const BlogPage: React.FC = () => {
               )}
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
-              <label htmlFor="blog-sort" className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
-                Sort:
-              </label>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {bookmarkedPostIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    playClick();
+                    setSavedOnly((v) => !v);
+                    setCurrentPage(1);
+                  }}
+                  className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold border inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                    savedOnly
+                      ? 'bg-blue-600 text-white border-blue-600'
+                      : 'bg-white dark:bg-[#18181b] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-white/10'
+                  }`}
+                >
+                  <Bookmark className="w-3.5 h-3.5" />
+                  <span>Saved ({bookmarkedPostIds.length})</span>
+                </button>
+              )}
+
               <select
                 id="blog-sort"
+                aria-label="Sort articles"
                 value={sortBy}
                 onChange={(e) => {
                   playClick();
                   setSortBy(e.target.value as SortOption);
+                  setCurrentPage(1);
                 }}
                 className="min-h-[44px] px-3.5 py-2 text-xs font-semibold bg-white dark:bg-[#18181b] text-zinc-900 dark:text-white border border-zinc-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none cursor-pointer"
               >
-                <option value="newest">Newest First</option>
+                <option value="newest">Latest First</option>
+                <option value="popular">Most Popular</option>
                 <option value="featured">Featured First</option>
-                <option value="quickest">Quick Reads First</option>
+                <option value="quickest">Quick Reads</option>
+                <option value="oldest">Oldest First</option>
               </select>
             </div>
-          </div>
+          </form>
 
+          {/* Interactive Category Filter Buttons */}
           <div className="w-full overflow-x-auto no-scrollbar pb-1">
             <div className="flex items-center gap-2 w-max min-w-full sm:min-w-0">
-              {categories.map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
+              <Link
+                to="/blog"
+                onClick={() => {
+                  playClick();
+                  setCurrentPage(1);
+                }}
+                className={`min-h-[38px] px-4 py-1.5 rounded-xl text-xs font-semibold transition-colors inline-flex items-center shrink-0 ${
+                  !categorySlugParam
+                    ? 'bg-zinc-950 dark:bg-white text-white dark:text-zinc-950'
+                    : 'bg-white dark:bg-[#18181b] text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white border border-zinc-200 dark:border-white/10'
+                }`}
+              >
+                All ({livePosts.length})
+              </Link>
+              {allCategories.map((cat) => (
+                <Link
+                  key={cat.slug}
+                  to={`/blog/category/${cat.slug}`}
                   onClick={() => {
                     playClick();
-                    setSelectedCategory(cat);
+                    setCurrentPage(1);
                   }}
-                  className={`min-h-[40px] px-4 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
-                    selectedCategory === cat
+                  className={`min-h-[38px] px-4 py-1.5 rounded-xl text-xs font-semibold transition-colors inline-flex items-center gap-1.5 shrink-0 ${
+                    categorySlugParam === cat.slug.toLowerCase()
                       ? 'bg-zinc-950 dark:bg-white text-white dark:text-zinc-950'
                       : 'bg-white dark:bg-[#18181b] text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white border border-zinc-200 dark:border-white/10'
                   }`}
                 >
-                  {cat}
-                </button>
+                  <span>{cat.name}</span>
+                  <span className="text-[11px] opacity-65 tabular-nums">{cat.count}</span>
+                </Link>
               ))}
             </div>
           </div>
+
+          {/* Interactive Popular Tags */}
+          {allTagList.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-400 mr-1">
+                Topics:
+              </span>
+              {allTagList.slice(0, 10).map((t) => (
+                <Link
+                  key={t.slug}
+                  to={`/blog/tag/${t.slug}`}
+                  onClick={() => {
+                    playClick();
+                    setCurrentPage(1);
+                  }}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-mono border transition-colors ${
+                    tagSlugParam === t.slug.toLowerCase()
+                      ? 'bg-blue-600 text-white border-blue-600'
+                      : 'bg-white dark:bg-[#18181b] text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-white/10 hover:border-blue-500/40'
+                  }`}
+                >
+                  #{t.name}
+                </Link>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
-      {/* Loading / Empty / Articles Content */}
-      {isLoading && publishedPosts.length === 0 ? (
+      {/* Loading / Empty / Main Blog Body */}
+      {isLoading && livePosts.length === 0 ? (
         <div className="space-y-4 py-8">
-          <p className="text-xs font-mono text-zinc-500 dark:text-zinc-400">
-            {siteCopy.empty_loading_text}
-          </p>
+          <p className="text-xs font-mono text-zinc-500 dark:text-zinc-400">{siteCopy.empty_loading_text}</p>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {Array.from({ length: 3 }).map((_, i) => (
               <div
@@ -217,7 +556,7 @@ export const BlogPage: React.FC = () => {
             ))}
           </div>
         </div>
-      ) : publishedPosts.length === 0 ? (
+      ) : livePosts.length === 0 ? (
         <SpotlightCard className="p-10 sm:p-14 text-center space-y-3">
           <div className="w-12 h-12 rounded-2xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-sky-400 mx-auto flex items-center justify-center">
             <BookOpen className="w-6 h-6" />
@@ -231,27 +570,27 @@ export const BlogPage: React.FC = () => {
         </SpotlightCard>
       ) : filteredPosts.length === 0 ? (
         <SpotlightCard className="p-10 text-center space-y-3">
-          <h2 className="text-lg font-bold text-zinc-950 dark:text-white">
-            No matching articles found
-          </h2>
+          <h2 className="text-lg font-bold text-zinc-950 dark:text-white">No matching articles found</h2>
           <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 max-w-md mx-auto">
-            Try clearing your search term or switching back to all categories.
+            Try clearing your search term or switching back to all articles.
           </p>
           <button
             type="button"
             onClick={() => {
               playClick();
               setSearchQuery('');
-              setSelectedCategory('All');
+              setSavedOnly(false);
+              setCurrentPage(1);
+              navigate('/blog');
             }}
             className="min-h-[42px] px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold cursor-pointer"
           >
-            Reset Filters
+            View All Articles
           </button>
         </SpotlightCard>
       ) : (
-        <div className="space-y-8 sm:space-y-10">
-          {/* Spotlight Article */}
+        <div className="space-y-10 sm:space-y-12">
+          {/* Featured Article Showcase */}
           {spotlightPost && (
             <Reveal>
               <SpotlightCard className="overflow-hidden">
@@ -259,36 +598,41 @@ export const BlogPage: React.FC = () => {
                   <Link
                     to={`/blog/${spotlightPost.slug}`}
                     onClick={() => playClick()}
-                    className="lg:col-span-6 block aspect-[16/10] lg:aspect-auto lg:min-h-[320px] bg-zinc-100 dark:bg-zinc-900 overflow-hidden"
+                    className="lg:col-span-6 block aspect-[16/10] lg:aspect-auto lg:min-h-[340px] bg-zinc-100 dark:bg-zinc-900 overflow-hidden"
                   >
                     {spotlightPost.cover_image_url ? (
                       <img
                         src={spotlightPost.cover_image_url}
                         alt={spotlightPost.alt_text || spotlightPost.title}
+                        referrerPolicy="no-referrer"
+                        style={{ objectPosition: spotlightPost.cover_focal_point || '50% 50%' }}
                         className="w-full h-full object-cover hover:scale-[1.03] transition-transform duration-500"
                       />
                     ) : (
                       <div className="w-full h-full min-h-[220px] flex flex-col items-center justify-center gap-2 text-zinc-400 bg-gradient-to-br from-blue-600/10 via-sky-500/5 to-transparent">
                         <BookOpen className="w-8 h-8 text-blue-600 dark:text-sky-400" />
-                        <span className="text-xs font-mono uppercase tracking-wider">
-                          {spotlightPost.category}
-                        </span>
+                        <span className="text-xs font-mono uppercase tracking-wider">{spotlightPost.category}</span>
                       </div>
                     )}
                   </Link>
 
                   <div className="lg:col-span-6 p-6 sm:p-8 flex flex-col justify-between gap-5">
                     <div className="space-y-3">
-                      <div className="flex flex-wrap items-center gap-2.5 text-xs font-mono text-zinc-500 dark:text-zinc-400">
+                      <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-zinc-500 dark:text-zinc-400">
                         <span className="inline-flex items-center gap-1 font-bold uppercase tracking-wider text-blue-600 dark:text-sky-400">
                           <Sparkles className="w-3.5 h-3.5" />
                           {spotlightPost.featured ? 'Featured Guide' : 'Latest Article'}
                         </span>
-                        <span>•</span>
-                        <span>{spotlightPost.category}</span>
+                        <span>·</span>
+                        <Link
+                          to={`/blog/category/${spotlightPost.category_slug || slugifyBlogText(spotlightPost.category)}`}
+                          className="hover:text-zinc-950 dark:hover:text-white transition-colors"
+                        >
+                          {spotlightPost.category}
+                        </Link>
                       </div>
 
-                      <h2 className="text-xl sm:text-3xl font-bold text-zinc-950 dark:text-white tracking-tight leading-snug">
+                      <h2 className="font-serif text-2xl sm:text-3xl font-bold text-zinc-950 dark:text-white tracking-tight leading-snug">
                         <Link
                           to={`/blog/${spotlightPost.slug}`}
                           onClick={() => playClick()}
@@ -299,45 +643,69 @@ export const BlogPage: React.FC = () => {
                       </h2>
 
                       <p className="text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed line-clamp-3">
-                        {spotlightPost.excerpt}
+                        {spotlightPost.subtitle || spotlightPost.excerpt}
                       </p>
 
                       {spotlightPost.tags && spotlightPost.tags.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5 pt-1">
-                          {spotlightPost.tags.slice(0, 3).map((tag) => (
-                            <span
-                              key={tag}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-mono bg-zinc-100 dark:bg-white/5 text-zinc-600 dark:text-zinc-400 border border-zinc-200/70 dark:border-white/10"
-                            >
-                              <Tag className="w-2.5 h-2.5" />
-                              {tag}
-                            </span>
+                        <p className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
+                          {spotlightPost.tags.slice(0, 4).map((t, i) => (
+                            <React.Fragment key={t}>
+                              {i > 0 && ' · '}
+                              <Link
+                                to={`/blog/tag/${slugifyBlogText(t, 'tag')}`}
+                                className="hover:text-blue-600 dark:hover:text-sky-400"
+                              >
+                                #{t}
+                              </Link>
+                            </React.Fragment>
                           ))}
-                        </div>
+                        </p>
                       )}
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-zinc-100 dark:border-white/10">
-                      <div className="flex items-center gap-3 text-xs text-zinc-500 dark:text-zinc-400 font-mono">
+                      <div className="flex flex-wrap items-center gap-2.5 text-xs text-zinc-500 dark:text-zinc-400 font-mono">
+                        <Link
+                          to={`/blog/author/${slugifyBlogText(spotlightPost.author_slug || spotlightPost.author_name || 'anil-shrestha', 'author')}`}
+                          className="inline-flex items-center gap-1 hover:text-zinc-900 dark:hover:text-white"
+                        >
+                          <User className="w-3.5 h-3.5" />
+                          {spotlightPost.author_name || 'Anil Shrestha'}
+                        </Link>
+                        <span>·</span>
                         <span className="inline-flex items-center gap-1">
                           <Calendar className="w-3.5 h-3.5" />
                           {formatPostDate(spotlightPost)}
                         </span>
-                        <span>•</span>
+                        <span>·</span>
                         <span className="inline-flex items-center gap-1">
                           <Clock className="w-3.5 h-3.5" />
-                          {spotlightPost.reading_time || 3} min read
+                          {spotlightPost.reading_time || 3} min
                         </span>
                       </div>
 
-                      <Link
-                        to={`/blog/${spotlightPost.slug}`}
-                        onClick={() => playClick()}
-                        className="min-h-[42px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 dark:bg-sky-400 dark:text-zinc-950 dark:hover:bg-sky-300 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
-                      >
-                        <span>Read Article</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </Link>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => toggleBlogBookmark(spotlightPost.id)}
+                          aria-label="Bookmark article"
+                          className={`p-2.5 rounded-xl border transition-colors cursor-pointer ${
+                            bookmarkedPostIds.includes(spotlightPost.id)
+                              ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-500/40 text-blue-600 dark:text-sky-400'
+                              : 'border-zinc-200 dark:border-white/10 text-zinc-500 hover:text-zinc-900 dark:hover:text-white'
+                          }`}
+                        >
+                          <Bookmark className="w-4 h-4" />
+                        </button>
+                        <Link
+                          to={`/blog/${spotlightPost.slug}`}
+                          onClick={() => playClick()}
+                          className="min-h-[42px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 dark:bg-sky-400 dark:text-zinc-950 dark:hover:bg-sky-300 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+                        >
+                          <span>Read Article</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </Link>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -345,85 +713,209 @@ export const BlogPage: React.FC = () => {
             </Reveal>
           )}
 
-          {/* Grid of Articles */}
-          {gridPosts.length > 0 && (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {gridPosts.map((post) => (
-                <SpotlightCard key={post.id} className="group flex flex-col justify-between">
-                  <div>
-                    <Link
-                      to={`/blog/${post.slug}`}
-                      onClick={() => playClick()}
-                      className="block aspect-[16/10] overflow-hidden bg-zinc-100 dark:bg-zinc-900 border-b border-zinc-200 dark:border-white/10"
-                    >
-                      {post.cover_image_url ? (
-                        <img
-                          src={post.cover_image_url}
-                          alt={post.alt_text || post.title}
-                          loading="lazy"
-                          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 text-zinc-400 bg-gradient-to-br from-blue-600/10 to-transparent">
-                          <BookOpen className="w-6 h-6 text-blue-600 dark:text-sky-400" />
-                          <span className="text-[11px] font-mono uppercase tracking-wider">
-                            {post.category}
-                          </span>
-                        </div>
-                      )}
-                    </Link>
+          {/* Popular Articles Strip */}
+          {popularPosts.length > 0 && (
+            <section className="space-y-4">
+              <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-widest font-bold text-zinc-500 dark:text-zinc-400">
+                <Flame className="w-3.5 h-3.5 text-amber-500" />
+                <span>Popular Reading</span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {popularPosts.map((pop, i) => (
+                  <Link
+                    key={pop.id}
+                    to={`/blog/${pop.slug}`}
+                    onClick={() => playClick()}
+                    className="p-4 rounded-2xl bg-white dark:bg-[#18181b] border border-zinc-200/90 dark:border-white/10 hover:border-blue-500/40 transition-colors flex items-start gap-3 group"
+                  >
+                    <span className="font-mono text-xs font-bold text-zinc-400 pt-0.5 tabular-nums">
+                      0{i + 1}
+                    </span>
+                    <div className="min-w-0 space-y-1">
+                      <p className="text-[11px] font-mono uppercase tracking-wider text-blue-600 dark:text-sky-400">
+                        {pop.category} · {pop.reading_time || 3} min
+                      </p>
+                      <h3 className="text-sm font-bold text-zinc-950 dark:text-white group-hover:text-blue-600 dark:group-hover:text-sky-400 transition-colors line-clamp-2">
+                        {pop.title}
+                      </h3>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
 
-                    <div className="p-5 space-y-2.5">
-                      <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
-                        <span className="text-blue-600 dark:text-sky-400 font-semibold uppercase tracking-wider truncate">
-                          {post.category}
-                        </span>
-                        <span className="shrink-0 tabular-nums">
-                          {post.reading_time || 3} min read
-                        </span>
+          {/* Main Articles Grid */}
+          {paginatedPosts.length > 0 && (
+            <section className="space-y-6">
+              {spotlightPost && (
+                <div className="flex items-center justify-between border-b border-zinc-200 dark:border-white/10 pb-3">
+                  <h2 className="text-sm font-mono uppercase tracking-widest font-bold text-zinc-500 dark:text-zinc-400">
+                    Latest Articles
+                  </h2>
+                  <span className="text-xs font-mono text-zinc-400 tabular-nums">
+                    Showing {paginatedPosts.length} of {gridSource.length}
+                  </span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {paginatedPosts.map((post) => {
+                  const isSaved = bookmarkedPostIds.includes(post.id);
+                  return (
+                    <SpotlightCard key={post.id} className="group flex flex-col justify-between">
+                      <div>
+                        <Link
+                          to={`/blog/${post.slug}`}
+                          onClick={() => playClick()}
+                          className="block aspect-[16/10] overflow-hidden bg-zinc-100 dark:bg-zinc-900 border-b border-zinc-200 dark:border-white/10"
+                        >
+                          {post.cover_image_url ? (
+                            <img
+                              src={post.cover_image_url}
+                              alt={post.alt_text || post.title}
+                              loading="lazy"
+                              referrerPolicy="no-referrer"
+                              style={{ objectPosition: post.cover_focal_point || '50% 50%' }}
+                              className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 text-zinc-400 bg-gradient-to-br from-blue-600/10 to-transparent">
+                              <BookOpen className="w-6 h-6 text-blue-600 dark:text-sky-400" />
+                              <span className="text-[11px] font-mono uppercase tracking-wider">{post.category}</span>
+                            </div>
+                          )}
+                        </Link>
+
+                        <div className="p-5 space-y-2.5">
+                          <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
+                            <Link
+                              to={`/blog/category/${post.category_slug || slugifyBlogText(post.category)}`}
+                              className="text-blue-600 dark:text-sky-400 font-semibold uppercase tracking-wider truncate hover:underline"
+                            >
+                              {post.category}
+                            </Link>
+                            <span className="shrink-0 tabular-nums">{post.reading_time || 3} min read</span>
+                          </div>
+
+                          <h3 className="text-base sm:text-lg font-bold text-zinc-950 dark:text-white group-hover:text-blue-600 dark:group-hover:text-sky-400 transition-colors leading-snug">
+                            <Link to={`/blog/${post.slug}`} onClick={() => playClick()}>
+                              {post.title}
+                            </Link>
+                          </h3>
+
+                          <p className="text-xs text-zinc-600 dark:text-zinc-400 line-clamp-3 leading-relaxed">
+                            {post.subtitle || post.excerpt}
+                          </p>
+
+                          {post.tags && post.tags.length > 0 && (
+                            <p className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400 truncate pt-0.5">
+                              {post.tags.slice(0, 3).map((tag, idx) => (
+                                <React.Fragment key={tag}>
+                                  {idx > 0 && ' · '}
+                                  <Link
+                                    to={`/blog/tag/${slugifyBlogText(tag, 'tag')}`}
+                                    className="hover:text-blue-600 dark:hover:text-sky-400"
+                                  >
+                                    #{tag}
+                                  </Link>
+                                </React.Fragment>
+                              ))}
+                            </p>
+                          )}
+                        </div>
                       </div>
 
-                      <h3 className="text-base sm:text-lg font-bold text-zinc-950 dark:text-white group-hover:text-blue-600 dark:group-hover:text-sky-400 transition-colors leading-snug">
-                        <Link to={`/blog/${post.slug}`} onClick={() => playClick()}>
-                          {post.title}
-                        </Link>
-                      </h3>
-
-                      <p className="text-xs text-zinc-600 dark:text-zinc-400 line-clamp-3 leading-relaxed">
-                        {post.excerpt}
-                      </p>
-
-                      {post.tags && post.tags.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5 pt-1">
-                          {post.tags.slice(0, 2).map((tag) => (
-                            <span
-                              key={tag}
-                              className="px-2 py-0.5 rounded text-[11px] font-mono bg-zinc-100 dark:bg-white/5 text-zinc-600 dark:text-zinc-400 border border-zinc-200/70 dark:border-white/10"
-                            >
-                              {tag}
-                            </span>
-                          ))}
+                      <div className="px-5 pb-4 pt-3 border-t border-zinc-100 dark:border-white/10 flex items-center justify-between gap-2 text-xs">
+                        <span className="text-zinc-500 dark:text-zinc-400 font-mono truncate">
+                          {formatPostDate(post)}
+                        </span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => toggleBlogBookmark(post.id)}
+                            aria-label="Bookmark article"
+                            className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                              isSaved
+                                ? 'text-blue-600 dark:text-sky-400'
+                                : 'text-zinc-400 hover:text-zinc-800 dark:hover:text-white'
+                            }`}
+                          >
+                            <Bookmark className="w-3.5 h-3.5" />
+                          </button>
+                          <Link
+                            to={`/blog/${post.slug}`}
+                            onClick={() => playClick()}
+                            className="min-h-[38px] px-2 -mr-2 rounded-lg inline-flex items-center gap-1 font-bold text-blue-600 dark:text-sky-400 hover:underline shrink-0"
+                          >
+                            <span>Read</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </Link>
                         </div>
-                      )}
-                    </div>
-                  </div>
+                      </div>
+                    </SpotlightCard>
+                  );
+                })}
+              </div>
 
-                  <div className="px-5 pb-4 pt-3 border-t border-zinc-100 dark:border-white/10 flex items-center justify-between gap-2 text-xs">
-                    <span className="text-zinc-500 dark:text-zinc-400 font-mono truncate">
-                      {formatPostDate(post)}
-                    </span>
-                    <Link
-                      to={`/blog/${post.slug}`}
-                      onClick={() => playClick()}
-                      className="min-h-[38px] px-2 -mr-2 rounded-lg inline-flex items-center gap-1 font-bold text-blue-600 dark:text-sky-400 hover:underline shrink-0"
-                    >
-                      <span>Read More</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </Link>
-                  </div>
-                </SpotlightCard>
-              ))}
-            </div>
+              {/* Pagination Controls */}
+              {totalPages > 1 && (
+                <nav
+                  aria-label="Blog pagination"
+                  className="pt-6 flex items-center justify-center gap-2 flex-wrap"
+                >
+                  <button
+                    type="button"
+                    disabled={safePage <= 1}
+                    onClick={() => {
+                      playClick();
+                      setCurrentPage((p) => Math.max(1, p - 1));
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="min-h-[40px] px-3.5 py-2 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#18181b] text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                    <span>Prev</span>
+                  </button>
+
+                  {Array.from({ length: totalPages }).map((_, i) => {
+                    const pageNum = i + 1;
+                    return (
+                      <button
+                        key={pageNum}
+                        type="button"
+                        onClick={() => {
+                          playClick();
+                          setCurrentPage(pageNum);
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className={`min-w-[40px] min-h-[40px] rounded-xl text-xs font-bold tabular-nums cursor-pointer border transition-colors ${
+                          safePage === pageNum
+                            ? 'bg-blue-600 text-white border-blue-600'
+                            : 'bg-white dark:bg-[#18181b] border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300'
+                        }`}
+                      >
+                        {pageNum}
+                      </button>
+                    );
+                  })}
+
+                  <button
+                    type="button"
+                    disabled={safePage >= totalPages}
+                    onClick={() => {
+                      playClick();
+                      setCurrentPage((p) => Math.min(totalPages, p + 1));
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="min-h-[40px] px-3.5 py-2 rounded-xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#18181b] text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+                  >
+                    <span>Next</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </nav>
+              )}
+            </section>
           )}
         </div>
       )}

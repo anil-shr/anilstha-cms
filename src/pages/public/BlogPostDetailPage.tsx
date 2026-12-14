@@ -2,32 +2,41 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, useScroll, useSpring } from 'motion/react';
 import { useData } from '../../context/DataContext';
 import { Link, useRouter } from '../../lib/router';
-import { updateSEO } from '../../lib/seo';
+import { SITE_DOMAIN, updateSEO } from '../../lib/seo';
 import { trackEvent } from '../../lib/analytics';
 import { getSiteCopy } from '../../lib/siteDefaults';
 import { playClick } from '../../lib/soundEffects';
+import {
+  isBlogPostPubliclyLive,
+  slugifyBlogText,
+} from '../../lib/blogContent';
 import { SpotlightCard } from '../../components/public/SpotlightCard';
 import {
   MarkdownArticleRenderer,
   extractArticleHeadings,
 } from '../../components/public/MarkdownArticleRenderer';
-import { BlogPost } from '../../types/database';
+import { BlogLightbox } from '../../components/public/BlogInteractiveBlocks';
+import type { BlogPost } from '../../types/database';
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
+  Bookmark,
   BookOpen,
   Calendar,
   Check,
   ChevronDown,
   Clock,
+  Copy,
+  Eye,
   List,
+  MessageSquare,
+  Send,
   Share2,
-  Tag,
   User,
 } from 'lucide-react';
 
-const formatFullDate = (post: BlogPost): string => {
-  const raw = post.published_at || post.created_at;
+const formatFullDate = (raw?: string): string => {
   if (!raw) return 'Recently published';
   const d = new Date(raw);
   if (Number.isNaN(d.getTime())) return 'Recently published';
@@ -39,13 +48,40 @@ const formatFullDate = (post: BlogPost): string => {
 };
 
 export const BlogPostDetailPage: React.FC = () => {
-  const { params } = useRouter();
-  const { blogPosts, siteSettings, cookieConsent, isLoading } = useData();
+  const { search, params, navigate } = useRouter();
+  const {
+    profile,
+    blogPosts,
+    blogComments,
+    bookmarkedPostIds,
+    toggleBlogBookmark,
+    trackBlogPostView,
+    submitBlogComment,
+    siteSettings,
+    cookieConsent,
+    isAdmin,
+    isLoading,
+  } = useData();
   const siteCopy = getSiteCopy(siteSettings);
 
   const [copiedLink, setCopiedLink] = useState(false);
   const [mobileTocOpen, setMobileTocOpen] = useState(false);
+  const [activeHeadingId, setActiveHeadingId] = useState<string>('');
+  const [coverLightboxOpen, setCoverLightboxOpen] = useState(false);
+
+  // Comment Form State
+  const [commentAuthor, setCommentAuthor] = useState('');
+  const [commentEmail, setCommentEmail] = useState('');
+  const [commentBody, setCommentBody] = useState('');
+  const [commentHp, setCommentHp] = useState('');
+  const [commentSubmitting, setCommentSubmitting] = useState(false);
+  const [commentFeedback, setCommentFeedback] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
+
   const articleRef = useRef<HTMLElement | null>(null);
+  const trackedViewSlugRef = useRef<string>('');
 
   const { scrollYProgress } = useScroll({
     target: articleRef,
@@ -58,57 +94,156 @@ export const BlogPostDetailPage: React.FC = () => {
   });
 
   const slug = (params.slug || '').trim().toLowerCase();
+  const isPreviewMode = useMemo(() => {
+    const sp = new URLSearchParams(search || '');
+    return isAdmin && sp.get('preview') === '1';
+  }, [search, isAdmin]);
 
-  const publishedPosts = useMemo(
-    () => (blogPosts || []).filter((p) => p.published),
+  const livePosts = useMemo(
+    () =>
+      (blogPosts || [])
+        .filter((p) => isBlogPostPubliclyLive(p))
+        .sort((a, b) => {
+          const da = new Date(a.published_at || a.created_at || 0).getTime();
+          const db = new Date(b.published_at || b.created_at || 0).getTime();
+          if (da !== db) return db - da;
+          return (a.sort_order ?? 0) - (b.sort_order ?? 0);
+        }),
     [blogPosts]
   );
 
-  const post = useMemo(
-    () => publishedPosts.find((p) => p.slug.toLowerCase() === slug) || null,
-    [publishedPosts, slug]
-  );
+  // Match active post by slug or admin preview
+  const post: BlogPost | null = useMemo(() => {
+    const pool = isPreviewMode ? blogPosts || [] : livePosts;
+    return pool.find((p) => (p.slug || '').toLowerCase() === slug) || null;
+  }, [blogPosts, livePosts, slug, isPreviewMode]);
+
+  // Automatic redirect when a slug was renamed and exists in previous_slugs
+  useEffect(() => {
+    if (post || !slug) return;
+    const pool = isPreviewMode ? blogPosts || [] : livePosts;
+    const matchedByOldSlug = pool.find((p) =>
+      (p.previous_slugs || []).some((oldS) => oldS.toLowerCase() === slug)
+    );
+    if (matchedByOldSlug) {
+      navigate(`/blog/${matchedByOldSlug.slug}${isPreviewMode ? '?preview=1' : ''}`);
+    }
+  }, [post, slug, blogPosts, livePosts, isPreviewMode, navigate]);
+
+  // Track view count once per live article view
+  useEffect(() => {
+    if (!post || !isBlogPostPubliclyLive(post)) return;
+    if (trackedViewSlugRef.current === post.id) return;
+    trackedViewSlugRef.current = post.id;
+    trackBlogPostView(post.id);
+  }, [post, trackBlogPostView]);
 
   const headings = useMemo(
-    () => (post ? extractArticleHeadings(post.content) : []),
+    () => (post ? extractArticleHeadings(post.content, post.content_blocks) : []),
     [post]
   );
 
+  // Active TOC Heading Highlight via IntersectionObserver
+  useEffect(() => {
+    if (headings.length < 2 || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            setActiveHeadingId(entry.target.id);
+          }
+        }
+      },
+      { rootMargin: '-80px 0px -65% 0px', threshold: 0.1 }
+    );
+    for (const h of headings) {
+      const el = document.getElementById(h.id);
+      if (el) observer.observe(el);
+    }
+    return () => observer.disconnect();
+  }, [headings]);
+
+  // Previous / Next neighbor posts
+  const { prevPost, nextPost } = useMemo(() => {
+    if (!post) return { prevPost: null, nextPost: null };
+    const idx = livePosts.findIndex((p) => p.id === post.id);
+    if (idx === -1) return { prevPost: null, nextPost: null };
+    return {
+      nextPost: idx > 0 ? livePosts[idx - 1] : null,
+      prevPost: idx < livePosts.length - 1 ? livePosts[idx + 1] : null,
+    };
+  }, [post, livePosts]);
+
+  // Related articles scored by category match + overlapping tags
   const relatedPosts = useMemo(() => {
     if (!post) return [];
-    const others = publishedPosts.filter((p) => p.id !== post.id);
-    const sameCategory = others.filter((p) => p.category === post.category);
-    const remaining = others.filter((p) => p.category !== post.category);
-    return [...sameCategory, ...remaining].slice(0, 3);
-  }, [post, publishedPosts]);
+    const postTags = new Set((post.tags || []).map((t) => t.toLowerCase()));
+    return livePosts
+      .filter((p) => p.id !== post.id)
+      .map((candidate) => {
+        let score = 0;
+        if (candidate.category === post.category) score += 3;
+        for (const t of candidate.tags || []) {
+          if (postTags.has(t.toLowerCase())) score += 2;
+        }
+        return { candidate, score };
+      })
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 3)
+      .map((entry) => entry.candidate);
+  }, [post, livePosts]);
+
+  const approvedComments = useMemo(() => {
+    if (!post) return [];
+    return (blogComments || [])
+      .filter((c) => c.post_id === post.id && c.approved)
+      .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+  }, [blogComments, post]);
 
   useEffect(() => {
     if (!post) return;
-    const origin =
-      typeof window !== 'undefined'
-        ? window.location.origin
-        : 'https://anilshrestha11.com.np';
-    const canonicalUrl = `${origin}/blog/${post.slug}`;
+    const canonicalUrl = post.canonical_url || `${SITE_DOMAIN}/blog/${post.slug}`;
     updateSEO({
       title: post.seo_title || `${post.title} — Anil Shrestha Blog`,
       description: post.seo_description || post.excerpt,
       canonicalUrl,
       ogType: 'article',
       ogImage: post.og_image_url || post.cover_image_url || undefined,
-      jsonLd: {
-        '@context': 'https://schema.org',
-        '@type': 'BlogPosting',
-        headline: post.title,
-        description: post.excerpt,
-        image: post.cover_image_url || undefined,
-        author: {
-          '@type': 'Person',
-          name: post.author_name || 'Anil Shrestha',
+      noindex: !isBlogPostPubliclyLive(post),
+      jsonLd: [
+        {
+          '@context': 'https://schema.org',
+          '@type': 'BlogPosting',
+          headline: post.title,
+          alternativeHeadline: post.subtitle || undefined,
+          description: post.excerpt,
+          image: post.cover_image_url || undefined,
+          author: {
+            '@type': 'Person',
+            name: post.author_name || 'Anil Shrestha',
+            url: `${SITE_DOMAIN}/blog/author/${slugifyBlogText(post.author_slug || post.author_name || 'anil-shrestha', 'author')}`,
+          },
+          datePublished: post.published_at || post.created_at,
+          dateModified: post.updated_at || post.published_at || post.created_at,
+          wordCount: post.word_count || undefined,
+          mainEntityOfPage: canonicalUrl,
         },
-        datePublished: post.published_at || post.created_at,
-        dateModified: post.updated_at || post.published_at || post.created_at,
-        mainEntityOfPage: canonicalUrl,
-      },
+        {
+          '@context': 'https://schema.org',
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'Home', item: SITE_DOMAIN },
+            { '@type': 'ListItem', position: 2, name: 'Blog', item: `${SITE_DOMAIN}/blog` },
+            {
+              '@type': 'ListItem',
+              position: 3,
+              name: post.category,
+              item: `${SITE_DOMAIN}/blog/category/${post.category_slug || slugifyBlogText(post.category)}`,
+            },
+            { '@type': 'ListItem', position: 4, name: post.title, item: canonicalUrl },
+          ],
+        },
+      ],
     });
     trackEvent('page_view', { page_path: `/blog/${post.slug}` }, cookieConsent.analytics);
   }, [post, cookieConsent.analytics]);
@@ -119,13 +254,13 @@ export const BlogPostDetailPage: React.FC = () => {
     if (typeof navigator !== 'undefined' && navigator.share && post) {
       try {
         await navigator.share({
-          title: post.title,
-          text: post.excerpt,
+          title: post.social_title || post.title,
+          text: post.social_description || post.excerpt,
           url,
         });
         return;
       } catch {
-        // Fallback to clipboard copy if user dismissed native share
+        // Fallback to clipboard copy
       }
     }
     if (url) {
@@ -135,12 +270,54 @@ export const BlogPostDetailPage: React.FC = () => {
     }
   };
 
+  const handleCopyDirectUrl = async () => {
+    playClick();
+    const url = typeof window !== 'undefined' ? window.location.href : '';
+    if (url) {
+      await navigator.clipboard?.writeText(url).catch(() => {});
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2200);
+    }
+  };
+
+  const handleCommentSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!post) return;
+    if (!commentAuthor.trim() || !commentBody.trim()) {
+      setCommentFeedback({ type: 'error', message: 'Please enter your name and comment.' });
+      return;
+    }
+    setCommentSubmitting(true);
+    setCommentFeedback(null);
+    try {
+      const res = await submitBlogComment({
+        post_id: post.id,
+        author_name: commentAuthor.trim(),
+        author_email: commentEmail.trim() || undefined,
+        body: commentBody.trim(),
+        _hp: commentHp,
+      });
+      if (res.success) {
+        setCommentAuthor('');
+        setCommentEmail('');
+        setCommentBody('');
+        setCommentHp('');
+        setCommentFeedback({
+          type: 'success',
+          message: 'Thank you! Your comment has been submitted for moderation.',
+        });
+      } else {
+        setCommentFeedback({ type: 'error', message: res.error || 'Could not submit comment.' });
+      }
+    } finally {
+      setCommentSubmitting(false);
+    }
+  };
+
   if (isLoading && !post) {
     return (
       <div className="min-h-screen py-16 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto space-y-6 text-left">
-        <p className="text-xs font-mono text-zinc-500 dark:text-zinc-400">
-          {siteCopy.empty_loading_text}
-        </p>
+        <p className="text-xs font-mono text-zinc-500 dark:text-zinc-400">{siteCopy.empty_loading_text}</p>
         <div className="h-10 w-3/4 rounded-xl bg-zinc-200 dark:bg-zinc-800 animate-pulse" />
         <div className="aspect-[16/9] rounded-2xl bg-zinc-200 dark:bg-zinc-800 animate-pulse" />
       </div>
@@ -152,11 +329,9 @@ export const BlogPostDetailPage: React.FC = () => {
       <div className="min-h-[70vh] py-16 px-4 sm:px-6 lg:px-8 max-w-2xl mx-auto flex items-center justify-center text-center">
         <SpotlightCard className="p-8 sm:p-10 space-y-4 w-full">
           <BookOpen className="w-8 h-8 text-blue-600 dark:text-sky-400 mx-auto" />
-          <h1 className="text-xl sm:text-2xl font-bold text-zinc-950 dark:text-white">
-            Article Not Found
-          </h1>
+          <h1 className="text-xl sm:text-2xl font-bold text-zinc-950 dark:text-white">Article Not Found</h1>
           <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400">
-            This post may be an unpublished draft or its link changed.
+            This post may be an unpublished draft, scheduled for later, or moved to another address.
           </p>
           <Link
             to="/blog"
@@ -171,6 +346,16 @@ export const BlogPostDetailPage: React.FC = () => {
     );
   }
 
+  const authorSlug = slugifyBlogText(post.author_slug || post.author_name || 'anil-shrestha', 'author');
+  const categorySlug = post.category_slug || slugifyBlogText(post.category || 'general', 'general');
+  const publishedDateStr = formatFullDate(post.published_at || post.created_at);
+  const updatedDateStr = post.updated_at ? formatFullDate(post.updated_at) : null;
+  const showUpdated = Boolean(updatedDateStr && updatedDateStr !== publishedDateStr);
+  const shareUrl = typeof window !== 'undefined' ? window.location.href : `${SITE_DOMAIN}/blog/${post.slug}`;
+  const shareTitle = encodeURIComponent(post.social_title || post.title);
+  const encodedShareUrl = encodeURIComponent(shareUrl);
+  const isSaved = bookmarkedPostIds.includes(post.id);
+
   return (
     <article
       ref={articleRef}
@@ -182,77 +367,169 @@ export const BlogPostDetailPage: React.FC = () => {
         className="fixed top-0 left-0 right-0 h-[3px] bg-gradient-to-r from-blue-600 via-sky-500 to-cyan-400 origin-left z-50 pointer-events-none"
       />
 
+      {/* Admin Draft/Scheduled Preview Banner */}
+      {isPreviewMode && !isBlogPostPubliclyLive(post) && (
+        <div className="mb-6 p-3.5 rounded-xl border border-amber-300 dark:border-amber-700/50 bg-amber-50 dark:bg-amber-950/30 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-900 dark:text-amber-200">
+          <span className="font-semibold">
+            Admin Preview Mode — This article ({post.status || 'draft'}) is currently hidden from public visitors.
+          </span>
+          <Link
+            to={`/admin/blog/${post.id}`}
+            className="font-bold underline hover:text-blue-600 dark:hover:text-sky-400"
+          >
+            Back to Editor
+          </Link>
+        </div>
+      )}
+
       {/* Breadcrumb & Share Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6 sm:mb-8">
-        <Link
-          to="/blog"
-          onClick={() => playClick()}
-          className="min-h-[42px] px-3.5 py-2 rounded-xl bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-white/10 hover:border-blue-500/40 text-xs font-semibold text-zinc-700 dark:text-zinc-300 inline-flex items-center gap-2 transition-colors"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          <span>All Articles</span>
-        </Link>
+        <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 font-mono">
+          <Link
+            to="/blog"
+            onClick={() => playClick()}
+            className="min-h-[38px] px-3 py-1.5 rounded-xl bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-white/10 hover:border-blue-500/40 font-sans font-semibold text-zinc-700 dark:text-zinc-300 inline-flex items-center gap-1.5 transition-colors"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Blog</span>
+          </Link>
+          <span>/</span>
+          <Link
+            to={`/blog/category/${categorySlug}`}
+            className="hover:text-blue-600 dark:hover:text-sky-400 font-semibold"
+          >
+            {post.category}
+          </Link>
+        </div>
 
-        <button
-          type="button"
-          onClick={handleCopyShare}
-          className="min-h-[42px] px-3.5 py-2 rounded-xl bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-white/10 hover:border-blue-500/40 text-xs font-semibold text-zinc-700 dark:text-zinc-300 inline-flex items-center gap-2 transition-colors cursor-pointer"
-        >
-          {copiedLink ? (
-            <>
-              <Check className="w-3.5 h-3.5 text-emerald-500" />
-              <span className="text-emerald-600 dark:text-emerald-400">Link Copied</span>
-            </>
-          ) : (
-            <>
-              <Share2 className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400" />
-              <span>Share Article</span>
-            </>
-          )}
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => toggleBlogBookmark(post.id)}
+            className={`min-h-[40px] px-3 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+              isSaved
+                ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-500/40 text-blue-600 dark:text-sky-400'
+                : 'bg-white dark:bg-[#18181b] border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:border-blue-500/40'
+            }`}
+          >
+            <Bookmark className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">{isSaved ? 'Saved' : 'Save'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleCopyShare}
+            className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-white/10 hover:border-blue-500/40 text-xs font-semibold text-zinc-700 dark:text-zinc-300 inline-flex items-center gap-2 transition-colors cursor-pointer"
+          >
+            {copiedLink ? (
+              <>
+                <Check className="w-3.5 h-3.5 text-emerald-500" />
+                <span className="text-emerald-600 dark:text-emerald-400">Link Copied</span>
+              </>
+            ) : (
+              <>
+                <Share2 className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400" />
+                <span>Share</span>
+              </>
+            )}
+          </button>
+        </div>
       </div>
 
       {/* Article Header */}
       <header className="max-w-3xl space-y-4 mb-8 sm:mb-10">
-        <div className="flex flex-wrap items-center gap-2.5 text-xs font-mono text-zinc-500 dark:text-zinc-400">
-          <span className="font-bold uppercase tracking-wider text-blue-600 dark:text-sky-400">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-mono text-zinc-500 dark:text-zinc-400">
+          <Link
+            to={`/blog/category/${categorySlug}`}
+            className="font-bold uppercase tracking-wider text-blue-600 dark:text-sky-400 hover:underline"
+          >
             {post.category}
-          </span>
-          <span>•</span>
+          </Link>
+          <span>·</span>
           <span className="inline-flex items-center gap-1">
             <Calendar className="w-3.5 h-3.5" />
-            {formatFullDate(post)}
+            {publishedDateStr}
           </span>
-          <span>•</span>
+          {showUpdated && (
+            <>
+              <span>·</span>
+              <span>Updated {updatedDateStr}</span>
+            </>
+          )}
+          <span>·</span>
           <span className="inline-flex items-center gap-1">
             <Clock className="w-3.5 h-3.5" />
             {post.reading_time || 3} min read
           </span>
-          <span>•</span>
-          <span className="inline-flex items-center gap-1">
-            <User className="w-3.5 h-3.5" />
-            {post.author_name || 'Anil Shrestha'}
-          </span>
+          {typeof post.views_count === 'number' && post.views_count > 0 && (
+            <>
+              <span>·</span>
+              <span className="inline-flex items-center gap-1">
+                <Eye className="w-3.5 h-3.5" />
+                {post.views_count} views
+              </span>
+            </>
+          )}
         </div>
 
         <h1 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold text-zinc-950 dark:text-white tracking-tight leading-[1.15]">
           {post.title}
         </h1>
 
-        <p className="text-base sm:text-lg text-zinc-600 dark:text-zinc-400 leading-relaxed">
-          {post.excerpt}
-        </p>
+        {post.subtitle && (
+          <p className="text-lg sm:text-xl font-medium text-zinc-700 dark:text-zinc-200 leading-snug">
+            {post.subtitle}
+          </p>
+        )}
+
+        <p className="text-base text-zinc-600 dark:text-zinc-400 leading-relaxed">{post.excerpt}</p>
+
+        <div className="flex flex-wrap items-center gap-3 pt-1">
+          <Link
+            to={`/blog/author/${authorSlug}`}
+            className="inline-flex items-center gap-2.5 text-xs font-semibold text-zinc-800 dark:text-zinc-200 hover:text-blue-600 dark:hover:text-sky-400 transition-colors"
+          >
+            {post.author_avatar_url || profile.profile_image_url ? (
+              <img
+                src={post.author_avatar_url || profile.profile_image_url}
+                alt={post.author_name || 'Anil Shrestha'}
+                referrerPolicy="no-referrer"
+                className="w-7 h-7 rounded-full object-cover border border-zinc-200 dark:border-white/15"
+              />
+            ) : (
+              <span className="w-7 h-7 rounded-full bg-blue-600/10 text-blue-600 dark:text-sky-400 flex items-center justify-center">
+                <User className="w-3.5 h-3.5" />
+              </span>
+            )}
+            <span>By {post.author_name || 'Anil Shrestha'}</span>
+          </Link>
+        </div>
       </header>
 
-      {/* Cover Image */}
+      {/* Featured Cover Image with Focal Point & Lightbox */}
       {post.cover_image_url && (
-        <div className="mb-8 sm:mb-12 rounded-2xl overflow-hidden border border-zinc-200 dark:border-white/10 bg-zinc-100 dark:bg-zinc-900 aspect-[16/9] max-h-[520px] w-full">
-          <img
-            src={post.cover_image_url}
-            alt={post.alt_text || post.title}
-            className="w-full h-full object-cover"
-          />
-        </div>
+        <figure className="mb-8 sm:mb-12 space-y-2">
+          <div
+            onClick={() => setCoverLightboxOpen(true)}
+            className="rounded-2xl overflow-hidden border border-zinc-200 dark:border-white/10 bg-zinc-100 dark:bg-zinc-900 aspect-[16/9] max-h-[540px] w-full cursor-zoom-in group"
+          >
+            <img
+              src={post.cover_image_url}
+              alt={post.alt_text || post.title}
+              referrerPolicy="no-referrer"
+              style={{ objectPosition: post.cover_focal_point || '50% 50%' }}
+              className="w-full h-full object-cover group-hover:scale-[1.01] transition-transform duration-500"
+            />
+          </div>
+          {(post.cover_image_caption || post.cover_image_credit) && (
+            <figcaption className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500 dark:text-zinc-400 px-1">
+              <span>{post.cover_image_caption}</span>
+              {post.cover_image_credit && (
+                <span className="font-mono text-[11px]">{post.cover_image_credit}</span>
+              )}
+            </figcaption>
+          )}
+        </figure>
       )}
 
       {/* Main Content + Table of Contents Grid */}
@@ -274,9 +551,7 @@ export const BlogPostDetailPage: React.FC = () => {
                 In This Article ({headings.length})
               </span>
               <ChevronDown
-                className={`w-4 h-4 transition-transform ${
-                  mobileTocOpen ? 'rotate-180' : ''
-                }`}
+                className={`w-4 h-4 transition-transform ${mobileTocOpen ? 'rotate-180' : ''}`}
               />
             </button>
             {mobileTocOpen && (
@@ -300,33 +575,252 @@ export const BlogPostDetailPage: React.FC = () => {
           </div>
         )}
 
-        {/* Article Prose */}
-        <div
-          className={
-            headings.length > 1 ? 'lg:col-span-8 min-w-0' : 'lg:col-span-10 lg:col-start-2 min-w-0'
-          }
-        >
+        {/* Article Body Column */}
+        <div className={headings.length > 1 ? 'lg:col-span-8 min-w-0 space-y-8' : 'lg:col-span-10 lg:col-start-2 min-w-0 space-y-8'}>
           <div className="bg-white dark:bg-[#18181b] border border-zinc-200/90 dark:border-white/10 rounded-2xl p-5 sm:p-8 lg:p-10 shadow-xs">
-            <MarkdownArticleRenderer content={post.content} />
+            <MarkdownArticleRenderer content={post.content} blocks={post.content_blocks} />
 
-            {/* Tags Footer */}
-            {post.tags && post.tags.length > 0 && (
-              <div className="mt-8 pt-6 border-t border-zinc-200 dark:border-white/10 flex flex-wrap items-center gap-2">
-                <span className="text-xs font-mono uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mr-1">
-                  Tags:
-                </span>
-                {post.tags.map((tag) => (
-                  <span
-                    key={tag}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-mono bg-zinc-100 dark:bg-white/5 text-zinc-700 dark:text-zinc-300 border border-zinc-200/80 dark:border-white/10"
-                  >
-                    <Tag className="w-3 h-3 text-blue-600 dark:text-sky-400" />
-                    {tag}
-                  </span>
-                ))}
+            {/* Clickable Tags + Social Share Row */}
+            <div className="mt-10 pt-6 border-t border-zinc-200 dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              {post.tags && post.tags.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+                  <span className="uppercase tracking-wider text-zinc-400 mr-1">Tags:</span>
+                  {post.tags.map((tag) => (
+                    <Link
+                      key={tag}
+                      to={`/blog/tag/${slugifyBlogText(tag, 'tag')}`}
+                      onClick={() => playClick()}
+                      className="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-white/5 text-zinc-700 dark:text-zinc-300 border border-zinc-200/80 dark:border-white/10 hover:border-blue-500/40 hover:text-blue-600 dark:hover:text-sky-400 transition-colors"
+                    >
+                      #{tag}
+                    </Link>
+                  ))}
+                </div>
+              ) : (
+                <div />
+              )}
+
+              <div className="flex items-center gap-2 text-xs">
+                <a
+                  href={`https://twitter.com/intent/tweet?text=${shareTitle}&url=${encodedShareUrl}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-white/10 hover:border-blue-500/40 font-semibold text-zinc-600 dark:text-zinc-300"
+                >
+                  X
+                </a>
+                <a
+                  href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodedShareUrl}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-white/10 hover:border-blue-500/40 font-semibold text-zinc-600 dark:text-zinc-300"
+                >
+                  LinkedIn
+                </a>
+                <a
+                  href={`https://www.facebook.com/sharer/sharer.php?u=${encodedShareUrl}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-white/10 hover:border-blue-500/40 font-semibold text-zinc-600 dark:text-zinc-300"
+                >
+                  Facebook
+                </a>
+                <button
+                  type="button"
+                  onClick={handleCopyDirectUrl}
+                  className="px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-white/10 hover:border-blue-500/40 font-semibold text-zinc-600 dark:text-zinc-300 inline-flex items-center gap-1 cursor-pointer"
+                >
+                  {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copiedLink ? 'Copied' : 'Copy'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Author Bio Box */}
+          <div className="rounded-2xl bg-white dark:bg-[#18181b] border border-zinc-200/90 dark:border-white/10 p-6 flex flex-col sm:flex-row sm:items-center gap-5">
+            {post.author_avatar_url || profile.profile_image_url ? (
+              <img
+                src={post.author_avatar_url || profile.profile_image_url}
+                alt={post.author_name || 'Anil Shrestha'}
+                referrerPolicy="no-referrer"
+                className="w-16 h-16 rounded-full object-cover border border-zinc-200 dark:border-white/15 shrink-0"
+              />
+            ) : (
+              <div className="w-16 h-16 rounded-full bg-blue-600/10 text-blue-600 dark:text-sky-400 flex items-center justify-center font-bold text-lg shrink-0">
+                {(post.author_name || 'AS').slice(0, 2).toUpperCase()}
               </div>
             )}
+            <div className="space-y-1.5 flex-1">
+              <p className="text-[11px] font-mono uppercase tracking-wider text-blue-600 dark:text-sky-400 font-semibold">
+                Written by
+              </p>
+              <h2 className="text-base font-bold text-zinc-950 dark:text-white">
+                {post.author_name || 'Anil Shrestha'}
+              </h2>
+              <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
+                {post.author_bio ||
+                  profile.short_bio ||
+                  'Multidisciplinary graphic designer and UI/UX specialist crafting clean visual identities and interfaces.'}
+              </p>
+              <Link
+                to={`/blog/author/${authorSlug}`}
+                onClick={() => playClick()}
+                className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 dark:text-sky-400 hover:underline pt-1"
+              >
+                <span>All articles by {post.author_name || 'Anil Shrestha'}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
           </div>
+
+          {/* Previous / Next Article Navigation */}
+          {(prevPost || nextPost) && (
+            <nav
+              aria-label="Previous and Next articles"
+              className="grid grid-cols-1 sm:grid-cols-2 gap-4"
+            >
+              {prevPost ? (
+                <Link
+                  to={`/blog/${prevPost.slug}`}
+                  onClick={() => playClick()}
+                  className="p-4 rounded-2xl bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-white/10 hover:border-blue-500/40 transition-colors space-y-1 group"
+                >
+                  <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-400 inline-flex items-center gap-1">
+                    <ArrowLeft className="w-3 h-3" />
+                    Previous Article
+                  </span>
+                  <p className="text-sm font-bold text-zinc-950 dark:text-white group-hover:text-blue-600 dark:group-hover:text-sky-400 line-clamp-1">
+                    {prevPost.title}
+                  </p>
+                </Link>
+              ) : (
+                <div />
+              )}
+
+              {nextPost && (
+                <Link
+                  to={`/blog/${nextPost.slug}`}
+                  onClick={() => playClick()}
+                  className="p-4 rounded-2xl bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-white/10 hover:border-blue-500/40 transition-colors space-y-1 sm:text-right group"
+                >
+                  <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-400 inline-flex items-center gap-1">
+                    Next Article
+                    <ArrowRight className="w-3 h-3" />
+                  </span>
+                  <p className="text-sm font-bold text-zinc-950 dark:text-white group-hover:text-blue-600 dark:group-hover:text-sky-400 line-clamp-1">
+                    {nextPost.title}
+                  </p>
+                </Link>
+              )}
+            </nav>
+          )}
+
+          {/* Reader Comments Section */}
+          {post.comments_enabled !== false && (
+            <section className="rounded-2xl bg-white dark:bg-[#18181b] border border-zinc-200/90 dark:border-white/10 p-6 sm:p-8 space-y-6">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="text-lg font-bold text-zinc-950 dark:text-white flex items-center gap-2">
+                  <MessageSquare className="w-4 h-4 text-blue-600 dark:text-sky-400" />
+                  <span>Reader Discussion ({approvedComments.length})</span>
+                </h2>
+              </div>
+
+              {approvedComments.length === 0 ? (
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  Be the first to share a note or question on this article.
+                </p>
+              ) : (
+                <div className="space-y-4">
+                  {approvedComments.map((c) => (
+                    <div
+                      key={c.id}
+                      className="p-4 rounded-xl bg-zinc-50 dark:bg-white/[0.03] border border-zinc-200/80 dark:border-white/10 space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-bold text-zinc-900 dark:text-white">{c.author_name}</span>
+                        <span className="font-mono text-[11px] text-zinc-400">
+                          {formatFullDate(c.created_at)}
+                        </span>
+                      </div>
+                      <p className="text-xs sm:text-sm text-zinc-700 dark:text-zinc-300 leading-relaxed whitespace-pre-wrap">
+                        {c.body}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <form onSubmit={handleCommentSubmit} className="space-y-3 pt-4 border-t border-zinc-100 dark:border-white/10">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
+                  Leave a Comment
+                </h3>
+                {commentFeedback && (
+                  <div
+                    className={`p-3 rounded-xl border text-xs flex items-center gap-2 ${
+                      commentFeedback.type === 'success'
+                        ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/40 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800/40 text-rose-700 dark:text-rose-300'
+                    }`}
+                  >
+                    {commentFeedback.type === 'success' ? (
+                      <Check className="w-4 h-4 shrink-0" />
+                    ) : (
+                      <AlertCircle className="w-4 h-4 shrink-0" />
+                    )}
+                    <span>{commentFeedback.message}</span>
+                  </div>
+                )}
+
+                {/* Honeypot */}
+                <input
+                  type="text"
+                  value={commentHp}
+                  onChange={(e) => setCommentHp(e.target.value)}
+                  tabIndex={-1}
+                  autoComplete="off"
+                  className="hidden"
+                  aria-hidden="true"
+                />
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <input
+                    type="text"
+                    required
+                    value={commentAuthor}
+                    onChange={(e) => setCommentAuthor(e.target.value)}
+                    placeholder="Your Name *"
+                    className="px-3.5 py-2.5 text-xs bg-zinc-50 dark:bg-[#121214] text-zinc-900 dark:text-white border border-zinc-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none"
+                  />
+                  <input
+                    type="email"
+                    value={commentEmail}
+                    onChange={(e) => setCommentEmail(e.target.value)}
+                    placeholder="Email (optional, never published)"
+                    className="px-3.5 py-2.5 text-xs bg-zinc-50 dark:bg-[#121214] text-zinc-900 dark:text-white border border-zinc-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none"
+                  />
+                </div>
+                <textarea
+                  rows={3}
+                  required
+                  value={commentBody}
+                  onChange={(e) => setCommentBody(e.target.value)}
+                  placeholder="Share feedback or ask a question about this guide..."
+                  className="w-full px-3.5 py-2.5 text-xs bg-zinc-50 dark:bg-[#121214] text-zinc-900 dark:text-white border border-zinc-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none"
+                />
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={commentSubmitting}
+                    className="min-h-[40px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>{commentSubmitting ? 'Submitting...' : 'Post Comment'}</span>
+                  </button>
+                </div>
+              </form>
+            </section>
+          )}
         </div>
 
         {/* Desktop Sticky TOC Sidebar */}
@@ -338,19 +832,26 @@ export const BlogPostDetailPage: React.FC = () => {
                 <span>Table of Contents</span>
               </div>
               <nav className="space-y-1.5" aria-label="Article sections">
-                {headings.map((h) => (
-                  <a
-                    key={h.id}
-                    href={`#${h.id}`}
-                    className={`block py-1 text-xs leading-snug hover:text-blue-600 dark:hover:text-sky-400 transition-colors ${
-                      h.level === 3
-                        ? 'pl-3.5 text-zinc-500 dark:text-zinc-400'
-                        : 'font-semibold text-zinc-700 dark:text-zinc-200'
-                    }`}
-                  >
-                    {h.text}
-                  </a>
-                ))}
+                {headings.map((h) => {
+                  const isActive = activeHeadingId === h.id;
+                  return (
+                    <a
+                      key={h.id}
+                      href={`#${h.id}`}
+                      className={`block py-1 text-xs leading-snug transition-colors ${
+                        h.level === 3 ? 'pl-3.5' : 'font-semibold'
+                      } ${
+                        isActive
+                          ? 'text-blue-600 dark:text-sky-400'
+                          : h.level === 3
+                          ? 'text-zinc-500 dark:text-zinc-400 hover:text-blue-600 dark:hover:text-sky-400'
+                          : 'text-zinc-700 dark:text-zinc-200 hover:text-blue-600 dark:hover:text-sky-400'
+                      }`}
+                    >
+                      {h.text}
+                    </a>
+                  );
+                })}
               </nav>
             </div>
           </aside>
@@ -366,7 +867,7 @@ export const BlogPostDetailPage: React.FC = () => {
                 Continue Reading
               </p>
               <h2 className="text-xl sm:text-2xl font-bold text-zinc-950 dark:text-white mt-1">
-                More News, Tips &amp; Tricks
+                Related Articles
               </h2>
             </div>
             <Link
@@ -398,9 +899,7 @@ export const BlogPostDetailPage: React.FC = () => {
                       {rel.title}
                     </Link>
                   </h3>
-                  <p className="text-xs text-zinc-600 dark:text-zinc-400 line-clamp-2">
-                    {rel.excerpt}
-                  </p>
+                  <p className="text-xs text-zinc-600 dark:text-zinc-400 line-clamp-2">{rel.excerpt}</p>
                 </div>
                 <Link
                   to={`/blog/${rel.slug}`}
@@ -414,6 +913,22 @@ export const BlogPostDetailPage: React.FC = () => {
             ))}
           </div>
         </section>
+      )}
+
+      {/* Cover Image Lightbox */}
+      {coverLightboxOpen && post.cover_image_url && (
+        <BlogLightbox
+          images={[
+            {
+              url: post.cover_image_url,
+              alt: post.alt_text || post.title,
+              caption: post.cover_image_caption,
+              credit: post.cover_image_credit,
+            },
+          ]}
+          initialIndex={0}
+          onClose={() => setCoverLightboxOpen(false)}
+        />
       )}
     </article>
   );

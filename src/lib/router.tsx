@@ -2,12 +2,14 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 
 interface RouterContextType {
   path: string;
+  search: string;
   navigate: (to: string) => void;
   params: Record<string, string>;
 }
 
 const RouterContext = createContext<RouterContextType>({
   path: '/',
+  search: '',
   navigate: () => {},
   params: {},
 });
@@ -31,8 +33,6 @@ export const normalizePath = (rawPath: string): string => {
 export const RouterProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const getInitialPath = (): string => {
     if (typeof window === 'undefined') return '/';
-    // Support hash fallback (e.g. /#/admin) if host doesn't support SPA rewrite
-    // (Auth callbacks like #access_token=... are intentionally ignored)
     const hash = window.location.hash;
     if (hash && hash.startsWith('#/')) {
       return normalizePath(hash.slice(1));
@@ -40,15 +40,28 @@ export const RouterProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return normalizePath(window.location.pathname);
   };
 
+  const getInitialSearch = (): string => {
+    if (typeof window === 'undefined') return '';
+    const hash = window.location.hash;
+    if (hash && hash.startsWith('#/') && hash.includes('?')) {
+      return '?' + hash.split('?')[1];
+    }
+    return window.location.search || '';
+  };
+
   const [path, setPath] = useState<string>(getInitialPath);
+  const [search, setSearch] = useState<string>(getInitialSearch);
 
   useEffect(() => {
     const handlePopState = () => {
       const hash = window.location.hash;
       if (hash && hash.startsWith('#/')) {
-        setPath(normalizePath(hash.slice(1)));
+        const sliced = hash.slice(1);
+        setPath(normalizePath(sliced));
+        setSearch(sliced.includes('?') ? '?' + sliced.split('?')[1] : '');
       } else {
         setPath(normalizePath(window.location.pathname));
+        setSearch(window.location.search || '');
       }
     };
     window.addEventListener('popstate', handlePopState);
@@ -58,22 +71,31 @@ export const RouterProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const navigate = (to: string) => {
     const targetUrl = to || '/';
     const normalizedTo = normalizePath(targetUrl);
+    const qIdx = targetUrl.indexOf('?');
+    const hashIdx = targetUrl.indexOf('#');
+    const nextSearch =
+      qIdx >= 0
+        ? targetUrl.slice(qIdx, hashIdx > qIdx ? hashIdx : undefined)
+        : '';
+
     if (typeof window !== 'undefined') {
       const currentFull = `${window.location.pathname}${window.location.search}${window.location.hash}`;
       const normalizedTargetFull =
         targetUrl.startsWith('/') ? targetUrl : `/${targetUrl}`;
-      if (normalizedTargetFull === currentFull && normalizedTo === path) return;
+      if (normalizedTargetFull === currentFull && normalizedTo === path && nextSearch === search) return;
       const hashChanged = targetUrl.includes('#');
       window.history.pushState({}, '', normalizedTargetFull);
       setPath(normalizedTo);
+      setSearch(nextSearch);
       if (hashChanged) {
         window.dispatchEvent(new HashChangeEvent('hashchange'));
       } else {
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
     } else {
-      if (normalizedTo === path) return;
+      if (normalizedTo === path && nextSearch === search) return;
       setPath(normalizedTo);
+      setSearch(nextSearch);
     }
   };
 
@@ -84,9 +106,24 @@ export const RouterProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (workMatch) {
       return { slug: workMatch[1] };
     }
-    // Check /blog/:slug
+    // Check /blog/category/:slug
+    const blogCategoryMatch = path.match(/^\/blog\/category\/([^/]+)$/);
+    if (blogCategoryMatch) {
+      return { categorySlug: blogCategoryMatch[1] };
+    }
+    // Check /blog/tag/:slug
+    const blogTagMatch = path.match(/^\/blog\/tag\/([^/]+)$/);
+    if (blogTagMatch) {
+      return { tagSlug: blogTagMatch[1] };
+    }
+    // Check /blog/author/:slug
+    const blogAuthorMatch = path.match(/^\/blog\/author\/([^/]+)$/);
+    if (blogAuthorMatch) {
+      return { authorSlug: blogAuthorMatch[1] };
+    }
+    // Check /blog/:slug (excluding /blog/search)
     const blogMatch = path.match(/^\/blog\/([^/]+)$/);
-    if (blogMatch) {
+    if (blogMatch && blogMatch[1] !== 'search') {
       return { slug: blogMatch[1] };
     }
     // Check /admin/projects/:id
@@ -103,7 +140,7 @@ export const RouterProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   return (
-    <RouterContext.Provider value={{ path, navigate, params: getParams() }}>
+    <RouterContext.Provider value={{ path, search, navigate, params: getParams() }}>
       {children}
     </RouterContext.Provider>
   );

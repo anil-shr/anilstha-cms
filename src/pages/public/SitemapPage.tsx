@@ -1,6 +1,7 @@
 import React from 'react';
 import { useData } from '../../context/DataContext';
 import { SITE_DOMAIN } from '../../lib/seo';
+import { isBlogPostPubliclyLive, slugifyBlogText } from '../../lib/blogContent';
 
 export const SitemapPage: React.FC = () => {
   const { projects, blogPosts } = useData();
@@ -13,12 +14,13 @@ export const SitemapPage: React.FC = () => {
     );
 
   const publishedProjects = projects.filter((p) => p.published && p.slug);
-  const publishedBlogs = (blogPosts || []).filter((b) => b.published && b.slug);
+  const publishedBlogs = (blogPosts || []).filter((b) => isBlogPostPubliclyLive(b) && b.slug);
 
   const staticRoutes = [
     { url: `${baseUrl}/`, priority: '1.0', changefreq: 'weekly' },
     { url: `${baseUrl}/work`, priority: '0.9', changefreq: 'weekly' },
     { url: `${baseUrl}/blog`, priority: '0.9', changefreq: 'weekly' },
+    { url: `${baseUrl}/blog/search`, priority: '0.5', changefreq: 'weekly' },
     { url: `${baseUrl}/about`, priority: '0.8', changefreq: 'monthly' },
     { url: `${baseUrl}/services`, priority: '0.8', changefreq: 'monthly' },
     { url: `${baseUrl}/skills`, priority: '0.8', changefreq: 'monthly' },
@@ -44,7 +46,38 @@ export const SitemapPage: React.FC = () => {
     lastmod: (b.updated_at || b.published_at || todayDate).split('T')[0],
   }));
 
-  const dynamicRoutes = [...projectRoutes, ...blogRoutes];
+  const categorySlugs = Array.from(
+    new Set(publishedBlogs.map((b) => b.category_slug || slugifyBlogText(b.category, 'general')))
+  );
+  const tagSlugs = Array.from(
+    new Set(publishedBlogs.flatMap((b) => (b.tags || []).map((t) => slugifyBlogText(t, 'tag'))))
+  );
+  const authorSlugs = Array.from(
+    new Set(publishedBlogs.map((b) => slugifyBlogText(b.author_slug || b.author_name || 'anil-shrestha', 'author')))
+  );
+
+  const taxonomyRoutes = [
+    ...categorySlugs.map((slug) => ({
+      url: `${baseUrl}/blog/category/${slug}`,
+      priority: '0.6',
+      changefreq: 'weekly',
+      lastmod: todayDate,
+    })),
+    ...tagSlugs.map((slug) => ({
+      url: `${baseUrl}/blog/tag/${slug}`,
+      priority: '0.5',
+      changefreq: 'weekly',
+      lastmod: todayDate,
+    })),
+    ...authorSlugs.map((slug) => ({
+      url: `${baseUrl}/blog/author/${slug}`,
+      priority: '0.6',
+      changefreq: 'monthly',
+      lastmod: todayDate,
+    })),
+  ];
+
+  const dynamicRoutes = [...projectRoutes, ...blogRoutes, ...taxonomyRoutes];
 
   const xmlContent = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
