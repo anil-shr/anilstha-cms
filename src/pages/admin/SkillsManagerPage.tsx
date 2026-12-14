@@ -20,7 +20,7 @@ export const SkillsManagerPage: React.FC = () => {
   const [newCategory, setNewCategory] = useState('Graphic Design');
   const [customCategoryInput, setCustomCategoryInput] = useState('');
   const [newCustomIconUrl, setNewCustomIconUrl] = useState('');
-  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [savedNotice, setSavedNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const [editingSkill, setEditingSkill] = useState<Skill | null>(null);
 
@@ -36,9 +36,9 @@ export const SkillsManagerPage: React.FC = () => {
     new Set([...baseCategories, ...skills.map((s) => s.category).filter(Boolean)])
   );
 
-  const notify = (msg: string) => {
-    setSavedNotice(msg);
-    setTimeout(() => setSavedNotice(null), 2500);
+  const notify = (text: string, type: 'success' | 'error' = 'success') => {
+    setSavedNotice({ type, text });
+    setTimeout(() => setSavedNotice(null), type === 'error' ? 5000 : 2500);
   };
 
   const handleIconUpload = (file: File, targetSetter: (url: string) => void) => {
@@ -68,25 +68,37 @@ export const SkillsManagerPage: React.FC = () => {
       custom_icon_url: newCustomIconUrl.trim() || undefined,
     };
 
-    await saveSkill(newSkill);
-    setNewName('');
-    setNewCustomIconUrl('');
-    setCustomCategoryInput('');
-    notify('Skill added and published dynamically!');
+    const ok = await saveSkill(newSkill);
+    if (ok) {
+      setNewName('');
+      setNewCustomIconUrl('');
+      setCustomCategoryInput('');
+      notify('Skill added and published to Supabase!');
+    } else {
+      notify('Failed to save skill to Supabase. Please check the sync warning above.', 'error');
+    }
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingSkill || !editingSkill.name.trim()) return;
-    await saveSkill(editingSkill);
-    setEditingSkill(null);
-    notify('Skill updated and synced!');
+    const ok = await saveSkill(editingSkill);
+    if (ok) {
+      setEditingSkill(null);
+      notify('Skill updated and synced to Supabase!');
+    } else {
+      notify('Failed to update skill in Supabase. Changes were reverted.', 'error');
+    }
   };
 
   const handleDelete = async (id: string) => {
     if (confirm('Delete this skill?')) {
-      await deleteSkill(id);
-      notify('Skill removed.');
+      const ok = await deleteSkill(id);
+      if (ok) {
+        notify('Skill removed from Supabase.');
+      } else {
+        notify('Failed to delete skill from Supabase.', 'error');
+      }
     }
   };
 
@@ -104,8 +116,12 @@ export const SkillsManagerPage: React.FC = () => {
     const next = [...skills];
     next[globalIdxA] = itemB;
     next[globalIdxB] = itemA;
-    await reorderSkills(next);
-    notify('Skill display order updated.');
+    const ok = await reorderSkills(next);
+    if (ok) {
+      notify('Skill display order updated in Supabase.');
+    } else {
+      notify('Failed to reorder skills in Supabase.', 'error');
+    }
   };
 
   return (
@@ -116,9 +132,19 @@ export const SkillsManagerPage: React.FC = () => {
         </div>
 
         {savedNotice && (
-          <div className="p-3.5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/40 text-xs text-emerald-800 dark:text-emerald-300 rounded-xl flex items-center gap-2">
-            <Check className="w-4 h-4 text-emerald-500 shrink-0" />
-            <span>{savedNotice}</span>
+          <div
+            className={`p-3.5 border text-xs rounded-xl flex items-center gap-2 ${
+              savedNotice.type === 'success'
+                ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/40 text-emerald-800 dark:text-emerald-300'
+                : 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-800/40 text-red-800 dark:text-red-300'
+            }`}
+          >
+            {savedNotice.type === 'success' ? (
+              <Check className="w-4 h-4 text-emerald-500 shrink-0" />
+            ) : (
+              <X className="w-4 h-4 text-red-500 shrink-0" />
+            )}
+            <span>{savedNotice.text}</span>
           </div>
         )}
 

@@ -203,13 +203,19 @@ export const ProjectFormPage: React.FC<{ projectId?: string }> = ({ projectId })
         updated_at: new Date().toISOString(),
       };
 
-      await saveProject(payload);
-      setIsDirty(false);
-      setSaveSuccess(true);
-      setTimeout(() => setSaveSuccess(false), 2500);
+      const ok = await saveProject(payload);
+      if (ok) {
+        setIsDirty(false);
+        setSaveSuccess(true);
+        setTimeout(() => setSaveSuccess(false), 2500);
 
-      if (!isEdit) {
-        navigate(`/admin/projects/${payload.id}`);
+        if (!isEdit) {
+          navigate(`/admin/projects/${payload.id}`);
+        }
+      } else {
+        setErrorMessage(
+          'Failed to save project to Supabase. Changes were reverted so your live database stays in sync.'
+        );
       }
     } catch (err: any) {
       setErrorMessage(err.message || 'Failed to save project.');

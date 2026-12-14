@@ -236,7 +236,8 @@ export const BlogManagerPage: React.FC = () => {
       } else {
         setFeedback({
           type: 'error',
-          message: 'Saved locally, but Supabase sync reported an error. Check Settings -> Backend SQL & Schema Health.',
+          message:
+            'Could not publish to Supabase — changes were rolled back so your live database stays consistent. If blog_posts is missing, open Settings and run the 1-Click Schema Auto-Updater.',
         });
       }
     } finally {

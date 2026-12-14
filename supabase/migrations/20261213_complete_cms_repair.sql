@@ -548,9 +548,8 @@ AS $$
     auth.role() = 'service_role' OR
     (
       auth.role() = 'authenticated' AND (
-        auth.jwt() ->> 'email' IN ('anya.24x7@gmail.com', 'inquiry@anilshrestha11.com.np') OR
-        auth.jwt() -> 'app_metadata' ->> 'role' = 'admin' OR
-        auth.jwt() -> 'user_metadata' ->> 'role' = 'admin'
+        lower(COALESCE(auth.jwt() ->> 'email', '')) IN ('anya.24x7@gmail.com', 'inquiry@anilshrestha11.com.np') OR
+        auth.jwt() -> 'app_metadata' ->> 'role' = 'admin'
       )
     )
   );
@@ -677,3 +676,6 @@ DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.media; EXCEPTIO
 DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.site_settings; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.testimonials; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 DO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.blog_posts; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+-- Reload PostgREST schema cache immediately
+NOTIFY pgrst, 'reload schema';

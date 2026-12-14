@@ -42,9 +42,11 @@ export const ProjectsListPage: React.FC = () => {
   const handleDeleteConfirm = async () => {
     if (!deleteModalProject) return;
     setIsDeleting(true);
-    await deleteProject(deleteModalProject.id);
+    const ok = await deleteProject(deleteModalProject.id);
     setIsDeleting(false);
-    setDeleteModalProject(null);
+    if (ok) {
+      setDeleteModalProject(null);
+    }
   };
 
   const isFiltered = filterCat !== 'All' || search.trim() !== '';

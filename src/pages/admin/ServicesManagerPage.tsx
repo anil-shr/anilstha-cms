@@ -11,6 +11,12 @@ export const ServicesManagerPage: React.FC = () => {
   const [editingService, setEditingService] = useState<Service | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [deliverableInput, setDeliverableInput] = useState('');
+  const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const showNotice = (text: string, type: 'success' | 'error' = 'success') => {
+    setNotice({ type, text });
+    setTimeout(() => setNotice(null), type === 'error' ? 5000 : 2500);
+  };
 
   const handleOpenNew = () => {
     setEditingService({
@@ -74,14 +80,24 @@ export const ServicesManagerPage: React.FC = () => {
     e.preventDefault();
     if (!editingService || !editingService.title.trim()) return;
 
-    await saveService(editingService);
-    setIsModalOpen(false);
-    setEditingService(null);
+    const ok = await saveService(editingService);
+    if (ok) {
+      setIsModalOpen(false);
+      setEditingService(null);
+      showNotice(`Service "${editingService.title}" saved and synced to Supabase!`);
+    } else {
+      showNotice('Failed to save service to Supabase. Check the Cloud Sync Warning above.', 'error');
+    }
   };
 
   const handleDelete = async (id: string) => {
     if (confirm('Delete this service offering?')) {
-      await deleteService(id);
+      const ok = await deleteService(id);
+      if (ok) {
+        showNotice('Service deleted from Supabase.');
+      } else {
+        showNotice('Failed to delete service from Supabase.', 'error');
+      }
     }
   };
 
@@ -91,15 +107,20 @@ export const ServicesManagerPage: React.FC = () => {
     const next = [...services];
     const [moved] = next.splice(idx, 1);
     next.splice(target, 0, moved);
-    await reorderServices(next);
+    const ok = await reorderServices(next);
+    if (!ok) {
+      showNotice('Failed to save new service order to Supabase.', 'error');
+    }
   };
 
   const toggleQuickActive = async (srv: Service) => {
-    await saveService({ ...srv, active: !srv.active });
+    const ok = await saveService({ ...srv, active: !srv.active });
+    if (!ok) showNotice('Failed to update service visibility in Supabase.', 'error');
   };
 
   const toggleQuickFeatured = async (srv: Service) => {
-    await saveService({ ...srv, featured: !srv.featured });
+    const ok = await saveService({ ...srv, featured: !srv.featured });
+    if (!ok) showNotice('Failed to update featured status in Supabase.', 'error');
   };
 
   return (
@@ -117,6 +138,28 @@ export const ServicesManagerPage: React.FC = () => {
       }
     >
       <div className="space-y-6 text-left">
+        {notice && (
+          <div
+            className={`p-3.5 rounded-xl border text-xs flex items-center justify-between gap-2 ${
+              notice.type === 'success'
+                ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/40 text-emerald-800 dark:text-emerald-300'
+                : 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-800/40 text-red-800 dark:text-red-300'
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              {notice.type === 'success' ? (
+                <Check className="w-4 h-4 shrink-0 text-emerald-500" />
+              ) : (
+                <X className="w-4 h-4 shrink-0 text-red-500" />
+              )}
+              <span>{notice.text}</span>
+            </div>
+            <button type="button" onClick={() => setNotice(null)} className="p-1">
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
         <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400 shadow-xs">
           <p>
             Manage active client service offerings, deliverables, and custom icons shown on public Services and Overview pages.

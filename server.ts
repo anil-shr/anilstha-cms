@@ -5,13 +5,30 @@ import crypto from 'crypto';
 import path from 'path';
 import fs from 'fs';
 import dotenv from 'dotenv';
+import {
+  getSchemaUpdaterCapabilities,
+  parseMissingSchemaEntity,
+  runTrustedCmsMigration,
+  type ExtraColumnSpec,
+} from './server/schemaUpdater';
 
 dotenv.config();
 
 const PORT = 3000;
 const isProduction = process.env.NODE_ENV === 'production';
 
-// Helper to convert arbitrary string IDs (e.g. 'proj-1', 'profile-anil') into valid UUIDs
+// Preserve existing string or UUID primary keys; generate UUID only when missing
+export function normalizeRecordId(rawId?: unknown): string {
+  if (typeof rawId === 'string') {
+    const trimmed = rawId.trim();
+    if (trimmed && trimmed.length <= 128) return trimmed;
+  } else if (typeof rawId === 'number' && Number.isFinite(rawId)) {
+    return String(rawId);
+  }
+  return crypto.randomUUID();
+}
+
+// Helper to convert arbitrary string IDs into deterministic UUIDs ONLY if a legacy DB column requires uuid type
 export function toUUID(str: string): string {
   if (!str) return crypto.randomUUID();
   if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(str)) {
@@ -117,7 +134,7 @@ export async function authenticateAdmin(req: Request, res: Response, next: NextF
     const adminDb = getScopedSupabase(token);
     const adminEmail = (process.env.ADMIN_EMAIL || 'anya.24x7@gmail.com').trim().toLowerCase();
     const userEmail = (user.email || '').trim().toLowerCase();
-    const isExplicitAdminRole = user.app_metadata?.role === 'admin' || user.user_metadata?.role === 'admin';
+    const isExplicitAdminRole = user.app_metadata?.role === 'admin';
 
     let isAuthorized = userEmail === adminEmail || userEmail === 'inquiry@anilshrestha11.com.np' || isExplicitAdminRole;
 
@@ -143,6 +160,162 @@ export async function authenticateAdmin(req: Request, res: Response, next: NextF
   }
 }
 
+async function maybeAutoHealSchemaFromError(
+  table: string,
+  error: any,
+  payloadSample?: Record<string, any>
+): Promise<boolean> {
+  const parsed = parseMissingSchemaEntity(error);
+  if (!parsed) return false;
+  if (!getSchemaUpdaterCapabilities(supabaseUrl).autoModeAvailable) return false;
+
+  const extraColumns: ExtraColumnSpec[] = [];
+  if (parsed.kind === 'column' && parsed.column) {
+    const targetTable = parsed.table || table;
+    extraColumns.push({
+      table: targetTable,
+      column: parsed.column,
+      sampleValue: payloadSample?.[parsed.column],
+    });
+  }
+
+  const healRes = await runTrustedCmsMigration({
+    supabaseUrl,
+    extraColumns: extraColumns.length > 0 ? extraColumns : undefined,
+  });
+  return healRes.success;
+}
+
+async function upsertRowWithAutoHeal(
+  db: SupabaseClient,
+  table: string,
+  record: Record<string, any>
+): Promise<{ data: any; error: any; schemaHealed?: boolean }> {
+  let attempt = await db.from(table).upsert(record, { onConflict: 'id' }).select().single();
+  let schemaHealed = false;
+
+  if (attempt.error) {
+    const healed = await maybeAutoHealSchemaFromError(table, attempt.error, record);
+    if (healed) {
+      schemaHealed = true;
+      attempt = await db.from(table).upsert(record, { onConflict: 'id' }).select().single();
+    }
+  }
+
+  if (attempt.error && attempt.error.code === '22P02' && record.id) {
+    const uuidRecord = { ...record, id: toUUID(String(record.id)) };
+    attempt = await db.from(table).upsert(uuidRecord, { onConflict: 'id' }).select().single();
+  }
+
+  return { data: attempt.data, error: attempt.error, schemaHealed };
+}
+
+async function deleteRowByIdWithFallback(
+  db: SupabaseClient,
+  table: string,
+  rawId: unknown
+): Promise<{ deletedCount: number; error: any }> {
+  const cleanId = typeof rawId === 'string' || typeof rawId === 'number' ? String(rawId).trim() : '';
+  if (!cleanId) {
+    return { deletedCount: 0, error: { message: 'Record ID is required for deletion.' } };
+  }
+
+  let attempt = await db.from(table).delete().eq('id', cleanId).select('id');
+  if (attempt.error) {
+    const healed = await maybeAutoHealSchemaFromError(table, attempt.error);
+    if (healed) {
+      attempt = await db.from(table).delete().eq('id', cleanId).select('id');
+    }
+  }
+
+  const uuidId = toUUID(cleanId);
+  if (
+    uuidId !== cleanId &&
+    (attempt.error?.code === '22P02' || (!attempt.error && (!attempt.data || attempt.data.length === 0)))
+  ) {
+    const fallbackAttempt = await db.from(table).delete().eq('id', uuidId).select('id');
+    if (!fallbackAttempt.error) {
+      attempt = fallbackAttempt;
+    } else if (attempt.error?.code === '22P02') {
+      attempt = fallbackAttempt;
+    }
+  }
+
+  if (attempt.error) {
+    return { deletedCount: 0, error: attempt.error };
+  }
+
+  const deletedCount = Array.isArray(attempt.data) ? attempt.data.length : 0;
+  if (deletedCount === 0) {
+    // Check whether RLS silently blocked deletion of an existing row
+    const { data: stillThere } = await db.from(table).select('id').eq('id', cleanId).maybeSingle();
+    if (stillThere) {
+      return {
+        deletedCount: 0,
+        error: { message: `Permission denied by Supabase RLS while deleting from ${table}. Check admin policy.` },
+      };
+    }
+  }
+
+  return { deletedCount, error: null };
+}
+
+async function updateRowByIdWithFallback(
+  db: SupabaseClient,
+  table: string,
+  rawId: unknown,
+  updates: Record<string, any>
+): Promise<{ data: any; error: any }> {
+  const cleanId = typeof rawId === 'string' || typeof rawId === 'number' ? String(rawId).trim() : '';
+  if (!cleanId) {
+    return { data: null, error: { message: 'Record ID is required for update.' } };
+  }
+
+  let attempt = await db.from(table).update(updates).eq('id', cleanId).select('id');
+  if (attempt.error) {
+    const healed = await maybeAutoHealSchemaFromError(table, attempt.error, updates);
+    if (healed) {
+      attempt = await db.from(table).update(updates).eq('id', cleanId).select('id');
+    }
+  }
+
+  const uuidId = toUUID(cleanId);
+  if (
+    uuidId !== cleanId &&
+    (attempt.error?.code === '22P02' || (!attempt.error && (!attempt.data || attempt.data.length === 0)))
+  ) {
+    const fallbackAttempt = await db.from(table).update(updates).eq('id', uuidId).select('id');
+    if (!fallbackAttempt.error) {
+      attempt = fallbackAttempt;
+    } else if (attempt.error?.code === '22P02') {
+      attempt = fallbackAttempt;
+    }
+  }
+
+  if (attempt.error) {
+    return { data: null, error: attempt.error };
+  }
+
+  if (!attempt.data || attempt.data.length === 0) {
+    return {
+      data: null,
+      error: { message: `No matching row found or update blocked by RLS in ${table} (id: ${cleanId}).` },
+    };
+  }
+
+  return { data: attempt.data[0], error: null };
+}
+
+async function resolveProfileId(db: SupabaseClient, requestedId?: unknown): Promise<string> {
+  const cleanRequested =
+    typeof requestedId === 'string' && requestedId.trim() ? requestedId.trim() : '';
+  const { data: existing } = await db.from('profiles').select('id').limit(1).maybeSingle();
+  if (existing?.id) {
+    return String(existing.id);
+  }
+  return cleanRequested || crypto.randomUUID();
+}
+
 // Field sanitizers matching Supabase PostgreSQL column constraints
 function normalizeProjectOut(p: any) {
   if (!p) return p;
@@ -155,7 +328,7 @@ function normalizeProjectOut(p: any) {
 
 function sanitizeProject(p: any) {
   return {
-    id: toUUID(p.id),
+    id: normalizeRecordId(p.id),
     title: p.title || 'Untitled Project',
     slug: p.slug || 'project-' + Date.now(),
     category: p.category || 'Graphic Design',
@@ -187,9 +360,9 @@ function sanitizeProject(p: any) {
   };
 }
 
-function sanitizeProfile(prof: any) {
+function sanitizeProfile(prof: any, resolvedId?: string) {
   return {
-    id: toUUID(prof.id || 'profile-anil-shrestha'),
+    id: resolvedId || normalizeRecordId(prof.id || 'profile-anil-shrestha'),
     name: prof.name || 'Anil Shrestha',
     profession: prof.profession || 'Graphic Designer & UI/UX Specialist',
     headline: prof.headline || '',
@@ -212,7 +385,7 @@ function sanitizeProfile(prof: any) {
 
 function sanitizeService(s: any) {
   return {
-    id: toUUID(s.id),
+    id: normalizeRecordId(s.id),
     title: s.title || 'Service Title',
     description: s.description || '',
     icon: s.icon || 'layout',
@@ -227,7 +400,7 @@ function sanitizeService(s: any) {
 
 function sanitizeSkill(sk: any) {
   return {
-    id: toUUID(sk.id),
+    id: normalizeRecordId(sk.id),
     name: sk.name || 'Skill',
     category: sk.category || 'General',
     custom_icon_url: sk.custom_icon_url || null,
@@ -237,7 +410,7 @@ function sanitizeSkill(sk: any) {
 
 function sanitizeExperience(exp: any) {
   return {
-    id: toUUID(exp.id),
+    id: normalizeRecordId(exp.id),
     company: exp.company || 'Company',
     position: exp.position || 'Role',
     description: exp.description || null,
@@ -252,7 +425,7 @@ function sanitizeExperience(exp: any) {
 
 function sanitizeSocialLink(soc: any) {
   return {
-    id: toUUID(soc.id),
+    id: normalizeRecordId(soc.id),
     platform: soc.platform || 'Platform',
     url: soc.url || 'https://',
     custom_icon_url: soc.custom_icon_url || null,
@@ -263,7 +436,7 @@ function sanitizeSocialLink(soc: any) {
 
 function sanitizeMedia(m: any) {
   return {
-    id: toUUID(m.id),
+    id: normalizeRecordId(m.id),
     filename: m.filename || 'media-' + Date.now(),
     original_name: m.original_name || m.filename || 'file',
     url: m.url || '',
@@ -306,7 +479,7 @@ function sanitizeBlogPost(b: any) {
   const computedReadingTime = Math.max(1, Math.min(120, Math.round(wordCount / 200) || 1));
   const published = b?.published !== false;
   return {
-    id: toUUID(b?.id),
+    id: normalizeRecordId(b?.id),
     title,
     slug: sanitizeBlogSlug(b?.slug || '', title),
     excerpt: typeof b?.excerpt === 'string' ? b.excerpt.trim() : '',
@@ -433,7 +606,7 @@ function sanitizeFullSettings(sett: any) {
 
 function sanitizeTestimonial(t: any) {
   return {
-    id: toUUID(t.id),
+    id: normalizeRecordId(t.id),
     client_name: t.client_name || 'Client Name',
     client_role: t.client_role || 'Client Role',
     company: t.company || 'Company',
@@ -516,6 +689,18 @@ function saveExtendedSettings(data: Record<string, any>) {
 }
 
 async function startServer() {
+  if (getSchemaUpdaterCapabilities(supabaseUrl).autoModeAvailable) {
+    void runTrustedCmsMigration({ supabaseUrl })
+      .then((r) => {
+        if (r.success) {
+          console.log(`[Server] Auto-schema verification passed (${r.method}).`);
+        } else {
+          console.warn('[Server] Auto-schema verification notice:', r.message);
+        }
+      })
+      .catch((err) => console.warn('[Server] Auto-schema startup exception:', err?.message || err));
+  }
+
   const app = express();
 
   // Enforce standard security headers (allow AI Studio preview iframe via CSP frame-ancestors)
@@ -543,41 +728,56 @@ async function startServer() {
   // API Route: Status check
   app.get('/api/status', async (_req: Request, res: Response) => {
     if (!supabase) {
-      return res.json({ connected: false, message: 'Supabase client not initialized' });
+      return res.json({ connected: false, backend: 'express', message: 'Supabase client not initialized' });
     }
     try {
       const [
-        { count: projCount },
-        { count: srvCount },
-        { count: skCount },
-        { count: expCount },
-        { count: socCount },
+        projRes,
+        srvRes,
+        skRes,
+        expRes,
+        socRes,
         testiRes,
         blogRes,
+        settRes,
       ] = await Promise.all([
         supabase.from('projects').select('*', { count: 'exact', head: true }).eq('published', true),
         supabase.from('services').select('*', { count: 'exact', head: true }).eq('active', true),
         supabase.from('skills').select('*', { count: 'exact', head: true }),
         supabase.from('experience').select('*', { count: 'exact', head: true }),
         supabase.from('social_links').select('*', { count: 'exact', head: true }).eq('active', true),
-        supabase.from('testimonials').select('*', { count: 'exact', head: true }).eq('published', true).then((r) => r, () => ({ count: null })),
-        supabase.from('blog_posts').select('*', { count: 'exact', head: true }).eq('published', true).then((r) => r, () => ({ count: null })),
+        supabase.from('testimonials').select('*', { count: 'exact', head: true }).eq('published', true),
+        supabase.from('blog_posts').select('*', { count: 'exact', head: true }).eq('published', true),
+        supabase.from('site_settings').select('id, extended_settings').limit(1),
       ]);
       const testimonialsFromFile = getTestimonialsFromFile().filter((t: any) => t.published !== false);
+      const schemaReady =
+        !projRes.error &&
+        !srvRes.error &&
+        !skRes.error &&
+        !expRes.error &&
+        !socRes.error &&
+        !testiRes.error &&
+        !blogRes.error &&
+        !settRes.error;
       return res.json({
         connected: true,
+        backend: 'express',
+        supabaseUrl,
+        writeMode: serviceRoleKey ? 'service_role' : 'admin_jwt_rls',
+        schemaReady,
         counts: {
-          projects: projCount || 0,
-          services: srvCount || 0,
-          skills: skCount || 0,
-          experience: expCount || 0,
-          social_links: socCount || 0,
-          testimonials: (testiRes as any)?.count ?? testimonialsFromFile.length,
-          blog_posts: (blogRes as any)?.count ?? 0,
+          projects: projRes.count || 0,
+          services: srvRes.count || 0,
+          skills: skRes.count || 0,
+          experience: expRes.count || 0,
+          social_links: socRes.count || 0,
+          testimonials: testiRes.count ?? testimonialsFromFile.length,
+          blog_posts: blogRes.count ?? 0,
         },
       });
     } catch (err: any) {
-      return res.status(500).json({ connected: false, error: err.message });
+      return res.status(500).json({ connected: false, backend: 'express', error: err.message });
     }
   });
 
@@ -631,11 +831,86 @@ async function startServer() {
         },
         extendedSettingsColumnReady: !extColErr,
         extendedColumnError: extColErr?.message || null,
+        autoUpdater: getSchemaUpdaterCapabilities(supabaseUrl),
         tables: tableResults,
         checkedAt: new Date().toISOString(),
       });
     } catch (err: any) {
       return res.status(500).json({ connected: false, error: err.message });
+    }
+  });
+
+  // API Route: Automatic Supabase Schema & Table Updater (executes ONLY trusted CMS DDL, never arbitrary SQL)
+  app.post('/api/admin/auto-update-schema', authenticateAdmin, async (req: Request, res: Response) => {
+    if (!supabase) {
+      return res.status(503).json({ success: false, error: 'Supabase client not initialized' });
+    }
+    const db = getAdminDb(req);
+    try {
+      const accessToken =
+        typeof req.body?.accessToken === 'string' ? req.body.accessToken.trim() : undefined;
+      const dbUrl =
+        typeof req.body?.dbUrl === 'string' ? req.body.dbUrl.trim() : undefined;
+
+      if (accessToken && accessToken.length > 300) {
+        return res.status(400).json({ success: false, error: 'Invalid Supabase access token length.' });
+      }
+      if (dbUrl && !/^postgres(ql)?:\/\//i.test(dbUrl)) {
+        return res.status(400).json({
+          success: false,
+          error: 'Invalid Postgres connection URI. It must start with postgresql:// or postgres://.',
+        });
+      }
+
+      const result = await runTrustedCmsMigration({
+        supabaseUrl,
+        accessToken: accessToken || undefined,
+        dbUrl: dbUrl || undefined,
+      });
+
+      if (!result.success) {
+        return res.status(400).json({
+          success: false,
+          error: result.message,
+          autoUpdater: getSchemaUpdaterCapabilities(supabaseUrl),
+        });
+      }
+
+      const tables = [
+        'profiles',
+        'projects',
+        'services',
+        'skills',
+        'experience',
+        'social_links',
+        'media',
+        'site_settings',
+        'contact_messages',
+        'testimonials',
+        'blog_posts',
+      ];
+      const tableResults: Record<string, { ok: boolean; count: number | null; error?: string }> = {};
+      await Promise.all(
+        tables.map(async (table) => {
+          const { count, error } = await db.from(table).select('*', { count: 'exact', head: true });
+          tableResults[table] = {
+            ok: !error,
+            count: count ?? null,
+            ...(error ? { error: error.message } : {}),
+          };
+        })
+      );
+
+      return res.json({
+        success: true,
+        method: result.method,
+        message: result.message,
+        repairedColumns: result.repairedColumns || [],
+        tables: tableResults,
+        autoUpdater: getSchemaUpdaterCapabilities(supabaseUrl),
+      });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
     }
   });
 
@@ -816,12 +1091,16 @@ async function startServer() {
     if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
     const db = getAdminDb(req);
     try {
-      const rawProject = req.body;
-      const cleanProject = sanitizeProject(rawProject);
-
-      const { data, error } = await db.from('projects').upsert(cleanProject).select().single();
+      const cleanProject = sanitizeProject(req.body);
+      const { data, error } = await upsertRowWithAutoHeal(db, 'projects', cleanProject);
       if (error) {
         console.error('[Server] save-project error:', error);
+        if (error.code === '23505') {
+          return res.status(400).json({
+            success: false,
+            error: `A project with URL slug "${cleanProject.slug}" already exists. Please choose a unique slug.`,
+          });
+        }
         return res.status(400).json({ success: false, error: error.message });
       }
 
@@ -839,8 +1118,7 @@ async function startServer() {
     const db = getAdminDb(req);
     try {
       const { id } = req.body;
-      const uuid = toUUID(id);
-      const { error } = await db.from('projects').delete().eq('id', uuid);
+      const { error } = await deleteRowByIdWithFallback(db, 'projects', id);
       if (error) {
         return res.status(400).json({ success: false, error: error.message });
       }
@@ -856,13 +1134,12 @@ async function startServer() {
     const db = getAdminDb(req);
     try {
       const { id, published } = req.body;
-      const uuid = toUUID(id);
-      const { error } = await db
-        .from('projects')
-        .update({ published: Boolean(published), updated_at: new Date().toISOString() })
-        .eq('id', uuid);
+      const { error } = await updateRowByIdWithFallback(db, 'projects', id, {
+        published: Boolean(published),
+        updated_at: new Date().toISOString(),
+      });
       if (error) return res.status(400).json({ success: false, error: error.message });
-      return res.json({ success: true, id, published });
+      return res.json({ success: true, id, published: Boolean(published) });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err.message });
     }
@@ -874,13 +1151,12 @@ async function startServer() {
     const db = getAdminDb(req);
     try {
       const { id, featured } = req.body;
-      const uuid = toUUID(id);
-      const { error } = await db
-        .from('projects')
-        .update({ featured: Boolean(featured), updated_at: new Date().toISOString() })
-        .eq('id', uuid);
+      const { error } = await updateRowByIdWithFallback(db, 'projects', id, {
+        featured: Boolean(featured),
+        updated_at: new Date().toISOString(),
+      });
       if (error) return res.status(400).json({ success: false, error: error.message });
-      return res.json({ success: true, id, featured });
+      return res.json({ success: true, id, featured: Boolean(featured) });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err.message });
     }
@@ -892,8 +1168,14 @@ async function startServer() {
     const db = getAdminDb(req);
     try {
       const clean = sanitizeBlogPost(req.body);
-      const { data, error } = await db.from('blog_posts').upsert(clean).select().single();
+      const { data, error } = await upsertRowWithAutoHeal(db, 'blog_posts', clean);
       if (error) {
+        if (error.code === '23505') {
+          return res.status(400).json({
+            success: false,
+            error: `A blog post with URL slug "${clean.slug}" already exists. Please choose a unique slug.`,
+          });
+        }
         return res.status(400).json({ success: false, error: error.message });
       }
       return res.json({ success: true, post: data || clean });
@@ -908,8 +1190,7 @@ async function startServer() {
     const db = getAdminDb(req);
     try {
       const { id } = req.body;
-      const uuid = toUUID(id);
-      const { error } = await db.from('blog_posts').delete().eq('id', uuid);
+      const { error } = await deleteRowByIdWithFallback(db, 'blog_posts', id);
       if (error) return res.status(400).json({ success: false, error: error.message });
       return res.json({ success: true, id });
     } catch (err: any) {
@@ -923,7 +1204,6 @@ async function startServer() {
     const db = getAdminDb(req);
     try {
       const { id, published } = req.body;
-      const uuid = toUUID(id);
       const updates: Record<string, any> = {
         published: Boolean(published),
         updated_at: new Date().toISOString(),
@@ -931,7 +1211,7 @@ async function startServer() {
       if (published) {
         updates.published_at = new Date().toISOString();
       }
-      const { error } = await db.from('blog_posts').update(updates).eq('id', uuid);
+      const { error } = await updateRowByIdWithFallback(db, 'blog_posts', id, updates);
       if (error) return res.status(400).json({ success: false, error: error.message });
       return res.json({ success: true, id, published: Boolean(published) });
     } catch (err: any) {
@@ -945,11 +1225,10 @@ async function startServer() {
     const db = getAdminDb(req);
     try {
       const { id, featured } = req.body;
-      const uuid = toUUID(id);
-      const { error } = await db
-        .from('blog_posts')
-        .update({ featured: Boolean(featured), updated_at: new Date().toISOString() })
-        .eq('id', uuid);
+      const { error } = await updateRowByIdWithFallback(db, 'blog_posts', id, {
+        featured: Boolean(featured),
+        updated_at: new Date().toISOString(),
+      });
       if (error) return res.status(400).json({ success: false, error: error.message });
       return res.json({ success: true, id, featured: Boolean(featured) });
     } catch (err: any) {
@@ -962,8 +1241,9 @@ async function startServer() {
     if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
     const db = getAdminDb(req);
     try {
-      const clean = sanitizeProfile(req.body);
-      const { data, error } = await db.from('profiles').upsert(clean).select().single();
+      const resolvedId = await resolveProfileId(db, req.body?.id);
+      const clean = sanitizeProfile(req.body, resolvedId);
+      const { data, error } = await upsertRowWithAutoHeal(db, 'profiles', clean);
       if (error) return res.status(400).json({ success: false, error: error.message });
       return res.json({ success: true, profile: data || clean });
     } catch (err: any) {
@@ -977,7 +1257,7 @@ async function startServer() {
     const db = getAdminDb(req);
     try {
       const clean = sanitizeService(req.body);
-      const { data, error } = await db.from('services').upsert(clean).select().single();
+      const { data, error } = await upsertRowWithAutoHeal(db, 'services', clean);
       if (error) return res.status(400).json({ success: false, error: error.message });
       return res.json({ success: true, service: data || clean });
     } catch (err: any) {
@@ -991,8 +1271,7 @@ async function startServer() {
     const db = getAdminDb(req);
     try {
       const { id } = req.body;
-      const uuid = toUUID(id);
-      const { error } = await db.from('services').delete().eq('id', uuid);
+      const { error } = await deleteRowByIdWithFallback(db, 'services', id);
       if (error) return res.status(400).json({ success: false, error: error.message });
       return res.json({ success: true, id });
     } catch (err: any) {
@@ -1006,7 +1285,7 @@ async function startServer() {
     const db = getAdminDb(req);
     try {
       const clean = sanitizeSkill(req.body);
-      const { data, error } = await db.from('skills').upsert(clean).select().single();
+      const { data, error } = await upsertRowWithAutoHeal(db, 'skills', clean);
       if (error) return res.status(400).json({ success: false, error: error.message });
       return res.json({ success: true, skill: data || clean });
     } catch (err: any) {
@@ -1020,8 +1299,7 @@ async function startServer() {
     const db = getAdminDb(req);
     try {
       const { id } = req.body;
-      const uuid = toUUID(id);
-      const { error } = await db.from('skills').delete().eq('id', uuid);
+      const { error } = await deleteRowByIdWithFallback(db, 'skills', id);
       if (error) return res.status(400).json({ success: false, error: error.message });
       return res.json({ success: true, id });
     } catch (err: any) {
@@ -1035,7 +1313,7 @@ async function startServer() {
     const db = getAdminDb(req);
     try {
       const clean = sanitizeExperience(req.body);
-      const { data, error } = await db.from('experience').upsert(clean).select().single();
+      const { data, error } = await upsertRowWithAutoHeal(db, 'experience', clean);
       if (error) return res.status(400).json({ success: false, error: error.message });
       return res.json({ success: true, experience: data || clean });
     } catch (err: any) {
@@ -1049,8 +1327,7 @@ async function startServer() {
     const db = getAdminDb(req);
     try {
       const { id } = req.body;
-      const uuid = toUUID(id);
-      const { error } = await db.from('experience').delete().eq('id', uuid);
+      const { error } = await deleteRowByIdWithFallback(db, 'experience', id);
       if (error) return res.status(400).json({ success: false, error: error.message });
       return res.json({ success: true, id });
     } catch (err: any) {
@@ -1082,38 +1359,27 @@ async function startServer() {
       const normalized = items
         .filter((it: any) => it && it.id)
         .map((it: any, idx: number) => ({
-          id: String(it.id),
-          uuid: toUUID(String(it.id)),
+          id: String(it.id).trim(),
           sort_order: typeof it.sort_order === 'number' ? it.sort_order : idx + 1,
         }));
 
       for (const item of normalized) {
         const updatePayload: Record<string, any> = { sort_order: item.sort_order };
         if (hasUpdatedAt) updatePayload.updated_at = now;
-        const { data: updatedById, error: updErr } = await db
-          .from(table)
-          .update(updatePayload)
-          .eq('id', item.id)
-          .select('id');
+        const { error: updErr } = await updateRowByIdWithFallback(db, table, item.id, updatePayload);
         if (updErr) {
           return res.status(400).json({ success: false, error: updErr.message });
-        }
-        if ((!updatedById || updatedById.length === 0) && item.uuid !== item.id) {
-          const { error: uuidErr } = await db.from(table).update(updatePayload).eq('id', item.uuid);
-          if (uuidErr) {
-            return res.status(400).json({ success: false, error: uuidErr.message });
-          }
         }
       }
 
       if (table === 'testimonials') {
         const existing = getTestimonialsFromFile();
         if (existing.length > 0) {
-          const orderMap = new Map(normalized.map((it) => [it.uuid, it.sort_order]));
+          const orderMap = new Map(normalized.map((it) => [it.id, it.sort_order]));
           const updatedFile = existing
             .map((t) => ({
               ...t,
-              sort_order: orderMap.get(toUUID(t.id)) ?? t.sort_order ?? 0,
+              sort_order: orderMap.get(String(t.id)) ?? orderMap.get(toUUID(String(t.id))) ?? t.sort_order ?? 0,
             }))
             .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
           saveTestimonialsToFile(updatedFile);
@@ -1143,7 +1409,9 @@ async function startServer() {
       if (selErr) return res.status(400).json({ success: false, error: selErr.message });
 
       if (Array.isArray(existingRows)) {
-        const toDelete = existingRows.map((r: any) => r.id).filter((id: string) => !keepIds.has(id));
+        const toDelete = existingRows
+          .map((r: any) => String(r.id))
+          .filter((id: string) => !keepIds.has(id) && !keepIds.has(toUUID(id)));
         if (toDelete.length > 0) {
           const { error: delErr } = await db.from('social_links').delete().in('id', toDelete);
           if (delErr) return res.status(400).json({ success: false, error: delErr.message });
@@ -1152,7 +1420,7 @@ async function startServer() {
 
       const savedRows: any[] = [];
       for (const clean of cleanedLinks) {
-        const { data, error } = await db.from('social_links').upsert(clean).select().single();
+        const { data, error } = await upsertRowWithAutoHeal(db, 'social_links', clean);
         if (error) {
           return res.status(400).json({ success: false, error: error.message });
         }
@@ -1169,15 +1437,25 @@ async function startServer() {
     if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
     const db = getAdminDb(req);
     try {
-      const raw = req.body;
-      const extended = extractExtendedSettingsPayload(raw);
-      const full = sanitizeFullSettings({ ...raw, ...extended });
-      const base = sanitizeBaseSettings(raw);
+      const raw = req.body || {};
+      const { data: existingSett } = await db
+        .from('site_settings')
+        .select('id')
+        .order('updated_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      const targetId = raw.id || existingSett?.id || 'settings-1';
+      const payload = { ...raw, id: targetId };
+
+      const extended = extractExtendedSettingsPayload(payload);
+      const full = sanitizeFullSettings({ ...payload, ...extended });
+      const base = sanitizeBaseSettings(payload);
 
       let savedSettings: any = full;
       let supabaseSynced = false;
+      let extendedColumnWarning: string | null = null;
 
-      const { data, error } = await db.from('site_settings').upsert(full).select().single();
+      const { data, error } = await upsertRowWithAutoHeal(db, 'site_settings', full);
       if (error) {
         const isSchemaMissingCol =
           error.code === '42703' ||
@@ -1190,8 +1468,9 @@ async function startServer() {
             error: `Supabase site_settings save failed: ${error.message}`,
           });
         }
+        extendedColumnWarning = `Extended columns missing in Supabase site_settings (${error.message}). Run the 1-Click Schema Updater to persist full branding & layout settings publicly.`;
         console.warn('[Server] Supabase full save-settings schema fallback notice:', error.message);
-        const { data: baseData, error: baseError } = await db.from('site_settings').upsert(base).select().single();
+        const { data: baseData, error: baseError } = await upsertRowWithAutoHeal(db, 'site_settings', base);
         if (baseError) {
           return res.status(400).json({
             success: false,
@@ -1212,7 +1491,12 @@ async function startServer() {
       });
 
       const merged = buildMergedPublicSettings(savedSettings, extended) || { ...savedSettings, ...extended };
-      return res.json({ success: true, supabaseSynced, siteSettings: merged });
+      return res.json({
+        success: true,
+        supabaseSynced,
+        extendedColumnWarning,
+        siteSettings: merged,
+      });
     } catch (err: any) {
       return res.status(500).json({ success: false, supabaseSynced: false, error: err.message });
     }
@@ -1224,7 +1508,7 @@ async function startServer() {
     const db = getAdminDb(req);
     try {
       const clean = sanitizeMedia(req.body);
-      const { data, error } = await db.from('media').upsert(clean).select().single();
+      const { data, error } = await upsertRowWithAutoHeal(db, 'media', clean);
       if (error) return res.status(400).json({ success: false, error: error.message });
       return res.json({ success: true, item: data || clean });
     } catch (err: any) {
@@ -1238,8 +1522,7 @@ async function startServer() {
     const db = getAdminDb(req);
     try {
       const { id, filename } = req.body;
-      const uuid = toUUID(id);
-      const { error } = await db.from('media').delete().eq('id', uuid);
+      const { error } = await deleteRowByIdWithFallback(db, 'media', id);
       if (error) return res.status(400).json({ success: false, error: error.message });
       if (filename && !String(filename).includes('..') && !String(filename).includes('/')) {
         try {
@@ -1310,7 +1593,7 @@ async function startServer() {
       }
 
       const mediaRecord = sanitizeMedia({
-        id: toUUID(Date.now().toString()),
+        id: crypto.randomUUID(),
         filename: cleanFileName,
         original_name: filename,
         url: publicUrl,
@@ -1320,11 +1603,7 @@ async function startServer() {
         alt_text: alt_text || String(filename).split('.')[0],
       });
 
-      const { data: savedData, error: dbErr } = await db
-        .from('media')
-        .upsert(mediaRecord)
-        .select()
-        .single();
+      const { data: savedData, error: dbErr } = await upsertRowWithAutoHeal(db, 'media', mediaRecord);
 
       if (dbErr) {
         return res.status(400).json({
@@ -1341,7 +1620,7 @@ async function startServer() {
     }
   });
 
-  // API Route: Push ALL Local State to Supabase
+  // API Route: Push ALL Local State to Supabase (with automatic schema healing & ID preservation)
   app.post('/api/admin/push-all', authenticateAdmin, async (req: Request, res: Response) => {
     if (!supabase) return res.status(503).json({ success: false, error: 'Supabase not connected' });
     const db = getAdminDb(req);
@@ -1350,34 +1629,35 @@ async function startServer() {
       const errors: string[] = [];
 
       if (profile) {
-        const { error } = await db.from('profiles').upsert(sanitizeProfile(profile));
+        const resolvedId = await resolveProfileId(db, profile.id);
+        const { error } = await upsertRowWithAutoHeal(db, 'profiles', sanitizeProfile(profile, resolvedId));
         if (error) errors.push(`profiles: ${error.message}`);
       }
 
       if (Array.isArray(projects) && projects.length > 0) {
         for (const p of projects) {
-          const { error } = await db.from('projects').upsert(sanitizeProject(p));
+          const { error } = await upsertRowWithAutoHeal(db, 'projects', sanitizeProject(p));
           if (error) { errors.push(`projects: ${error.message}`); break; }
         }
       }
 
       if (Array.isArray(services) && services.length > 0) {
         for (const s of services) {
-          const { error } = await db.from('services').upsert(sanitizeService(s));
+          const { error } = await upsertRowWithAutoHeal(db, 'services', sanitizeService(s));
           if (error) { errors.push(`services: ${error.message}`); break; }
         }
       }
 
       if (Array.isArray(skills) && skills.length > 0) {
         for (const sk of skills) {
-          const { error } = await db.from('skills').upsert(sanitizeSkill(sk));
+          const { error } = await upsertRowWithAutoHeal(db, 'skills', sanitizeSkill(sk));
           if (error) { errors.push(`skills: ${error.message}`); break; }
         }
       }
 
       if (Array.isArray(experience) && experience.length > 0) {
         for (const exp of experience) {
-          const { error } = await db.from('experience').upsert(sanitizeExperience(exp));
+          const { error } = await upsertRowWithAutoHeal(db, 'experience', sanitizeExperience(exp));
           if (error) { errors.push(`experience: ${error.message}`); break; }
         }
       }
@@ -1389,20 +1669,25 @@ async function startServer() {
         const keepIds = new Set(cleanedSocials.map((s) => s.id));
         const { data: existingSocials, error: exSocErr } = await db.from('social_links').select('id');
         if (exSocErr) {
-          errors.push(`social_links: ${exSocErr.message}`);
+          const healed = await maybeAutoHealSchemaFromError('social_links', exSocErr);
+          if (!healed) {
+            errors.push(`social_links: ${exSocErr.message}`);
+          }
         } else if (Array.isArray(existingSocials)) {
-          const toDelete = existingSocials.map((r: any) => r.id).filter((id: string) => !keepIds.has(id));
+          const toDelete = existingSocials
+            .map((r: any) => String(r.id))
+            .filter((id: string) => !keepIds.has(id) && !keepIds.has(toUUID(id)));
           if (toDelete.length > 0) await db.from('social_links').delete().in('id', toDelete);
         }
         for (const clean of cleanedSocials) {
-          const { error } = await db.from('social_links').upsert(clean);
+          const { error } = await upsertRowWithAutoHeal(db, 'social_links', clean);
           if (error) { errors.push(`social_links: ${error.message}`); break; }
         }
       }
 
       if (Array.isArray(media) && media.length > 0) {
         for (const m of media) {
-          const { error } = await db.from('media').upsert(sanitizeMedia(m));
+          const { error } = await upsertRowWithAutoHeal(db, 'media', sanitizeMedia(m));
           if (error) { errors.push(`media: ${error.message}`); break; }
         }
       }
@@ -1411,26 +1696,33 @@ async function startServer() {
         const cleanedList = testimonials.map(sanitizeTestimonial);
         saveTestimonialsToFile(cleanedList);
         for (const t of cleanedList) {
-          const { error } = await db.from('testimonials').upsert(t);
+          const { error } = await upsertRowWithAutoHeal(db, 'testimonials', t);
           if (error) { errors.push(`testimonials: ${error.message}`); break; }
         }
       }
 
       if (Array.isArray(blogPosts) && blogPosts.length > 0) {
         for (const b of blogPosts) {
-          const { error } = await db.from('blog_posts').upsert(sanitizeBlogPost(b));
+          const { error } = await upsertRowWithAutoHeal(db, 'blog_posts', sanitizeBlogPost(b));
           if (error) { errors.push(`blog_posts: ${error.message}`); break; }
         }
       }
 
       if (siteSettings) {
-        const extended = extractExtendedSettingsPayload(siteSettings);
-        const full = sanitizeFullSettings({ ...siteSettings, ...extended });
-        const base = sanitizeBaseSettings(siteSettings);
+        const { data: existingSett } = await db
+          .from('site_settings')
+          .select('id')
+          .order('updated_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        const settPayload = { ...siteSettings, id: siteSettings.id || existingSett?.id || 'settings-1' };
+        const extended = extractExtendedSettingsPayload(settPayload);
+        const full = sanitizeFullSettings({ ...settPayload, ...extended });
+        const base = sanitizeBaseSettings(settPayload);
         saveExtendedSettings({ ...extended, extended_settings: extended });
-        const { error: settErr } = await db.from('site_settings').upsert(full);
+        const { error: settErr } = await upsertRowWithAutoHeal(db, 'site_settings', full);
         if (settErr) {
-          const { error: baseErr } = await db.from('site_settings').upsert(base);
+          const { error: baseErr } = await upsertRowWithAutoHeal(db, 'site_settings', base);
           if (baseErr) errors.push(`site_settings: ${baseErr.message}`);
         }
       }
@@ -1489,13 +1781,15 @@ async function startServer() {
     const db = getAdminDb(req);
     try {
       const clean = sanitizeTestimonial(req.body);
-      const { data, error } = await db.from('testimonials').upsert(clean).select().single();
+      const { data, error } = await upsertRowWithAutoHeal(db, 'testimonials', clean);
       if (error) {
         return res.status(400).json({ success: false, error: error.message });
       }
 
       const currentList = getTestimonialsFromFile();
-      const existingIdx = currentList.findIndex((t) => toUUID(t.id) === clean.id);
+      const existingIdx = currentList.findIndex(
+        (t) => String(t.id) === String(clean.id) || toUUID(String(t.id)) === String(clean.id)
+      );
       const updatedList =
         existingIdx >= 0
           ? currentList.map((t, i) => (i === existingIdx ? { ...t, ...clean } : t))
@@ -1514,14 +1808,15 @@ async function startServer() {
     const db = getAdminDb(req);
     try {
       const { id } = req.body;
-      const uuid = toUUID(id);
-      const { error } = await db.from('testimonials').delete().eq('id', uuid);
+      const { error } = await deleteRowByIdWithFallback(db, 'testimonials', id);
       if (error) {
         return res.status(400).json({ success: false, error: error.message });
       }
 
       const currentList = getTestimonialsFromFile();
-      saveTestimonialsToFile(currentList.filter((t) => toUUID(t.id) !== uuid && t.id !== id));
+      saveTestimonialsToFile(
+        currentList.filter((t) => String(t.id) !== String(id) && toUUID(String(t.id)) !== toUUID(String(id)))
+      );
 
       return res.json({ success: true, id });
     } catch (err: any) {

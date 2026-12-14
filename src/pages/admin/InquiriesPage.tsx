@@ -29,7 +29,7 @@ export const InquiriesPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'all' | 'unread' | 'read' | 'replied' | 'archived'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedMessage, setSelectedMessage] = useState<ContactMessage | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ type: 'info' | 'error'; text: string } | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
 
   // Automatically refresh inquiries from Supabase on mount
@@ -37,9 +37,9 @@ export const InquiriesPage: React.FC = () => {
     refreshInquiries();
   }, []);
 
-  const showNotice = (text: string) => {
-    setNotice(text);
-    setTimeout(() => setNotice(null), 3000);
+  const showNotice = (text: string, type: 'info' | 'error' = 'info') => {
+    setNotice({ type, text });
+    setTimeout(() => setNotice(null), 3500);
   };
 
   const totalCount = contactMessages.length;
@@ -59,20 +59,28 @@ export const InquiriesPage: React.FC = () => {
   });
 
   const handleStatusChange = async (id: string, status: ContactMessage['status']) => {
-    await updateMessageStatus(id, status);
-    if (selectedMessage && selectedMessage.id === id) {
-      setSelectedMessage((prev) => (prev ? { ...prev, status } : null));
+    const ok = await updateMessageStatus(id, status);
+    if (ok) {
+      if (selectedMessage && selectedMessage.id === id) {
+        setSelectedMessage((prev) => (prev ? { ...prev, status } : null));
+      }
+      showNotice(`Inquiry marked as ${status}.`);
+    } else {
+      showNotice('Failed to update inquiry status in Supabase.', 'error');
     }
-    showNotice(`Inquiry marked as ${status}.`);
   };
 
   const handleDelete = async (id: string) => {
     if (confirm('Are you sure you want to delete this message?')) {
-      await deleteContactMessage(id);
-      if (selectedMessage && selectedMessage.id === id) {
-        setSelectedMessage(null);
+      const ok = await deleteContactMessage(id);
+      if (ok) {
+        if (selectedMessage && selectedMessage.id === id) {
+          setSelectedMessage(null);
+        }
+        showNotice('Inquiry deleted successfully.');
+      } else {
+        showNotice('Failed to delete inquiry from Supabase.', 'error');
       }
-      showNotice('Inquiry deleted successfully.');
     }
   };
 
@@ -123,9 +131,19 @@ export const InquiriesPage: React.FC = () => {
       <div className="space-y-6 max-w-6xl text-left">
         {/* Flash notice */}
         {notice && (
-          <div className="p-3.5 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/40 text-xs text-blue-700 dark:text-sky-300 rounded-xl flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-blue-600 dark:text-sky-400 shrink-0" />
-            <span>{notice}</span>
+          <div
+            className={`p-3.5 border text-xs rounded-xl flex items-center gap-2 ${
+              notice.type === 'error'
+                ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/40 text-rose-700 dark:text-rose-300'
+                : 'bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800/40 text-blue-700 dark:text-sky-300'
+            }`}
+          >
+            {notice.type === 'error' ? (
+              <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 text-blue-600 dark:text-sky-400 shrink-0" />
+            )}
+            <span>{notice.text}</span>
           </div>
         )}
 

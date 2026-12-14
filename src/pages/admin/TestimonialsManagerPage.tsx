@@ -43,11 +43,11 @@ export const TestimonialsManagerPage: React.FC = () => {
   const [filter, setFilter] = useState<'all' | 'published' | 'featured' | 'draft'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [isSyncing, setIsSyncing] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  const showNotice = (msg: string) => {
-    setNotice(msg);
-    setTimeout(() => setNotice(null), 3500);
+  const showNotice = (text: string, type: 'success' | 'error' = 'success') => {
+    setNotice({ type, text });
+    setTimeout(() => setNotice(null), type === 'error' ? 5000 : 3500);
   };
 
   const handleOpenNew = () => {
@@ -97,16 +97,24 @@ export const TestimonialsManagerPage: React.FC = () => {
     e.preventDefault();
     if (!editingItem || !editingItem.client_name.trim() || !editingItem.quote.trim()) return;
 
-    await saveTestimonial(editingItem);
-    setIsModalOpen(false);
-    setEditingItem(null);
-    showNotice(`Testimonial from "${editingItem.client_name}" saved and synced!`);
+    const ok = await saveTestimonial(editingItem);
+    if (ok) {
+      setIsModalOpen(false);
+      setEditingItem(null);
+      showNotice(`Testimonial from "${editingItem.client_name}" saved and synced to Supabase!`);
+    } else {
+      showNotice('Failed to save testimonial to Supabase. Check the Cloud Sync Warning above.', 'error');
+    }
   };
 
   const handleDelete = async (id: string, name: string) => {
     if (confirm(`Are you sure you want to delete the testimonial from "${name}"?`)) {
-      await deleteTestimonial(id);
-      showNotice(`Testimonial deleted successfully.`);
+      const ok = await deleteTestimonial(id);
+      if (ok) {
+        showNotice(`Testimonial deleted from Supabase.`);
+      } else {
+        showNotice('Failed to delete testimonial from Supabase.', 'error');
+      }
     }
   };
 
@@ -120,18 +128,30 @@ export const TestimonialsManagerPage: React.FC = () => {
     const reordered = [...testimonials];
     const [moved] = reordered.splice(index, 1);
     reordered.splice(targetIndex, 0, moved);
-    await reorderTestimonials(reordered);
-    showNotice('Order updated.');
+    const ok = await reorderTestimonials(reordered);
+    if (ok) {
+      showNotice('Order updated in Supabase.');
+    } else {
+      showNotice('Failed to save new testimonial order to Supabase.', 'error');
+    }
   };
 
   const handleSyncWithSupabase = async () => {
     setIsSyncing(true);
     try {
-      await pushAllToSupabase();
-      await pullFromSupabase();
+      const pushRes = await pushAllToSupabase();
+      if (!pushRes.success) {
+        showNotice(pushRes.message || 'Push to Supabase failed.', 'error');
+        return;
+      }
+      const pullRes = await pullFromSupabase();
+      if (!pullRes.success) {
+        showNotice(pullRes.message || 'Pull from Supabase failed.', 'error');
+        return;
+      }
       showNotice('All testimonials successfully synchronized with Supabase live database!');
     } catch (err: any) {
-      showNotice(`Sync error: ${err.message}`);
+      showNotice(`Sync error: ${err.message}`, 'error');
     } finally {
       setIsSyncing(false);
     }
@@ -192,10 +212,20 @@ export const TestimonialsManagerPage: React.FC = () => {
       <div className="space-y-6 text-left">
         {/* Notice alert */}
         {notice && (
-          <div className="p-3.5 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/40 text-blue-700 dark:text-sky-300 text-xs font-medium flex items-center justify-between">
+          <div
+            className={`p-3.5 rounded-xl border text-xs font-medium flex items-center justify-between ${
+              notice.type === 'success'
+                ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800/40 text-blue-700 dark:text-sky-300'
+                : 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-800/40 text-red-700 dark:text-red-300'
+            }`}
+          >
             <div className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-blue-600 dark:text-sky-400 shrink-0" />
-              <span>{notice}</span>
+              {notice.type === 'success' ? (
+                <Sparkles className="w-4 h-4 text-blue-600 dark:text-sky-400 shrink-0" />
+              ) : (
+                <X className="w-4 h-4 text-red-500 shrink-0" />
+              )}
+              <span>{notice.text}</span>
             </div>
             <button
               type="button"

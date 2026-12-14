@@ -255,9 +255,9 @@ export const MediaLibraryPage: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  deleteMediaItem(deleteConfirmItem.id);
-                  setDeleteConfirmItem(null);
+                onClick={async () => {
+                  const ok = await deleteMediaItem(deleteConfirmItem.id);
+                  if (ok) setDeleteConfirmItem(null);
                 }}
                 className="px-4 py-1.5 text-xs font-bold uppercase tracking-wider text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors cursor-pointer"
               >

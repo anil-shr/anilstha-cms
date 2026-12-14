@@ -26,6 +26,7 @@ export const SocialLinksPage: React.FC = () => {
   const [isDirty, setIsDirty] = useState(false);
   const [customPlatform, setCustomPlatform] = useState('');
   const [savedNotice, setSavedNotice] = useState(false);
+  const [errorNotice, setErrorNotice] = useState<string | null>(null);
   const [editingIconIdx, setEditingIconIdx] = useState<number | null>(null);
 
   useEffect(() => {
@@ -110,11 +111,14 @@ export const SocialLinksPage: React.FC = () => {
   };
 
   const handleSaveAll = async () => {
+    setErrorNotice(null);
     const ok = await saveSocialLinks(links);
     if (ok) {
       setIsDirty(false);
       setSavedNotice(true);
       setTimeout(() => setSavedNotice(false), 2500);
+    } else {
+      setErrorNotice('Failed to sync social links to Supabase. Your unsaved edits remain in the editor — check Settings -> 1-Click Auto-Updater and retry.');
     }
   };
 
@@ -148,6 +152,12 @@ export const SocialLinksPage: React.FC = () => {
           <div className="p-4 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/40 text-xs text-emerald-800 dark:text-emerald-300 rounded-xl flex items-center gap-2">
             <Check className="w-4 h-4 shrink-0 text-emerald-500" />
             <span>Social links, ordering, and custom icons updated across public views and footer successfully.</span>
+          </div>
+        )}
+
+        {errorNotice && (
+          <div className="p-4 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/40 text-xs text-rose-800 dark:text-rose-300 rounded-xl">
+            {errorNotice}
           </div>
         )}
 

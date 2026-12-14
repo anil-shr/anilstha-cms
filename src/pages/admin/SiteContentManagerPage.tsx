@@ -105,7 +105,7 @@ export const SiteContentManagerPage: React.FC = () => {
         setSavedNotice(true);
         setTimeout(() => setSavedNotice(false), 3500);
       } else {
-        setErrorMsg('Changes saved locally, but cloud sync could not verify completion. Check Settings -> Backend Link.');
+        setErrorMsg('Failed to publish changes to Supabase — changes were reverted so live site remains consistent. Check Settings -> 1-Click Auto-Updater.');
       }
     } catch (err: any) {
       setErrorMsg(err?.message || 'Failed to publish site content.');

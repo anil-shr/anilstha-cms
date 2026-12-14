@@ -68,8 +68,10 @@ export const SettingsPage: React.FC = () => {
     blogPosts,
     testimonials,
     profile,
+    user,
     createDatabaseSnapshot,
     restoreDatabaseSnapshot,
+    autoUpdateSupabaseSchema,
   } = useData();
 
   const [formData, setFormData] = useState(siteSettings);
@@ -106,11 +108,29 @@ export const SettingsPage: React.FC = () => {
       hasServiceRoleKey?: boolean;
       hasAdminEmail?: boolean;
     };
+    autoUpdater?: {
+      projectRef: string | null;
+      hasAccessToken: boolean;
+      hasDbUrl: boolean;
+      autoModeAvailable: boolean;
+    };
     extendedSettingsColumnReady?: boolean;
     extendedColumnError?: string | null;
     tables?: Record<string, { ok: boolean; count: number | null; error?: string }>;
     checkedAt?: string;
     error?: string;
+  } | null>(null);
+
+  // In-memory only credentials for one-click schema auto-updater (never persisted to localStorage)
+  const [autoCredMode, setAutoCredMode] = useState<'token' | 'dbUrl'>('token');
+  const [oneTimeToken, setOneTimeToken] = useState('');
+  const [oneTimeDbUrl, setOneTimeDbUrl] = useState('');
+  const [pushAfterSchemaUpdate, setPushAfterSchemaUpdate] = useState(true);
+  const [runningAutoUpdate, setRunningAutoUpdate] = useState(false);
+  const [autoUpdateResult, setAutoUpdateResult] = useState<{
+    success: boolean;
+    message: string;
+    method?: string;
   } | null>(null);
 
   // Manual Database Snapshot State
@@ -192,9 +212,19 @@ export const SettingsPage: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    await updateSiteSettings(formData);
-    setSaveSuccess(true);
-    setTimeout(() => setSaveSuccess(false), 2500);
+    setConnectionNotice(null);
+    const ok = await updateSiteSettings(formData);
+    if (ok) {
+      setSaveSuccess(true);
+      setTimeout(() => setSaveSuccess(false), 2500);
+    } else {
+      setConnectionNotice({
+        type: 'error',
+        message:
+          'Failed to publish settings to Supabase. Changes were reverted so the live site stays consistent — inspect the Cloud Sync Warning or run the 1-Click Schema Auto-Updater below.',
+      });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   const handleConnectSupabase = async () => {
@@ -344,6 +374,52 @@ export const SettingsPage: React.FC = () => {
       setSchemaHealth({ connected: false, error: err?.message || 'Failed to inspect backend schema' });
     } finally {
       setCheckingHealth(false);
+    }
+  };
+
+  useEffect(() => {
+    if (user) {
+      void handleCheckSchemaHealth();
+    }
+  }, [user?.id]);
+
+  const handleRunAutoSchemaUpdate = async () => {
+    setRunningAutoUpdate(true);
+    setAutoUpdateResult(null);
+    setConnectionNotice(null);
+    try {
+      const tokenToSend = autoCredMode === 'token' ? oneTimeToken.trim() : '';
+      const dbUrlToSend = autoCredMode === 'dbUrl' ? oneTimeDbUrl.trim() : '';
+      const res = await autoUpdateSupabaseSchema({
+        accessToken: tokenToSend || undefined,
+        dbUrl: dbUrlToSend || undefined,
+        pushAfter: pushAfterSchemaUpdate,
+      });
+      // Immediately scrub one-time credentials from component memory
+      setOneTimeToken('');
+      setOneTimeDbUrl('');
+      setAutoUpdateResult({
+        success: res.success,
+        message: res.message,
+        method: res.method,
+      });
+      if (res.tables) {
+        setSchemaHealth((prev) => ({
+          ...prev,
+          connected: true,
+          tables: res.tables,
+        }));
+      }
+      await handleCheckSchemaHealth();
+    } catch (err: any) {
+      setOneTimeToken('');
+      setOneTimeDbUrl('');
+      setAutoUpdateResult({
+        success: false,
+        message: err?.message || 'Automatic schema update failed.',
+      });
+    } finally {
+      setRunningAutoUpdate(false);
     }
   };
 
@@ -552,6 +628,155 @@ export const SettingsPage: React.FC = () => {
                   <strong className="text-slate-800 dark:text-slate-200">6. Verify &amp; Deploy:</strong> Re-run the read-only verification script and click <em>Inspect Backend Tables</em> below to ensure all 11 tables are RLS-enabled and Realtime is active.
                 </li>
               </ol>
+            </div>
+
+            {/* 1-Click Automatic Supabase Schema Updater & Public Sync */}
+            <div className="p-4 sm:p-5 rounded-xl bg-gradient-to-br from-emerald-50/80 via-blue-50/50 to-transparent dark:from-emerald-950/30 dark:via-blue-950/20 dark:to-transparent border border-emerald-200 dark:border-emerald-800/40 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+                      1-Click Automatic Supabase Schema Updater &amp; Public Sync
+                    </h3>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
+                        schemaHealth?.autoUpdater?.autoModeAvailable
+                          ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700/60'
+                          : 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-700/60'
+                      }`}
+                    >
+                      {schemaHealth?.autoUpdater?.autoModeAvailable
+                        ? 'Server Auto-Updater Ready'
+                        : 'Needs One-Time Credential or Env Var'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                    Automatically creates any missing Supabase tables (including <code className="font-mono">blog_posts</code> &amp; <code className="font-mono">extended_settings</code>), adds new columns when CMS features grow, repairs RLS policies, reloads PostgREST schema cache, and pushes updates live.
+                  </p>
+                </div>
+              </div>
+
+              {!schemaHealth?.autoUpdater?.autoModeAvailable && (
+                <div className="p-3.5 rounded-xl bg-white/80 dark:bg-[#121212]/90 border border-slate-200 dark:border-white/10 space-y-3">
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                    Server env <code className="font-mono">SUPABASE_ACCESS_TOKEN</code> or <code className="font-mono">SUPABASE_DB_URL</code> is not set yet. To run the schema updater once right now without opening the SQL Editor, provide a one-time credential below (used in server memory for this single run and never stored in browser storage):
+                  </p>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setAutoCredMode('token')}
+                      className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                        autoCredMode === 'token'
+                          ? 'bg-slate-900 dark:bg-sky-600 text-white'
+                          : 'bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      Supabase Access Token (sbp_...)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAutoCredMode('dbUrl')}
+                      className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                        autoCredMode === 'dbUrl'
+                          ? 'bg-slate-900 dark:bg-sky-600 text-white'
+                          : 'bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      Postgres Database URI
+                    </button>
+                  </div>
+
+                  {autoCredMode === 'token' ? (
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 block">
+                        One-Time Supabase Personal Access Token (Account &rarr; Access Tokens)
+                      </label>
+                      <input
+                        type="password"
+                        autoComplete="off"
+                        value={oneTimeToken}
+                        onChange={(e) => setOneTimeToken(e.target.value)}
+                        placeholder="sbp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                        className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-[#18181b] border border-slate-200 dark:border-white/10 rounded-xl focus:border-emerald-500 focus:outline-none font-mono text-slate-900 dark:text-white"
+                      />
+                    </div>
+                  ) : (
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 block">
+                        One-Time Postgres Direct URI (Database Settings &rarr; Connection string)
+                      </label>
+                      <input
+                        type="password"
+                        autoComplete="off"
+                        value={oneTimeDbUrl}
+                        onChange={(e) => setOneTimeDbUrl(e.target.value)}
+                        placeholder={`postgresql://postgres:PASSWORD@db.${schemaHealth?.autoUpdater?.projectRef || 'fkkrbhljgknkabanfagt'}.supabase.co:5432/postgres`}
+                        className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-[#18181b] border border-slate-200 dark:border-white/10 rounded-xl focus:border-emerald-500 focus:outline-none font-mono text-slate-900 dark:text-white"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <label className="inline-flex items-center gap-2 text-[11px] text-slate-700 dark:text-slate-300 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={pushAfterSchemaUpdate}
+                    onChange={(e) => setPushAfterSchemaUpdate(e.target.checked)}
+                    className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                  />
+                  <span>Push all current CMS data publicly right after creating tables</span>
+                </label>
+
+                <button
+                  type="button"
+                  disabled={
+                    runningAutoUpdate ||
+                    (!schemaHealth?.autoUpdater?.autoModeAvailable &&
+                      !(autoCredMode === 'token' ? oneTimeToken.trim() : oneTimeDbUrl.trim()))
+                  }
+                  onClick={handleRunAutoSchemaUpdate}
+                  className="px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-white bg-emerald-600 hover:bg-emerald-500 rounded-xl shadow-md shadow-emerald-600/25 transition-all cursor-pointer disabled:opacity-50 inline-flex items-center gap-2 shrink-0 self-start sm:self-auto"
+                >
+                  {runningAutoUpdate ? (
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Database className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {runningAutoUpdate
+                      ? 'Updating Supabase Schema...'
+                      : 'Auto-Update Tables & Push All Publicly'}
+                  </span>
+                </button>
+              </div>
+
+              {autoUpdateResult && (
+                <div
+                  className={`p-3 rounded-xl border text-xs flex items-start gap-2.5 ${
+                    autoUpdateResult.success
+                      ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/40 text-emerald-800 dark:text-emerald-300'
+                      : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/40 text-rose-800 dark:text-rose-300'
+                  }`}
+                >
+                  {autoUpdateResult.success ? (
+                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
+                  ) : (
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400" />
+                  )}
+                  <div className="space-y-0.5">
+                    <span className="font-bold block">
+                      {autoUpdateResult.success
+                        ? `Schema Updated${autoUpdateResult.method ? ` (${autoUpdateResult.method})` : ''}`
+                        : 'Schema Auto-Update Error'}
+                    </span>
+                    <p className="leading-relaxed text-[11px]">{autoUpdateResult.message}</p>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Live Schema & Backend Link Health Diagnostics */}
@@ -828,6 +1053,8 @@ export const SettingsPage: React.FC = () => {
               <p>VITE_SUPABASE_URL = {supabaseUrl || 'https://fkkrbhljgknkabanfagt.supabase.co'}</p>
               <p>VITE_SUPABASE_ANON_KEY = {supabaseKey ? '••••••••••••••••••••••••' : 'your-supabase-anon-key'}</p>
               <p>SUPABASE_SERVICE_ROLE_KEY = your-server-only-service-role-key (Server Secret)</p>
+              <p>SUPABASE_ACCESS_TOKEN = sbp_... (Optional Server Secret — enables 1-click &amp; auto-heal schema migrations)</p>
+              <p>SUPABASE_DB_URL = postgresql://postgres:...@db.{schemaHealth?.autoUpdater?.projectRef || 'fkkrbhljgknkabanfagt'}.supabase.co:5432/postgres (Alternative Server Secret)</p>
               <p>ADMIN_EMAIL = anya.24x7@gmail.com</p>
             </div>
             <p className="text-[11px] text-slate-600 dark:text-slate-400">

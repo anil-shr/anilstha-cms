@@ -2,13 +2,19 @@ import React, { useState } from 'react';
 import { AdminLayout } from '../../components/admin/AdminLayout';
 import { useData } from '../../context/DataContext';
 import { Experience } from '../../types/database';
-import { Plus, Edit, Trash2, X, ArrowUp, ArrowDown } from 'lucide-react';
+import { Plus, Edit, Trash2, X, ArrowUp, ArrowDown, Check } from 'lucide-react';
 
 export const ExperienceManagerPage: React.FC = () => {
   const { experience, saveExperience, deleteExperience, reorderExperience } = useData();
 
   const [editingExp, setEditingExp] = useState<Experience | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const showNotice = (text: string, type: 'success' | 'error' = 'success') => {
+    setNotice({ type, text });
+    setTimeout(() => setNotice(null), type === 'error' ? 5000 : 2500);
+  };
 
   const handleOpenNew = () => {
     setEditingExp({
@@ -34,9 +40,14 @@ export const ExperienceManagerPage: React.FC = () => {
     e.preventDefault();
     if (!editingExp || !editingExp.company.trim() || !editingExp.position.trim()) return;
 
-    await saveExperience(editingExp);
-    setIsModalOpen(false);
-    setEditingExp(null);
+    const ok = await saveExperience(editingExp);
+    if (ok) {
+      setIsModalOpen(false);
+      setEditingExp(null);
+      showNotice('Experience record saved and published to Supabase!');
+    } else {
+      showNotice('Failed to save experience record to Supabase. Check the sync warning above.', 'error');
+    }
   };
 
   const handleMove = async (idx: number, dir: -1 | 1) => {
@@ -45,7 +56,8 @@ export const ExperienceManagerPage: React.FC = () => {
     const next = [...experience];
     const [moved] = next.splice(idx, 1);
     next.splice(target, 0, moved);
-    await reorderExperience(next);
+    const ok = await reorderExperience(next);
+    if (!ok) showNotice('Failed to update experience order in Supabase.', 'error');
   };
 
   return (
@@ -63,6 +75,28 @@ export const ExperienceManagerPage: React.FC = () => {
       }
     >
       <div className="space-y-6 max-w-4xl text-left">
+        {notice && (
+          <div
+            className={`p-3.5 rounded-xl border text-xs flex items-center justify-between gap-2 ${
+              notice.type === 'success'
+                ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/40 text-emerald-800 dark:text-emerald-300'
+                : 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-800/40 text-red-800 dark:text-red-300'
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              {notice.type === 'success' ? (
+                <Check className="w-4 h-4 shrink-0 text-emerald-500" />
+              ) : (
+                <X className="w-4 h-4 shrink-0 text-red-500" />
+              )}
+              <span>{notice.text}</span>
+            </div>
+            <button type="button" onClick={() => setNotice(null)} className="p-1">
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
         <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-4 text-xs text-slate-600 dark:text-slate-400 shadow-xs">
           Timeline of professional studios, independent commissions, and positions held.
         </div>
@@ -129,9 +163,11 @@ export const ExperienceManagerPage: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
+                    onClick={async () => {
                       if (confirm(`Remove position at ${exp.company}?`)) {
-                        deleteExperience(exp.id);
+                        const ok = await deleteExperience(exp.id);
+                        if (ok) showNotice('Experience deleted from Supabase.');
+                        else showNotice('Failed to delete experience from Supabase.', 'error');
                       }
                     }}
                     className="p-1.5 text-red-600 hover:text-red-700 cursor-pointer"
