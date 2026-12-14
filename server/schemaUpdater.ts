@@ -199,7 +199,7 @@ export async function runTrustedCmsMigration(options: SchemaUpdateOptions): Prom
         method: 'postgres_direct',
         repairedColumns,
         message:
-          'All 11 Supabase CMS tables, missing columns, RLS policies, storage bucket, and Realtime publications were automatically created/updated!',
+          'All Supabase CMS & blog tables, missing columns, RLS policies, storage bucket, and Realtime publications were automatically created/updated!',
       };
     } catch (err: any) {
       // If both dbUrl and accessToken were provided, fall through to Management API
@@ -253,7 +253,7 @@ export async function runTrustedCmsMigration(options: SchemaUpdateOptions): Prom
         method: 'management_api',
         repairedColumns,
         message:
-          'All 11 Supabase CMS tables, missing columns, RLS policies, storage bucket, and Realtime publications were automatically updated via Supabase API!',
+          'All Supabase CMS & blog tables, missing columns, RLS policies, storage bucket, and Realtime publications were automatically updated via Supabase API!',
       };
     } catch (err: any) {
       return {

@@ -12,6 +12,7 @@ import {
   ExternalLink,
   RefreshCw,
 } from 'lucide-react';
+import { optimizeImageFile } from '../../lib/imageOptimizer';
 
 export const MediaLibraryPage: React.FC = () => {
   const { media, deleteMediaItem, uploadMediaFile } = useData();
@@ -26,15 +27,20 @@ export const MediaLibraryPage: React.FC = () => {
   // Allowed MIME types and extensions
   const ALLOWED_MIME_TYPES = [
     'image/jpeg',
+    'image/jpg',
+    'image/pjpeg',
     'image/png',
+    'image/x-png',
     'image/webp',
     'image/avif',
     'image/gif',
     'image/svg+xml',
+    'image/heic',
+    'image/heif',
     'application/pdf',
   ];
 
-  const ALLOWED_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.avif', '.gif', '.svg', '.pdf'];
+  const ALLOWED_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.avif', '.gif', '.svg', '.heic', '.heif', '.pdf'];
 
   const processFiles = async (files: FileList | File[]) => {
     setUploadError(null);
@@ -45,34 +51,59 @@ export const MediaLibraryPage: React.FC = () => {
     let uploadedCount = 0;
     try {
       for (let i = 0; i < files.length; i++) {
-        const file = files[i];
+        const rawFile = files[i];
 
         // File size limit: 10MB
-        if (file.size > 10 * 1024 * 1024) {
-          setUploadError(`File "${file.name}" exceeds the maximum 10MB limit.`);
+        if (rawFile.size > 10 * 1024 * 1024) {
+          setUploadError(`File "${rawFile.name}" exceeds the maximum 10MB limit.`);
           continue;
         }
 
         // Extension validation
-        const dotIdx = file.name.lastIndexOf('.');
-        const ext = dotIdx >= 0 ? file.name.slice(dotIdx).toLowerCase() : '';
-        if (!ALLOWED_EXTENSIONS.includes(ext)) {
+        const dotIdx = rawFile.name.lastIndexOf('.');
+        const ext = dotIdx >= 0 ? rawFile.name.slice(dotIdx).toLowerCase() : '';
+        const mime = (rawFile.type || '').toLowerCase().trim();
+        const hasValidExt = ALLOWED_EXTENSIONS.includes(ext);
+        const hasValidMime = Boolean(mime && mime !== 'application/octet-stream' && ALLOWED_MIME_TYPES.includes(mime));
+
+        if (ext && !hasValidExt && !hasValidMime) {
           setUploadError(
             `File extension "${ext || 'unknown'}" is not permitted. Allowed: JPEG, PNG, WEBP, AVIF, GIF, SVG, PDF.`
           );
           continue;
         }
-
-        // MIME validation (permit browsers reporting empty or octet-stream when extension is valid)
-        const mime = (file.type || '').toLowerCase().trim();
-        if (mime && mime !== 'application/octet-stream' && !ALLOWED_MIME_TYPES.includes(mime)) {
+        if (!ext && !hasValidMime) {
           setUploadError(
-            `File "${file.name}" has an unsupported MIME type (${file.type}). Allowed: JPEG, PNG, WEBP, AVIF, GIF, SVG, PDF.`
+            `File "${rawFile.name}" is missing a recognized image/PDF format.`
           );
           continue;
         }
 
-        const res = await uploadMediaFile(file);
+        let fileToUpload = rawFile;
+        const isHeic = ext === '.heic' || ext === '.heif' || mime === 'image/heic' || mime === 'image/heif';
+        const isOptimizableRaster =
+          isHeic ||
+          (rawFile.size > 2.2 * 1024 * 1024 &&
+            mime !== 'image/svg+xml' &&
+            mime !== 'image/gif' &&
+            mime !== 'application/pdf' &&
+            ext !== '.svg' &&
+            ext !== '.gif' &&
+            ext !== '.pdf');
+
+        if (isOptimizableRaster) {
+          try {
+            const optimized = await optimizeImageFile(rawFile, { maxDimension: 2048, quality: 0.84 });
+            fileToUpload = optimized.file;
+          } catch {
+            if (isHeic) {
+              setUploadError(`HEIC/HEIF photo "${rawFile.name}" could not be converted in this browser. Please export as JPG/PNG/WebP.`);
+              continue;
+            }
+          }
+        }
+
+        const res = await uploadMediaFile(fileToUpload);
         if (res.success) {
           uploadedCount += 1;
         } else if (res.error) {
@@ -175,7 +206,7 @@ export const MediaLibraryPage: React.FC = () => {
               type="file"
               multiple
               disabled={uploading}
-              accept="image/jpeg,image/png,image/webp,image/avif,image/gif,image/svg+xml,application/pdf"
+              accept="image/*,application/pdf,.avif,.heic,.heif"
               onChange={handleFileUpload}
               className="hidden"
             />

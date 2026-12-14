@@ -391,14 +391,20 @@ class ApiRequestError extends Error {
 
 function shouldFallbackToDirectClient(err: unknown): boolean {
   if (err instanceof ApiRequestError) {
-    return err.status === 404 || err.status === 405 || err.status >= 500;
+    return err.status === 404 || err.status === 405 || err.status === 413 || err.status >= 500;
   }
   return true;
 }
 
 function inferUploadMimeType(file: File): string {
   const rawType = (file.type || '').toLowerCase().trim();
-  if (rawType && rawType !== 'application/octet-stream') return rawType;
+  const mimeAliasMap: Record<string, string> = {
+    'image/jpg': 'image/jpeg',
+    'image/pjpeg': 'image/jpeg',
+    'image/x-png': 'image/png',
+  };
+  const mappedType = mimeAliasMap[rawType] || rawType;
+  if (mappedType && mappedType !== 'application/octet-stream') return mappedType;
   const ext = file.name.split('.').pop()?.toLowerCase() || '';
   const map: Record<string, string> = {
     jpg: 'image/jpeg',
@@ -409,6 +415,8 @@ function inferUploadMimeType(file: File): string {
     gif: 'image/gif',
     svg: 'image/svg+xml',
     pdf: 'application/pdf',
+    heic: 'image/heic',
+    heif: 'image/heif',
   };
   return map[ext] || 'image/jpeg';
 }
@@ -432,9 +440,13 @@ async function apiPost(endpoint: string, body: any): Promise<any> {
     token = await getAuthToken(true);
     if (token) res = await doPost(token);
   }
+  const contentType = (res.headers.get('content-type') || '').toLowerCase();
   if (!res.ok) {
-    const errData = await res.json().catch(() => ({}));
+    const errData = contentType.includes('application/json') ? await res.json().catch(() => ({})) : {};
     throw new ApiRequestError(errData.error || `Request failed with status ${res.status}`, res.status);
+  }
+  if (!contentType.includes('application/json')) {
+    throw new ApiRequestError(`API returned unexpected non-JSON response (${res.status})`, 502);
   }
   return await res.json();
 }
@@ -459,9 +471,13 @@ async function apiFetch(endpoint: string, init?: RequestInit): Promise<any> {
     token = await getAuthToken(true);
     if (token) res = await doFetch(token);
   }
+  const contentType = (res.headers.get('content-type') || '').toLowerCase();
   if (!res.ok) {
-    const errData = await res.json().catch(() => ({}));
+    const errData = contentType.includes('application/json') ? await res.json().catch(() => ({})) : {};
     throw new ApiRequestError(errData.error || `Request failed with status ${res.status}`, res.status);
+  }
+  if (!contentType.includes('application/json')) {
+    throw new ApiRequestError(`API returned unexpected non-JSON response (${res.status})`, 502);
   }
   return await res.json();
 }
@@ -2651,40 +2667,139 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const normalizedMime = inferUploadMimeType(file);
     const altText = opts?.alt_text || file.name.split('.')[0].replace(/[_-]/g, ' ') || 'Blog image';
     const folder = opts?.folder || 'general';
+    const MAX_SERVER_JSON_BYTES = 2_600_000;
 
     let uploadTarget: File | Blob = file;
-    let base64 = '';
+    let svgText = '';
     if (normalizedMime === 'image/svg+xml') {
       const rawText = await file.text();
-      const safeSvg = sanitizeSvgMarkup(rawText);
-      uploadTarget = new Blob([safeSvg], { type: 'image/svg+xml' });
-      base64 = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(safeSvg)))}`;
-    } else {
-      base64 = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result as string);
-        reader.onerror = () => reject(new Error('Could not read file data'));
-        reader.readAsDataURL(file);
-      });
+      svgText = sanitizeSvgMarkup(rawText);
+      uploadTarget = new Blob([svgText], { type: 'image/svg+xml' });
     }
 
-    // Measure image dimensions safely in browser
+    // Measure image dimensions safely in browser via object URL (avoids large base64 spikes on mobile)
     let width: number | undefined;
     let height: number | undefined;
     if (normalizedMime.startsWith('image/') && normalizedMime !== 'image/svg+xml') {
       try {
-        const dims = await new Promise<{ w: number; h: number }>((resolve, reject) => {
-          const img = new Image();
-          img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight });
-          img.onerror = reject;
-          img.src = base64;
-        });
-        width = dims.w;
-        height = dims.h;
+        const objUrl = URL.createObjectURL(uploadTarget);
+        try {
+          const dims = await new Promise<{ w: number; h: number }>((resolve, reject) => {
+            const img = new Image();
+            img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight });
+            img.onerror = reject;
+            img.src = objUrl;
+          });
+          width = dims.w;
+          height = dims.h;
+        } finally {
+          URL.revokeObjectURL(objUrl);
+        }
       } catch {}
     }
 
+    const readBase64 = async (): Promise<string> => {
+      if (normalizedMime === 'image/svg+xml') {
+        return `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svgText)))}`;
+      }
+      return await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as string);
+        reader.onerror = () => reject(new Error('Could not read file data'));
+        reader.readAsDataURL(uploadTarget);
+      });
+    };
+
+    const uploadDirectToSupabase = async (): Promise<{ success: boolean; item?: BlogMediaItem; error?: string }> => {
+      const client = getSupabaseClient();
+      if (!client) {
+        return { success: false, error: 'Supabase client is not configured.' };
+      }
+      const authCheck = await ensureDirectSupabaseSession(client);
+      if (!authCheck.ok) return { success: false, error: authCheck.reason };
+
+      const randSuffix = Math.random().toString(36).slice(2, 7);
+      const storagePath = `blog/${folder}/${Date.now()}-${randSuffix}-${file.name.replace(/[^a-zA-Z0-9.-]/g, '_')}`;
+      const { error: stErr } = await client.storage
+        .from('portfolio-media')
+        .upload(storagePath, uploadTarget, { contentType: normalizedMime, upsert: false });
+      if (stErr) {
+        return { success: false, error: `Supabase Storage upload failed: ${stErr.message}` };
+      }
+
+      const { data: urlData } = client.storage.from('portfolio-media').getPublicUrl(storagePath);
+      const publicUrl = urlData?.publicUrl;
+      if (!publicUrl) {
+        return { success: false, error: 'Upload succeeded but public URL could not be resolved.' };
+      }
+
+      const item: BlogMediaItem = {
+        id:
+          typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? crypto.randomUUID()
+            : `bm-${Date.now()}-${randSuffix}`,
+        filename: storagePath,
+        original_name: file.name,
+        url: publicUrl,
+        storage_path: storagePath,
+        file_size: uploadTarget.size || file.size,
+        mime_type: normalizedMime,
+        width,
+        height,
+        focal_point: opts?.focal_point || '50% 50%',
+        alt_text: altText,
+        caption: opts?.caption || '',
+        credit: opts?.credit || '',
+        folder,
+        used_in_post_ids: [],
+        created_at: new Date().toISOString(),
+      };
+
+      // Try server metadata save first (small JSON, supports service_role + auto-heal), else direct Supabase table
+      let savedItem: BlogMediaItem = item;
+      try {
+        const metaRes = await apiPost('/api/admin/save-blog-media', item);
+        if (metaRes?.item) savedItem = metaRes.item;
+      } catch {
+        const { error: bmErr } = await client.from('blog_media').upsert(item, { onConflict: 'id' });
+        if (bmErr) {
+          await client
+            .from('media')
+            .upsert(
+              {
+                id: item.id,
+                filename: storagePath,
+                original_name: file.name,
+                url: publicUrl,
+                file_size: item.file_size,
+                mime_type: normalizedMime,
+                dimensions: width && height ? `${width}×${height}` : 'Standard',
+                alt_text: altText,
+                created_at: item.created_at,
+              },
+              { onConflict: 'id' }
+            )
+            .then(() => {}, () => {});
+        }
+      }
+
+      setBlogMedia((prev) => [savedItem, ...prev]);
+      setIsCloudConnected(true);
+      setLastSyncError(null);
+      return { success: true, item: savedItem };
+    };
+
+    if ((uploadTarget.size || file.size) > MAX_SERVER_JSON_BYTES) {
+      const directRes = await uploadDirectToSupabase();
+      if (directRes.success) return directRes;
+      // If direct upload hit RLS on local dev server, let server attempt with service_role
+      if (!/row-level security|permission denied|bucket not found/i.test(directRes.error || '')) {
+        return directRes;
+      }
+    }
+
     try {
+      const base64 = await readBase64();
       const res = await apiPost('/api/admin/upload-blog-media', {
         filename: file.name,
         mime_type: normalizedMime,
@@ -2706,41 +2821,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { success: false, error: 'Upload returned empty asset' };
     } catch (err: any) {
       if (shouldFallbackToDirectClient(err)) {
-        const client = getSupabaseClient();
-        if (client) {
-          const authCheck = await ensureDirectSupabaseSession(client);
-          if (!authCheck.ok) return { success: false, error: authCheck.reason };
-          const storagePath = `blog/${folder}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.-]/g, '_')}`;
-          const { error: stErr } = await client.storage
-            .from('portfolio-media')
-            .upload(storagePath, uploadTarget, { contentType: normalizedMime, upsert: true });
-          if (stErr) return { success: false, error: stErr.message };
-          const { data: urlData } = client.storage.from('portfolio-media').getPublicUrl(storagePath);
-          const item: BlogMediaItem = {
-            id:
-              typeof crypto !== 'undefined' && crypto.randomUUID
-                ? crypto.randomUUID()
-                : `bm-${Date.now()}`,
-            filename: storagePath,
-            original_name: file.name,
-            url: urlData.publicUrl,
-            storage_path: storagePath,
-            file_size: file.size,
-            mime_type: normalizedMime,
-            width,
-            height,
-            focal_point: opts?.focal_point || '50% 50%',
-            alt_text: altText,
-            caption: opts?.caption || '',
-            credit: opts?.credit || '',
-            folder,
-            used_in_post_ids: [],
-            created_at: new Date().toISOString(),
-          };
-          await client.from('blog_media').upsert(item, { onConflict: 'id' }).then(() => {}, () => {});
-          setBlogMedia((prev) => [item, ...prev]);
-          return { success: true, item };
-        }
+        const directRes = await uploadDirectToSupabase();
+        if (directRes.success || directRes.error) return directRes;
       }
       return { success: false, error: err?.message || 'Blog media upload failed' };
     }
@@ -3012,6 +3094,27 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const normalizedMime = inferUploadMimeType(file);
     const altText = file.name.split('.')[0].replace(/[_-]/g, ' ') || 'Portfolio media';
     const dimensions = normalizedMime.startsWith('image/') ? 'Standard' : 'Document';
+    const MAX_SERVER_JSON_BYTES = 2_600_000;
+
+    let uploadTarget: File | Blob = file;
+    let svgText = '';
+    if (normalizedMime === 'image/svg+xml') {
+      const rawText = await file.text();
+      svgText = sanitizeSvgMarkup(rawText);
+      uploadTarget = new Blob([svgText], { type: 'image/svg+xml' });
+    }
+
+    const readBase64 = async (): Promise<string> => {
+      if (normalizedMime === 'image/svg+xml') {
+        return `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svgText)))}`;
+      }
+      return await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as string);
+        reader.onerror = () => reject(new Error('Could not read file data'));
+        reader.readAsDataURL(uploadTarget);
+      });
+    };
 
     const uploadDirectToSupabase = async (backendErr?: any): Promise<{ success: boolean; item?: MediaItem; error?: string }> => {
       const client = getSupabaseClient();
@@ -3028,12 +3131,13 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return { success: false, error: msg };
       }
 
-      const cleanFileName = `${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.-]/g, '_')}`;
+      const randSuffix = Math.random().toString(36).slice(2, 7);
+      const cleanFileName = `${Date.now()}-${randSuffix}-${file.name.replace(/[^a-zA-Z0-9.-]/g, '_')}`;
       const { error: storageErr } = await client.storage
         .from('portfolio-media')
-        .upload(cleanFileName, file, {
+        .upload(cleanFileName, uploadTarget, {
           contentType: normalizedMime,
-          upsert: true,
+          upsert: false,
         });
 
       if (storageErr) {
@@ -3053,47 +3157,59 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const itemId =
         typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
           ? crypto.randomUUID()
-          : `media-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+          : `media-${Date.now()}-${randSuffix}`;
 
       const mediaRecord: MediaItem = {
         id: itemId,
         filename: cleanFileName,
         original_name: file.name,
         url: publicUrl,
-        file_size: file.size,
+        file_size: uploadTarget.size || file.size,
         mime_type: normalizedMime,
         dimensions,
         alt_text: altText,
         created_at: new Date().toISOString(),
       };
 
-      const { data: savedData, error: dbErr } = await client
-        .from('media')
-        .upsert(mediaRecord, { onConflict: 'id' })
-        .select()
-        .maybeSingle();
+      // Try tiny metadata POST to /api/admin/save-media first (uses service_role + auto-heal if server is available)
+      let finalItem: MediaItem | null = null;
+      try {
+        const metaRes = await apiPost('/api/admin/save-media', mediaRecord);
+        if (metaRes?.item) finalItem = metaRes.item;
+      } catch {
+        const { data: savedData, error: dbErr } = await client
+          .from('media')
+          .upsert(mediaRecord, { onConflict: 'id' })
+          .select()
+          .maybeSingle();
 
-      if (dbErr) {
-        const msg = `File uploaded to storage, but media record save failed: ${dbErr.message}`;
-        reportSyncFailure('Media upload failed', dbErr);
-        return { success: false, error: msg };
+        if (dbErr) {
+          const msg = `File uploaded to storage, but media record save failed: ${dbErr.message}`;
+          reportSyncFailure('Media upload failed', dbErr);
+          return { success: false, error: msg };
+        }
+        finalItem = (savedData as MediaItem) || mediaRecord;
       }
 
-      const finalItem = (savedData as MediaItem) || mediaRecord;
-      setMedia((prev) => [finalItem, ...prev]);
+      const resolvedItem = finalItem || mediaRecord;
+      setMedia((prev) => [resolvedItem, ...prev]);
       setIsCloudConnected(true);
       setLastSyncError(null);
-      return { success: true, item: finalItem };
+      return { success: true, item: resolvedItem };
     };
 
-    try {
-      const base64 = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result as string);
-        reader.onerror = () => reject(new Error('Could not read file data'));
-        reader.readAsDataURL(file);
-      });
+    // For files above Vercel's safe serverless JSON limit (~2.6 MB raw -> ~3.5 MB base64),
+    // upload directly to Supabase Storage first to avoid 413 Payload Too Large errors.
+    if ((uploadTarget.size || file.size) > MAX_SERVER_JSON_BYTES) {
+      const directRes = await uploadDirectToSupabase();
+      if (directRes.success) return directRes;
+      if (!/row-level security|permission denied|bucket not found/i.test(directRes.error || '')) {
+        return directRes;
+      }
+    }
 
+    try {
+      const base64 = await readBase64();
       const res = await apiPost('/api/admin/upload-media', {
         filename: file.name,
         mime_type: normalizedMime,
@@ -3110,8 +3226,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       return { success: false, error: 'Upload returned empty item' };
     } catch (err: any) {
-      const isPayloadLimit = err instanceof ApiRequestError && err.status === 413;
-      if (shouldFallbackToDirectClient(err) || isPayloadLimit) {
+      if (shouldFallbackToDirectClient(err)) {
         return await uploadDirectToSupabase(err);
       }
       const errMessage = err?.message || 'Upload to Supabase Storage failed.';

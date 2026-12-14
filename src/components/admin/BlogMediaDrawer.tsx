@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { BlogMediaItem } from '../../types/database';
 import { useData } from '../../context/DataContext';
+import { optimizeImageFile } from '../../lib/imageOptimizer';
 
 const FOLDERS = ['all', 'general', 'covers', 'inline', 'galleries', 'downloads'];
 
@@ -113,8 +114,32 @@ export const BlogMediaDrawer: React.FC<BlogMediaDrawerProps> = ({
     setIsUploading(true);
     setUploadError(null);
     const uploaded: BlogMediaItem[] = [];
-    for (const file of list) {
-      const res = await uploadBlogMediaFile(file, {
+    for (const rawFile of list) {
+      let fileToUpload = rawFile;
+      const ext = rawFile.name.split('.').pop()?.toLowerCase() || '';
+      const mime = (rawFile.type || '').toLowerCase().trim();
+      const isHeic = ext === 'heic' || ext === 'heif' || mime === 'image/heic' || mime === 'image/heif';
+      const isOptimizable =
+        isHeic ||
+        (rawFile.size > 2.2 * 1024 * 1024 &&
+          mime !== 'image/svg+xml' &&
+          mime !== 'image/gif' &&
+          mime !== 'application/pdf' &&
+          ext !== 'svg' &&
+          ext !== 'gif' &&
+          ext !== 'pdf');
+      if (isOptimizable) {
+        try {
+          const optimized = await optimizeImageFile(rawFile, { maxDimension: 2048, quality: 0.84 });
+          fileToUpload = optimized.file;
+        } catch {
+          if (isHeic) {
+            setUploadError(`HEIC/HEIF photo "${rawFile.name}" could not be decoded in this browser. Please export as JPG/PNG/WebP.`);
+            continue;
+          }
+        }
+      }
+      const res = await uploadBlogMediaFile(fileToUpload, {
         folder: folder === 'all' ? defaultFolder : folder,
       });
       if (res.success && res.item) {
@@ -241,9 +266,12 @@ export const BlogMediaDrawer: React.FC<BlogMediaDrawerProps> = ({
                 ref={fileInputRef}
                 type="file"
                 multiple
-                accept="image/jpeg,image/png,image/webp,image/avif,image/gif,image/svg+xml,application/pdf"
+                accept="image/*,application/pdf,.avif,.heic,.heif"
                 className="hidden"
-                onChange={(e) => e.target.files && void handleFilesUpload(e.target.files)}
+                onChange={(e) => {
+                  if (e.target.files) void handleFilesUpload(e.target.files);
+                  e.target.value = '';
+                }}
               />
               <button
                 type="button"

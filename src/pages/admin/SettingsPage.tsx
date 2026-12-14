@@ -359,21 +359,90 @@ export const SettingsPage: React.FC = () => {
 
   const handleCheckSchemaHealth = async () => {
     setCheckingHealth(true);
+    const probeDirectly = async () => {
+      const client = getSupabaseClient();
+      if (!client) {
+        setSchemaHealth({ connected: false, error: 'Supabase client is not configured.' });
+        return;
+      }
+      const tables = [
+        'profiles',
+        'projects',
+        'services',
+        'skills',
+        'experience',
+        'social_links',
+        'media',
+        'site_settings',
+        'contact_messages',
+        'testimonials',
+        'blog_posts',
+        'blog_categories',
+        'blog_tags',
+        'blog_post_tags',
+        'blog_media',
+        'blog_revisions',
+        'blog_comments',
+        'blog_bookmarks',
+      ];
+      const tableResults: Record<string, { ok: boolean; count: number | null; error?: string }> = {};
+      await Promise.all(
+        tables.map(async (table) => {
+          const { count, error } = await client.from(table).select('*', { count: 'exact', head: true });
+          tableResults[table] = {
+            ok: !error,
+            count: count ?? null,
+            ...(error ? { error: error.message } : {}),
+          };
+        })
+      );
+      const { error: extColErr } = await client
+        .from('site_settings')
+        .select('id, extended_settings, page_meta, fav_icon_url, logo_url, theme_color')
+        .limit(1);
+      setSchemaHealth({
+        connected: true,
+        supabaseUrl,
+        authMode: 'jwt_forwarded',
+        serviceRoleConfigured: false,
+        extendedSettingsColumnReady: !extColErr,
+        extendedColumnError: extColErr?.message || null,
+        tables: tableResults,
+        checkedAt: new Date().toISOString(),
+      });
+    };
+
     try {
       const client = getSupabaseClient();
-      const sessionRes = client ? await client.auth.getSession() : null;
-      const token = sessionRes?.data?.session?.access_token;
-      const res = await fetch('/api/admin/schema-health', {
+      let sessionRes = client ? await client.auth.getSession() : null;
+      let token = sessionRes?.data?.session?.access_token;
+      let res = await fetch('/api/admin/schema-health', {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
+      if (res.status === 401 && client) {
+        const refreshed = await client.auth.refreshSession();
+        token = refreshed?.data?.session?.access_token;
+        if (token) {
+          res = await fetch('/api/admin/schema-health', {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+        }
+      }
+      const contentType = (res.headers.get('content-type') || '').toLowerCase();
+      if (res.status === 404 || !contentType.includes('application/json')) {
+        await probeDirectly();
+        return;
+      }
       const json = await res.json();
       if (!res.ok) {
         setSchemaHealth({ connected: false, error: json.error || `HTTP ${res.status}` });
       } else {
         setSchemaHealth(json);
       }
-    } catch (err: any) {
-      setSchemaHealth({ connected: false, error: err?.message || 'Failed to inspect backend schema' });
+    } catch {
+      await probeDirectly().catch((err: any) => {
+        setSchemaHealth({ connected: false, error: err?.message || 'Failed to inspect backend schema' });
+      });
     } finally {
       setCheckingHealth(false);
     }

@@ -53,9 +53,10 @@ export const InlineImageUpload: React.FC<InlineImageUploadProps> = ({
 
   const processAndUploadFile = async (rawFile: File) => {
     const ext = rawFile.name.split('.').pop()?.toLowerCase() || '';
-    const isImageExt = ['jpg', 'jpeg', 'png', 'webp', 'avif', 'gif', 'svg'].includes(ext);
+    const isImageExt = ['jpg', 'jpeg', 'png', 'webp', 'avif', 'gif', 'svg', 'heic', 'heif', 'bmp'].includes(ext);
+    const isHeic = ext === 'heic' || ext === 'heif' || rawFile.type === 'image/heic' || rawFile.type === 'image/heif';
     if (!rawFile.type.startsWith('image/') && !isImageExt) {
-      setErrorNotice('Selected file is not an image.');
+      setErrorNotice('Selected file is not a supported image.');
       return;
     }
 
@@ -73,6 +74,10 @@ export const InlineImageUpload: React.FC<InlineImageUploadProps> = ({
         setLastOptimizedStats(optimized);
         fileToUpload = optimized.file;
       } catch (optErr) {
+        if (isHeic) {
+          setErrorNotice('HEIC/HEIF photos must be converted to JPG/PNG/WebP on this browser before uploading.');
+          return;
+        }
         console.warn('Image optimization skipped, uploading original file:', optErr);
         setLastOptimizedStats(null);
       }
