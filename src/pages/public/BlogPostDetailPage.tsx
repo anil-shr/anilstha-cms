@@ -60,6 +60,7 @@ export const BlogPostDetailPage: React.FC = () => {
     bookmarkedPostIds,
     toggleBlogBookmark,
     trackBlogPostView,
+    ensureBlogPostHydrated,
     submitBlogComment,
     siteSettings,
     cookieConsent,
@@ -85,6 +86,7 @@ export const BlogPostDetailPage: React.FC = () => {
   } | null>(null);
 
   const trackedViewSlugRef = useRef<string>('');
+  const hydratedAttemptRef = useRef<Set<string>>(new Set());
 
   const slug = (params.slug || '').trim().toLowerCase();
   const isPreviewMode = useMemo(() => {
@@ -135,6 +137,20 @@ export const BlogPostDetailPage: React.FC = () => {
     trackedViewSlugRef.current = post.id;
     trackBlogPostView(post.id);
   }, [post, trackBlogPostView]);
+
+  // Self-heal if cached/partial post lacks markdown & content_blocks or post not yet in memory
+  useEffect(() => {
+    if (!slug) return;
+    const hasBody =
+      Boolean((post?.content || '').trim()) ||
+      (Array.isArray(post?.content_blocks) && post.content_blocks.length > 0);
+    if (post && hasBody) return;
+    if (!post && isLoading) return;
+    const attemptKey = post?.id || slug;
+    if (hydratedAttemptRef.current.has(attemptKey)) return;
+    hydratedAttemptRef.current.add(attemptKey);
+    void ensureBlogPostHydrated({ id: post?.id, slug: post?.slug || slug });
+  }, [post, slug, isLoading, ensureBlogPostHydrated]);
 
   const headings = useMemo(
     () => (post ? extractArticleHeadings(post.content, post.content_blocks, post.editor_mode) : []),

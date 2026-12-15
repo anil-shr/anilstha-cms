@@ -123,6 +123,7 @@ interface DataContextType {
   deleteBlogComment: (id: string) => Promise<boolean>;
   toggleBlogBookmark: (postId: string) => Promise<boolean>;
   trackBlogPostView: (postId: string) => Promise<void>;
+  ensureBlogPostHydrated: (slugOrId: { id?: string; slug?: string }) => Promise<BlogPost | null>;
   addMediaItem: (item: MediaItem) => Promise<boolean>;
   deleteMediaItem: (id: string) => Promise<boolean>;
   uploadMediaFile: (file: File) => Promise<{ success: boolean; item?: MediaItem; error?: string }>;
@@ -218,6 +219,25 @@ const DEFAULT_SITE_SETTINGS: SiteSettings = {
 };
 
 const MOCK_ID_PREFIXES = ['log-seed-'];
+
+function mergeDefinedFields<T extends Record<string, any>>(existing: T, incoming?: Partial<T> | null): T {
+  if (!incoming || typeof incoming !== 'object') return existing;
+  const next: Record<string, any> = { ...existing };
+  for (const key of Object.keys(incoming)) {
+    const val = (incoming as Record<string, any>)[key];
+    if (val !== undefined) {
+      next[key] = val;
+    }
+  }
+  return next as T;
+}
+
+function hasBlogPostBody(post?: Partial<BlogPost> | null): boolean {
+  if (!post) return false;
+  if (typeof post.content === 'string' && post.content.trim().length > 0) return true;
+  if (Array.isArray(post.content_blocks) && post.content_blocks.length > 0) return true;
+  return false;
+}
 
 function normalizeProject(raw: any): Project {
   return {
@@ -649,6 +669,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const isLoggingInRef = useRef<boolean>(false);
   const authEpochRef = useRef<number>(0);
   const lastFocusSyncRef = useRef<number>(0);
+  const hydratingPostsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     isAdminRef.current = user?.role === 'admin';
@@ -762,7 +783,21 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     if (Array.isArray(apiData.contactMessages)) setContactMessages(apiData.contactMessages);
     if (Array.isArray(apiData.testimonials)) setTestimonials(apiData.testimonials);
-    if (Array.isArray(apiData.blogPosts)) setBlogPosts(apiData.blogPosts);
+    if (Array.isArray(apiData.blogPosts)) {
+      setBlogPosts((prev) =>
+        (apiData.blogPosts as BlogPost[]).map((incoming) => {
+          if (hasBlogPostBody(incoming)) return incoming;
+          const existing = prev.find((b) => b.id === incoming.id);
+          return existing && hasBlogPostBody(existing)
+            ? {
+                ...incoming,
+                content: existing.content,
+                content_blocks: existing.content_blocks,
+              }
+            : incoming;
+        })
+      );
+    }
     if (Array.isArray(apiData.blogCategories) && apiData.blogCategories.length > 0) {
       setBlogCategories(apiData.blogCategories);
     }
@@ -910,15 +945,18 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
                   prev.some((p) => p.id === normalized.id) ? prev : bySortOrder([normalized, ...prev])
                 );
               } else if (payload.eventType === 'UPDATE') {
-                const normalized = normalizeProject(payload.new);
+                const rawIncoming = (payload.new || {}) as Record<string, any>;
                 setProjects((prev) => {
-                  if (!isAdminRef.current && normalized.published === false) {
-                    return prev.filter((p) => p.id !== normalized.id);
+                  const existing = prev.find((p) => p.id === rawIncoming.id);
+                  const merged = existing
+                    ? mergeDefinedFields(existing, normalizeProject(mergeDefinedFields(existing, rawIncoming)))
+                    : normalizeProject(rawIncoming);
+                  if (!isAdminRef.current && merged.published === false) {
+                    return prev.filter((p) => p.id !== merged.id);
                   }
-                  const exists = prev.some((p) => p.id === normalized.id);
-                  const next = exists
-                    ? prev.map((p) => (p.id === normalized.id ? normalized : p))
-                    : [normalized, ...prev];
+                  const next = existing
+                    ? prev.map((p) => (p.id === merged.id ? merged : p))
+                    : [merged, ...prev];
                   return bySortOrder(next);
                 });
               } else if (payload.eventType === 'DELETE') {
@@ -931,7 +969,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             { event: '*', schema: 'public', table: 'profiles' },
             (payload) => {
               if (payload.eventType === 'UPDATE' || payload.eventType === 'INSERT') {
-                setProfile((prev) => ({ ...prev, ...(payload.new as Profile) }));
+                setProfile((prev) => mergeDefinedFields(prev, payload.new as Partial<Profile>));
               }
             }
           )
@@ -1083,10 +1121,15 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             { event: '*', schema: 'public', table: 'site_settings' },
             (payload) => {
               if (payload.eventType === 'UPDATE' || payload.eventType === 'INSERT') {
-                setSiteSettings({
+                const incoming = (payload.new || {}) as Record<string, any>;
+                const hasExtended =
+                  Object.prototype.hasOwnProperty.call(incoming, 'extended_settings') &&
+                  incoming.extended_settings !== undefined;
+                setSiteSettings((prev) => ({
                   ...DEFAULT_SITE_SETTINGS,
-                  ...applyExtendedSettings(payload.new),
-                });
+                  ...prev,
+                  ...(hasExtended ? applyExtendedSettings(incoming) : mergeDefinedFields(prev, incoming)),
+                }));
               }
             }
           )
@@ -1100,16 +1143,48 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 setBlogPosts((prev) =>
                   prev.some((b) => b.id === item.id) ? prev : bySortOrder([item, ...prev])
                 );
+                if (!hasBlogPostBody(item)) {
+                  void ensureBlogPostHydrated({ id: item.id, slug: item.slug });
+                }
               } else if (payload.eventType === 'UPDATE') {
-                const item = payload.new as BlogPost;
+                const incoming = (payload.new || {}) as Partial<BlogPost> & Record<string, any>;
+                const hasContentField =
+                  Object.prototype.hasOwnProperty.call(incoming, 'content') &&
+                  incoming.content !== undefined;
+                const hasBlocksField =
+                  Object.prototype.hasOwnProperty.call(incoming, 'content_blocks') &&
+                  incoming.content_blocks !== undefined;
+                let needsHydration = false;
+                let hydrateTarget: { id?: string; slug?: string } | null = null;
+
                 setBlogPosts((prev) => {
-                  if (!isAdminRef.current && !isBlogPostPubliclyLive(item)) {
-                    return prev.filter((b) => b.id !== item.id);
+                  const existing = prev.find((b) => b.id === incoming.id);
+                  const merged = existing
+                    ? mergeDefinedFields(existing, incoming)
+                    : (incoming as BlogPost);
+                  if (!isAdminRef.current && !isBlogPostPubliclyLive(merged)) {
+                    return prev.filter((b) => b.id !== merged.id);
                   }
-                  const exists = prev.some((b) => b.id === item.id);
-                  const next = exists ? prev.map((b) => (b.id === item.id ? item : b)) : [item, ...prev];
+                  if (existing) {
+                    const updatedTimestampChanged =
+                      Boolean(incoming.updated_at) && incoming.updated_at !== existing.updated_at;
+                    if ((!hasContentField || !hasBlocksField) && updatedTimestampChanged) {
+                      needsHydration = true;
+                      hydrateTarget = { id: existing.id, slug: merged.slug || existing.slug };
+                    }
+                  } else if (!hasBlogPostBody(merged)) {
+                    needsHydration = true;
+                    hydrateTarget = { id: merged.id, slug: merged.slug };
+                  }
+                  const next = existing
+                    ? prev.map((b) => (b.id === merged.id ? merged : b))
+                    : [merged, ...prev];
                   return bySortOrder(next);
                 });
+
+                if (needsHydration && hydrateTarget) {
+                  void ensureBlogPostHydrated(hydrateTarget);
+                }
               } else if (payload.eventType === 'DELETE') {
                 setBlogPosts((prev) => prev.filter((b) => b.id !== payload.old.id));
               }
@@ -3279,6 +3354,55 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch {}
   };
 
+  const ensureBlogPostHydrated = async (slugOrId: {
+    id?: string;
+    slug?: string;
+  }): Promise<BlogPost | null> => {
+    const cleanId = (slugOrId.id || '').trim();
+    const cleanSlug = (slugOrId.slug || '').trim().toLowerCase();
+    const dedupeKey = cleanId || cleanSlug;
+    if (!dedupeKey || hydratingPostsRef.current.has(dedupeKey)) return null;
+    hydratingPostsRef.current.add(dedupeKey);
+    try {
+      let hydrated: BlogPost | null = null;
+      if (cleanSlug) {
+        try {
+          const res = await fetch(`/api/blog/posts/${encodeURIComponent(cleanSlug)}`, {
+            cache: 'no-store',
+          });
+          if (res.ok) {
+            const payload = await res.json();
+            if (payload?.post) hydrated = payload.post as BlogPost;
+          }
+        } catch {}
+      }
+
+      if (!hydrated) {
+        const client = getSupabaseClient();
+        if (client) {
+          const query = cleanId
+            ? client.from('blog_posts').select('*').eq('id', cleanId).maybeSingle()
+            : client.from('blog_posts').select('*').eq('slug', cleanSlug).maybeSingle();
+          const { data } = await query;
+          if (data) hydrated = data as BlogPost;
+        }
+      }
+
+      if (hydrated && (isAdminRef.current || isBlogPostPubliclyLive(hydrated))) {
+        setBlogPosts((prev) => {
+          const exists = prev.some((b) => b.id === hydrated!.id);
+          return exists
+            ? prev.map((b) => (b.id === hydrated!.id ? mergeDefinedFields(b, hydrated!) : b))
+            : [hydrated!, ...prev];
+        });
+        return hydrated;
+      }
+      return null;
+    } finally {
+      hydratingPostsRef.current.delete(dedupeKey);
+    }
+  };
+
   const addMediaItem = async (item: MediaItem): Promise<boolean> => {
     const prevMedia = [...media];
     setMedia((prev) => [item, ...prev]);
@@ -4207,6 +4331,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         deleteBlogComment,
         toggleBlogBookmark,
         trackBlogPostView,
+        ensureBlogPostHydrated,
         addMediaItem,
         deleteMediaItem,
         uploadMediaFile,

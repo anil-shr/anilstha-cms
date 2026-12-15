@@ -59,7 +59,7 @@ export const Reveal: React.FC<RevealProps> = ({
     <motion.div
       initial={{ opacity: 0, y }}
       whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: '-40px' }}
+      viewport={{ once: true, amount: 0.02 }}
       transition={{ duration: 0.42, delay, ease: EASE_EDITORIAL }}
       className={className}
     >
