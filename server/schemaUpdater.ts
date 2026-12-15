@@ -1,5 +1,5 @@
 import { Client as PgClient } from 'pg';
-import { MASTER_MIGRATION_SQL } from '../src/lib/migrationSql';
+import { MASTER_MIGRATION_SQL } from '../src/lib/migrationSql.js';
 
 export const ALLOWED_CMS_TABLES = new Set([
   'profiles',

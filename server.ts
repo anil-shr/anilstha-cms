@@ -2,7 +2,7 @@ import express, { type Request, type Response } from 'express';
 import { createServer as createViteServer } from 'vite';
 import path from 'path';
 import fs from 'fs';
-import { getApiApp, runStartupAutoSchemaCheck } from './server/app';
+import { getApiApp, runStartupAutoSchemaCheck } from './server/app.js';
 
 const PORT = 3000;
 const isProduction = process.env.NODE_ENV === 'production';

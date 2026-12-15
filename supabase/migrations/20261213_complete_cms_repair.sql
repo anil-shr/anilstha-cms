@@ -629,15 +629,23 @@ ON CONFLICT (id) DO UPDATE SET
   file_size_limit = 10485760,
   allowed_mime_types = ARRAY['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif', 'image/svg+xml', 'application/pdf'];
 
-DROP POLICY IF EXISTS "Public Read Media Storage" ON storage.objects;
-DROP POLICY IF EXISTS "Public Storage Access" ON storage.objects;
-DROP POLICY IF EXISTS "Full Storage Upload" ON storage.objects;
-DROP POLICY IF EXISTS "Public Upload Media Storage" ON storage.objects;
-DROP POLICY IF EXISTS "Public Update Media Storage" ON storage.objects;
-DROP POLICY IF EXISTS "Public Delete Media Storage" ON storage.objects;
-DROP POLICY IF EXISTS "Admin Upload Media Storage" ON storage.objects;
-DROP POLICY IF EXISTS "Admin Update Media Storage" ON storage.objects;
-DROP POLICY IF EXISTS "Admin Delete Media Storage" ON storage.objects;
+DO $$
+DECLARE
+  pol RECORD;
+BEGIN
+  FOR pol IN
+    SELECT policyname
+    FROM pg_policies
+    WHERE schemaname = 'storage'
+      AND tablename = 'objects'
+      AND (
+        COALESCE(qual, '') ILIKE '%portfolio-media%' OR
+        COALESCE(with_check, '') ILIKE '%portfolio-media%'
+      )
+  LOOP
+    EXECUTE format('DROP POLICY IF EXISTS %I ON storage.objects', pol.policyname);
+  END LOOP;
+END $$;
 
 CREATE POLICY "Public Read Media Storage" ON storage.objects
   FOR SELECT USING (bucket_id = 'portfolio-media');
@@ -648,7 +656,8 @@ CREATE POLICY "Admin Upload Media Storage" ON storage.objects
 
 CREATE POLICY "Admin Update Media Storage" ON storage.objects
   FOR UPDATE TO authenticated
-  USING (bucket_id = 'portfolio-media' AND public.is_admin());
+  USING (bucket_id = 'portfolio-media' AND public.is_admin())
+  WITH CHECK (bucket_id = 'portfolio-media' AND public.is_admin());
 
 CREATE POLICY "Admin Delete Media Storage" ON storage.objects
   FOR DELETE TO authenticated

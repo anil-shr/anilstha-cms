@@ -100,9 +100,12 @@ export const SettingsPage: React.FC = () => {
   const [schemaHealth, setSchemaHealth] = useState<{
     connected?: boolean;
     supabaseUrl?: string;
+    apiEndpointReachable?: boolean;
     serviceRoleConfigured?: boolean;
     serviceRoleKeyRole?: 'service_role' | 'anon' | 'missing' | 'invalid';
     serviceRoleVerified?: boolean;
+    isAdminRlsReady?: boolean | null;
+    rlsDiagnosticError?: string | null;
     authMode?: 'service_role' | 'jwt_forwarded';
     envFlags?: {
       hasSupabaseUrl?: boolean;
@@ -223,7 +226,7 @@ export const SettingsPage: React.FC = () => {
       setConnectionNotice({
         type: 'error',
         message:
-          'Failed to publish settings to Supabase. Changes were reverted so the live site stays consistent — inspect the Cloud Sync Warning or run the 1-Click Schema Auto-Updater below.',
+          'Failed to publish settings to Supabase. Changes were reverted so the live site stays consistent — check the Cloud Sync Warning above, run Master SQL Migration in Supabase SQL Editor, and verify SUPABASE_SERVICE_ROLE_KEY on your server.',
       });
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -400,11 +403,20 @@ export const SettingsPage: React.FC = () => {
         .from('site_settings')
         .select('id, extended_settings, page_meta, fav_icon_url, logo_url, theme_color')
         .limit(1);
+      const { data: rlsOk, error: rlsErr } = await client.rpc('is_admin');
       setSchemaHealth({
         connected: true,
         supabaseUrl,
+        apiEndpointReachable: false,
         authMode: 'jwt_forwarded',
         serviceRoleConfigured: false,
+        serviceRoleVerified: false,
+        isAdminRlsReady: rlsErr ? false : Boolean(rlsOk),
+        rlsDiagnosticError: rlsErr
+          ? rlsErr.message
+          : !rlsOk
+          ? 'public.is_admin() returned false for this account.'
+          : null,
         extendedSettingsColumnReady: !extColErr,
         extendedColumnError: extColErr?.message || null,
         tables: tableResults,
@@ -414,7 +426,7 @@ export const SettingsPage: React.FC = () => {
 
     try {
       const client = getSupabaseClient();
-      let sessionRes = client ? await client.auth.getSession() : null;
+      const sessionRes = client ? await client.auth.getSession() : null;
       let token = sessionRes?.data?.session?.access_token;
       let res = await fetch('/api/admin/schema-health', {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -435,9 +447,9 @@ export const SettingsPage: React.FC = () => {
       }
       const json = await res.json();
       if (!res.ok) {
-        setSchemaHealth({ connected: false, error: json.error || `HTTP ${res.status}` });
+        setSchemaHealth({ connected: false, apiEndpointReachable: true, error: json.error || `HTTP ${res.status}` });
       } else {
-        setSchemaHealth(json);
+        setSchemaHealth({ ...json, apiEndpointReachable: true });
       }
     } catch {
       await probeDirectly().catch((err: any) => {
@@ -905,17 +917,17 @@ export const SettingsPage: React.FC = () => {
                                 ? 'Warning: Anon Key pasted as Service Role!'
                                 : schemaHealth.serviceRoleKeyRole === 'invalid'
                                 ? 'Warning: Invalid Service Role Key!'
-                                : schemaHealth.authMode === 'jwt_forwarded'
-                                ? 'Admin JWT Forwarded (RLS)'
-                                : 'Anon Key Mode'}
+                                : schemaHealth.isAdminRlsReady === false
+                                ? 'Blocked: Needs Master SQL or Service Role'
+                                : schemaHealth.apiEndpointReachable === false
+                                ? 'Direct Client JWT (API 404)'
+                                : 'Admin JWT Forwarded (RLS Ready)'}
                             </span>
                           </div>
-                          {schemaHealth.serviceRoleVerified ? (
+                          {schemaHealth.serviceRoleVerified || (schemaHealth.isAdminRlsReady === true && schemaHealth.apiEndpointReachable !== false) ? (
                             <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                          ) : schemaHealth.serviceRoleKeyRole === 'anon' || schemaHealth.serviceRoleKeyRole === 'invalid' ? (
+                          ) : schemaHealth.serviceRoleKeyRole === 'anon' || schemaHealth.serviceRoleKeyRole === 'invalid' || schemaHealth.isAdminRlsReady === false ? (
                             <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
-                          ) : schemaHealth.authMode === 'jwt_forwarded' ? (
-                            <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
                           ) : (
                             <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
                           )}
@@ -936,6 +948,33 @@ export const SettingsPage: React.FC = () => {
                           )}
                         </div>
                       </div>
+
+                      {(schemaHealth.apiEndpointReachable === false ||
+                        (schemaHealth.serviceRoleVerified === false && schemaHealth.isAdminRlsReady === false)) && (
+                        <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-800/50 text-xs text-rose-900 dark:text-rose-200 space-y-2">
+                          <div className="flex items-center gap-2 font-bold">
+                            <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                            <span>
+                              {schemaHealth.apiEndpointReachable === false
+                                ? 'Live Host Action Required: Serverless /api/* Routes Returned 404'
+                                : 'Supabase RLS Migration Required for External Host Writes'}
+                            </span>
+                          </div>
+                          <p className="text-[11px] leading-relaxed">
+                            Writes work inside Google AI Studio because its dev server injects{' '}
+                            <code className="font-mono">SUPABASE_SERVICE_ROLE_KEY</code>. Outside AI Studio (Vercel / custom domain), your requests use your signed-in admin JWT
+                            {schemaHealth.rlsDiagnosticError ? ` (${schemaHealth.rlsDiagnosticError})` : ''}. To fix both blog/settings saves and media uploads permanently:
+                          </p>
+                          <ol className="list-decimal list-inside text-[11px] space-y-1 leading-relaxed">
+                            <li>
+                              Click <strong>Copy Master SQL Migration</strong> below &rarr; open <strong>Supabase Dashboard &rarr; SQL Editor</strong> &rarr; paste &amp; click <strong>Run</strong> once (repairs <code className="font-mono">public.is_admin()</code>, table RLS, and <code className="font-mono">portfolio-media</code> storage policies).
+                            </li>
+                            <li>
+                              Push the latest repo (<code className="font-mono">api/index.ts</code> + <code className="font-mono">vercel.json</code>) to GitHub/Vercel and add <code className="font-mono">SUPABASE_SERVICE_ROLE_KEY</code> &amp; <code className="font-mono">ADMIN_EMAIL=anya.24x7@gmail.com</code> in <strong>Vercel &rarr; Settings &rarr; Environment Variables</strong>, then redeploy.
+                            </li>
+                          </ol>
+                        </div>
+                      )}
 
                       {schemaHealth.tables && (
                         <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2">
@@ -1126,7 +1165,7 @@ export const SettingsPage: React.FC = () => {
               <span>AI Studio &amp; Production Environment Checklist</span>
             </div>
             <p className="leading-relaxed text-[11px]">
-              Add these environment variables / secrets in <strong>AI Studio Secrets</strong> (or Cloudflare / Render / Node server env) and run <code className="font-mono">20261213_complete_cms_repair.sql</code> in your Supabase SQL Editor so public visitors &amp; admin edits sync globally:
+              Add these environment variables / secrets in <strong>Vercel &rarr; Project Settings &rarr; Environment Variables</strong> and <strong>AI Studio Secrets</strong>, and run <code className="font-mono">20261213_complete_cms_repair.sql</code> once in your Supabase SQL Editor so public visitors &amp; admin edits sync globally across all devices:
             </p>
             <div className="font-mono text-[10px] space-y-1 bg-white/80 dark:bg-black/40 p-2.5 rounded-lg border border-blue-200/60 dark:border-white/10 overflow-x-auto">
               <p>VITE_SUPABASE_URL = {supabaseUrl || 'https://fkkrbhljgknkabanfagt.supabase.co'}</p>

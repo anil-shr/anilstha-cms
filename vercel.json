@@ -2,7 +2,15 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
     {
-      "source": "/((?!api/|assets/|sitemap\\.xml$|robots\\.txt$|.*\\.(?:js|css|map|png|jpg|jpeg|gif|webp|avif|svg|ico|woff|woff2|ttf|eot|json|txt|pdf)$).*)",
+      "source": "/api/:path((?!index$).*)",
+      "destination": "/api/index?__path=:path"
+    },
+    {
+      "source": "/rss.xml",
+      "destination": "/api/index?__path=rss.xml"
+    },
+    {
+      "source": "/((?!api/|assets/|sitemap\\.xml$|rss\\.xml$|robots\\.txt$|.*\\.(?:js|css|map|png|jpg|jpeg|gif|webp|avif|svg|ico|woff|woff2|ttf|eot|json|txt|pdf|xml)$).*)",
       "destination": "/index.html"
     }
   ]

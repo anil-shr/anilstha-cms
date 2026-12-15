@@ -9,7 +9,7 @@ import {
   parseMissingSchemaEntity,
   runTrustedCmsMigration,
   type ExtraColumnSpec,
-} from './schemaUpdater';
+} from './schemaUpdater.js';
 
 dotenv.config();
 
@@ -154,6 +154,22 @@ function getScopedSupabase(token: string): SupabaseClient {
 
 function getAdminDb(req: Request): SupabaseClient {
   return (req as any).supabaseAdmin || supabase!;
+}
+
+function sendDbMutationError(res: Response, context: string, error: any, statusOverride?: number) {
+  const rawMsg = String(error?.message || error || 'Database operation failed.');
+  const isRls =
+    error?.code === '42501' ||
+    /row-level security|permission denied|violates row-level/i.test(rawMsg);
+  const status = statusOverride ?? (isRls ? 403 : 400);
+  const formatted = isRls
+    ? `${context}: ${rawMsg} — Server is running in ${hasServiceRoleKeyFormat ? 'fallback' : 'anon+JWT'} mode without a verified SUPABASE_SERVICE_ROLE_KEY. Run the Master Migration SQL once in Supabase SQL Editor (or add SUPABASE_SERVICE_ROLE_KEY + ADMIN_EMAIL to your host environment variables).`
+    : `${context}: ${rawMsg}`;
+  return res.status(status).json({
+    success: false,
+    rlsBlocked: isRls,
+    error: formatted,
+  });
 }
 
 // Contact form rate-limiting store (sliding 10-minute window)
@@ -1153,6 +1169,23 @@ export function createApiApp(): express.Express {
         .select('id, extended_settings, page_meta, fav_icon_url, logo_url, theme_color')
         .limit(1);
 
+      let isAdminRlsReady: boolean | null = null;
+      let rlsDiagnosticError: string | null = null;
+      if (serviceRoleVerified) {
+        isAdminRlsReady = true;
+      } else {
+        const { data: rlsOk, error: rlsErr } = await db.rpc('is_admin');
+        if (rlsErr) {
+          isAdminRlsReady = false;
+          rlsDiagnosticError = rlsErr.message;
+        } else {
+          isAdminRlsReady = Boolean(rlsOk);
+          if (!rlsOk) {
+            rlsDiagnosticError = 'public.is_admin() returned false for your signed-in account.';
+          }
+        }
+      }
+
       return res.json({
         connected: true,
         supabaseUrl,
@@ -1160,6 +1193,8 @@ export function createApiApp(): express.Express {
         serviceRoleConfigured: serviceRoleVerified,
         serviceRoleKeyRole,
         serviceRoleVerified,
+        isAdminRlsReady,
+        rlsDiagnosticError,
         envFlags: {
           hasSupabaseUrl: Boolean(process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL),
           hasAnonKey: Boolean(process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY),
@@ -1484,7 +1519,7 @@ export function createApiApp(): express.Express {
             error: `A project with URL slug "${cleanProject.slug}" already exists. Please choose a unique slug.`,
           });
         }
-        return res.status(400).json({ success: false, error: error.message });
+        return sendDbMutationError(res, 'Project save failed', error);
       }
 
       console.log(`[Server] Project "${cleanProject.title}" (${cleanProject.slug}) saved to Supabase!`);
@@ -1823,7 +1858,7 @@ export function createApiApp(): express.Express {
             error: `A blog post with URL slug "${clean.slug}" already exists. Please choose a unique slug.`,
           });
         }
-        return res.status(400).json({ success: false, error: error.message });
+        return sendDbMutationError(res, 'Blog post sync failed', error);
       }
 
       // Sync category & tags relation tables gracefully
@@ -2432,21 +2467,13 @@ export function createApiApp(): express.Express {
           error.code === 'PGRST204' ||
           /column|schema cache/i.test(error.message || '');
         if (!isSchemaMissingCol) {
-          return res.status(400).json({
-            success: false,
-            supabaseSynced: false,
-            error: `Supabase site_settings save failed: ${error.message}`,
-          });
+          return sendDbMutationError(res, 'Supabase site_settings save failed', error);
         }
         extendedColumnWarning = `Extended columns missing in Supabase site_settings (${error.message}). Run the 1-Click Schema Updater to persist full branding & layout settings publicly.`;
         console.warn('[Server] Supabase full save-settings schema fallback notice:', error.message);
         const { data: baseData, error: baseError } = await upsertRowWithAutoHeal(db, 'site_settings', base);
         if (baseError) {
-          return res.status(400).json({
-            success: false,
-            supabaseSynced: false,
-            error: `Supabase base site_settings save failed: ${baseError.message}`,
-          });
+          return sendDbMutationError(res, 'Supabase base site_settings save failed', baseError);
         }
         savedSettings = { ...full, ...baseData };
         supabaseSynced = true;
@@ -2571,10 +2598,7 @@ export function createApiApp(): express.Express {
         });
 
       if (uploadErr) {
-        return res.status(400).json({
-          success: false,
-          error: `Supabase Storage upload failed: ${uploadErr.message}`,
-        });
+        return sendDbMutationError(res, 'Supabase Storage upload failed', uploadErr);
       }
 
       const { data: urlData } = db.storage
@@ -2603,10 +2627,7 @@ export function createApiApp(): express.Express {
       const { data: savedData, error: dbErr } = await upsertRowWithAutoHeal(db, 'media', mediaRecord);
 
       if (dbErr) {
-        return res.status(400).json({
-          success: false,
-          error: `Media metadata save failed: ${dbErr.message}`,
-        });
+        return sendDbMutationError(res, 'Media metadata save failed', dbErr);
       }
 
       console.log(`[Server] Uploaded media "${cleanFileName}" to Supabase Storage:`, publicUrl);
@@ -2682,7 +2703,7 @@ export function createApiApp(): express.Express {
         });
 
       if (uploadErr) {
-        return res.status(400).json({ success: false, error: `Supabase Storage upload failed: ${uploadErr.message}` });
+        return sendDbMutationError(res, 'Supabase Storage upload failed', uploadErr);
       }
 
       const { data: urlData } = db.storage.from('portfolio-media').getPublicUrl(storagePath);

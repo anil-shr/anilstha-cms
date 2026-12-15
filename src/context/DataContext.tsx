@@ -380,6 +380,44 @@ async function ensureDirectSupabaseSession(
   }
 }
 
+function formatClientDbError(err: any, email?: string): Error {
+  const raw = String(err?.message || err || 'Database operation failed');
+  const isRls =
+    err?.code === '42501' ||
+    /row-level security|permission denied|violates row-level/i.test(raw);
+  if (isRls) {
+    return new Error(
+      `${raw} (Signed in as "${email || 'unknown'}". Copy & run the Master Migration SQL once in Supabase SQL Editor so public.is_admin() authorizes this account, AND set SUPABASE_SERVICE_ROLE_KEY + ADMIN_EMAIL in your host environment variables.)`
+    );
+  }
+  return err instanceof Error ? err : new Error(raw);
+}
+
+function pickLegacyBlogPostPayload(p: BlogPost) {
+  return {
+    id: p.id,
+    title: p.title,
+    slug: p.slug,
+    excerpt: p.excerpt,
+    content: p.content,
+    category: p.category,
+    tags: p.tags || [],
+    cover_image_url: p.cover_image_url || null,
+    alt_text: p.alt_text || null,
+    author_name: p.author_name || 'Anil Shrestha',
+    reading_time: p.reading_time || 3,
+    featured: Boolean(p.featured),
+    published: p.status === 'published' || Boolean(p.published),
+    published_at: p.published_at || null,
+    sort_order: typeof p.sort_order === 'number' ? p.sort_order : 0,
+    seo_title: p.seo_title || null,
+    seo_description: p.seo_description || null,
+    og_image_url: p.og_image_url || null,
+    created_at: p.created_at || new Date().toISOString(),
+    updated_at: p.updated_at || new Date().toISOString(),
+  };
+}
+
 class ApiRequestError extends Error {
   status: number;
   constructor(message: string, status: number) {
@@ -1464,6 +1502,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (shouldFallbackToDirectClient(err)) {
         const client = getSupabaseClient();
         if (client) {
+          const authCheck = await ensureDirectSupabaseSession(client);
+          if (!authCheck.ok) {
+            setProfile(prevProfile);
+            reportSyncFailure('Profile sync failed', new Error(authCheck.reason));
+            return false;
+          }
           const { error } = await client.from('profiles').upsert(updated, { onConflict: 'id' });
           if (!error) {
             setIsCloudConnected(true);
@@ -1471,7 +1515,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             return true;
           }
           setProfile(prevProfile);
-          reportSyncFailure('Profile sync failed', error);
+          reportSyncFailure('Profile sync failed', formatClientDbError(error, authCheck.email));
           return false;
         }
       }
@@ -1522,6 +1566,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (shouldFallbackToDirectClient(err)) {
         const client = getSupabaseClient();
         if (client) {
+          const authCheck = await ensureDirectSupabaseSession(client);
+          if (!authCheck.ok) {
+            setProjects(prevProjects);
+            reportSyncFailure('Project sync failed', new Error(authCheck.reason));
+            return false;
+          }
           const { error } = await client
             .from('projects')
             .upsert(buildDbProjectPayload(updatedProj), { onConflict: 'id' });
@@ -1531,7 +1581,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             return true;
           }
           setProjects(prevProjects);
-          reportSyncFailure('Project sync failed', error);
+          reportSyncFailure('Project sync failed', formatClientDbError(error, authCheck.email));
           return false;
         }
       }
@@ -1627,6 +1677,11 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (shouldFallbackToDirectClient(err)) {
         const client = getSupabaseClient();
         if (client) {
+          const authCheck = await ensureDirectSupabaseSession(client);
+          if (!authCheck.ok) {
+            reportSyncFailure(`Reorder ${table} failed`, new Error(authCheck.reason));
+            return false;
+          }
           try {
             for (const it of items) {
               const { error } = await client.from(table).update({ sort_order: it.sort_order }).eq('id', it.id);
@@ -1636,7 +1691,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             setLastSyncError(null);
             return true;
           } catch (dbErr) {
-            reportSyncFailure(`Reorder ${table} failed`, dbErr);
+            reportSyncFailure(`Reorder ${table} failed`, formatClientDbError(dbErr, authCheck.email));
             return false;
           }
         }
@@ -1730,6 +1785,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (shouldFallbackToDirectClient(err)) {
         const client = getSupabaseClient();
         if (client) {
+          const authCheck = await ensureDirectSupabaseSession(client);
+          if (!authCheck.ok) {
+            setServices(prevServices);
+            reportSyncFailure('Service save failed', new Error(authCheck.reason));
+            return false;
+          }
           const { error } = await client.from('services').upsert(updated, { onConflict: 'id' });
           if (!error) {
             setIsCloudConnected(true);
@@ -1737,7 +1798,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             return true;
           }
           setServices(prevServices);
-          reportSyncFailure('Service save failed', error);
+          reportSyncFailure('Service save failed', formatClientDbError(error, authCheck.email));
           return false;
         }
       }
@@ -1821,6 +1882,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (shouldFallbackToDirectClient(err)) {
         const client = getSupabaseClient();
         if (client) {
+          const authCheck = await ensureDirectSupabaseSession(client);
+          if (!authCheck.ok) {
+            setSkills(prevSkills);
+            reportSyncFailure('Skill save failed', new Error(authCheck.reason));
+            return false;
+          }
           const { error } = await client.from('skills').upsert(skill, { onConflict: 'id' });
           if (!error) {
             setIsCloudConnected(true);
@@ -1828,7 +1895,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             return true;
           }
           setSkills(prevSkills);
-          reportSyncFailure('Skill save failed', error);
+          reportSyncFailure('Skill save failed', formatClientDbError(error, authCheck.email));
           return false;
         }
       }
@@ -1902,6 +1969,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (shouldFallbackToDirectClient(err)) {
         const client = getSupabaseClient();
         if (client) {
+          const authCheck = await ensureDirectSupabaseSession(client);
+          if (!authCheck.ok) {
+            setExperience(prevExperience);
+            reportSyncFailure('Experience save failed', new Error(authCheck.reason));
+            return false;
+          }
           const { error } = await client.from('experience').upsert(updated, { onConflict: 'id' });
           if (!error) {
             setIsCloudConnected(true);
@@ -1909,7 +1982,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             return true;
           }
           setExperience(prevExperience);
-          reportSyncFailure('Experience save failed', error);
+          reportSyncFailure('Experience save failed', formatClientDbError(error, authCheck.email));
           return false;
         }
       }
@@ -1982,6 +2055,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (shouldFallbackToDirectClient(err)) {
         const client = getSupabaseClient();
         if (client) {
+          const authCheck = await ensureDirectSupabaseSession(client);
+          if (!authCheck.ok) {
+            setSocialLinks(prevLinks);
+            reportSyncFailure('Social links save failed', new Error(authCheck.reason));
+            return false;
+          }
           try {
             const keepIds = new Set(normalized.map((l) => l.id));
             const { data: existing, error: selErr } = await client.from('social_links').select('id');
@@ -2002,7 +2081,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             return true;
           } catch (dbErr) {
             setSocialLinks(prevLinks);
-            reportSyncFailure('Social links save failed', dbErr);
+            reportSyncFailure('Social links save failed', formatClientDbError(dbErr, authCheck.email));
             return false;
           }
         }
@@ -2063,6 +2142,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (shouldFallbackToDirectClient(err)) {
         const client = getSupabaseClient();
         if (client) {
+          const authCheck = await ensureDirectSupabaseSession(client);
+          if (!authCheck.ok) {
+            setTestimonials(prevTestimonials);
+            reportSyncFailure('Testimonial save failed', new Error(authCheck.reason));
+            return false;
+          }
           const { error } = await client.from('testimonials').upsert(updated, { onConflict: 'id' });
           if (!error) {
             setIsCloudConnected(true);
@@ -2070,7 +2155,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             return true;
           }
           setTestimonials(prevTestimonials);
-          reportSyncFailure('Testimonial save failed', error);
+          reportSyncFailure('Testimonial save failed', formatClientDbError(error, authCheck.email));
           return false;
         }
       }
@@ -2212,7 +2297,27 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (shouldFallbackToDirectClient(err)) {
         const client = getSupabaseClient();
         if (client) {
-          const { error } = await client.from('blog_posts').upsert(updated, { onConflict: 'id' });
+          const authCheck = await ensureDirectSupabaseSession(client);
+          if (!authCheck.ok) {
+            setBlogPosts(prevBlogPosts);
+            reportSyncFailure('Blog post sync failed', new Error(authCheck.reason));
+            return false;
+          }
+          let { error } = await client.from('blog_posts').upsert(updated, { onConflict: 'id' });
+          let schemaWarningNote: string | null = null;
+          if (
+            error &&
+            (error.code === '42703' || error.code === 'PGRST204' || /column|schema cache/i.test(error.message || ''))
+          ) {
+            const legacyRetry = await client
+              .from('blog_posts')
+              .upsert(pickLegacyBlogPostPayload(updated), { onConflict: 'id' });
+            error = legacyRetry.error;
+            if (!error) {
+              schemaWarningNote =
+                'Core article saved to Supabase, but extended blog columns need migration. Run Master SQL Migration in Settings.';
+            }
+          }
           if (!error) {
             if (opts?.createRevision !== false) {
               await client
@@ -2236,11 +2341,11 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             }
             notifyBlogBroadcast();
             setIsCloudConnected(true);
-            setLastSyncError(null);
+            setLastSyncError(schemaWarningNote);
             return true;
           }
           setBlogPosts(prevBlogPosts);
-          reportSyncFailure('Blog post sync failed', error);
+          reportSyncFailure('Blog post sync failed', formatClientDbError(error, authCheck.email));
           return false;
         }
       }
@@ -2320,6 +2425,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (shouldFallbackToDirectClient(err)) {
         const client = getSupabaseClient();
         if (client) {
+          const authCheck = await ensureDirectSupabaseSession(client);
+          if (!authCheck.ok) {
+            setBlogPosts(prevList);
+            reportSyncFailure('Delete blog post failed', new Error(authCheck.reason));
+            return false;
+          }
           const { error } = permanent
             ? await client.from('blog_posts').delete().eq('id', id)
             : await client
@@ -2333,7 +2444,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             return true;
           }
           setBlogPosts(prevList);
-          reportSyncFailure('Delete blog post failed', error);
+          reportSyncFailure('Delete blog post failed', formatClientDbError(error, authCheck.email));
           return false;
         }
       }
@@ -2370,6 +2481,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (shouldFallbackToDirectClient(err)) {
         const client = getSupabaseClient();
         if (client) {
+          const authCheck = await ensureDirectSupabaseSession(client);
+          if (!authCheck.ok) {
+            setBlogPosts(prevList);
+            reportSyncFailure('Restore blog post failed', new Error(authCheck.reason));
+            return false;
+          }
           const { error } = await client
             .from('blog_posts')
             .update({
@@ -2386,6 +2503,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             setLastSyncError(null);
             return true;
           }
+          setBlogPosts(prevList);
+          reportSyncFailure('Restore blog post failed', formatClientDbError(error, authCheck.email));
+          return false;
         }
       }
       setBlogPosts(prevList);
@@ -2425,16 +2545,33 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (shouldFallbackToDirectClient(err)) {
         const client = getSupabaseClient();
         if (client) {
-          for (const id of ids) {
-            if (action === 'delete') await client.from('blog_posts').delete().eq('id', id);
-            else if (action === 'trash') await client.from('blog_posts').update({ deleted_at: now, published: false, status: 'archived' }).eq('id', id);
-            else if (action === 'restore') await client.from('blog_posts').update({ deleted_at: null, archived_at: null, status: 'draft', published: false }).eq('id', id);
-            else if (action === 'publish') await client.from('blog_posts').update({ deleted_at: null, archived_at: null, status: 'published', published: true, published_at: now }).eq('id', id);
-            else if (action === 'archive') await client.from('blog_posts').update({ status: 'archived', published: false, archived_at: now }).eq('id', id);
-            else await client.from('blog_posts').update({ status: 'draft', published: false }).eq('id', id);
+          const authCheck = await ensureDirectSupabaseSession(client);
+          if (!authCheck.ok) {
+            setBlogPosts(prevList);
+            reportSyncFailure('Bulk blog action failed', new Error(authCheck.reason));
+            return false;
           }
-          notifyBlogBroadcast();
-          return true;
+          let bulkErr: any = null;
+          for (const id of ids) {
+            let res: { error: any };
+            if (action === 'delete') res = await client.from('blog_posts').delete().eq('id', id);
+            else if (action === 'trash') res = await client.from('blog_posts').update({ deleted_at: now, published: false, status: 'archived' }).eq('id', id);
+            else if (action === 'restore') res = await client.from('blog_posts').update({ deleted_at: null, archived_at: null, status: 'draft', published: false }).eq('id', id);
+            else if (action === 'publish') res = await client.from('blog_posts').update({ deleted_at: null, archived_at: null, status: 'published', published: true, published_at: now }).eq('id', id);
+            else if (action === 'archive') res = await client.from('blog_posts').update({ status: 'archived', published: false, archived_at: now }).eq('id', id);
+            else res = await client.from('blog_posts').update({ status: 'draft', published: false }).eq('id', id);
+            if (res.error) {
+              bulkErr = res.error;
+              break;
+            }
+          }
+          if (!bulkErr) {
+            notifyBlogBroadcast();
+            return true;
+          }
+          setBlogPosts(prevList);
+          reportSyncFailure('Bulk blog action failed', formatClientDbError(bulkErr, authCheck.email));
+          return false;
         }
       }
       setBlogPosts(prevList);
@@ -2471,6 +2608,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (shouldFallbackToDirectClient(err)) {
         const client = getSupabaseClient();
         if (client) {
+          const authCheck = await ensureDirectSupabaseSession(client);
+          if (!authCheck.ok) {
+            setBlogPosts((prev) => prev.map((b) => (b.id === id ? target : b)));
+            reportSyncFailure('Blog publish toggle failed', new Error(authCheck.reason));
+            return false;
+          }
           const { error } = await client
             .from('blog_posts')
             .update({ published: newPublished, status: updated.status, published_at: updated.published_at })
@@ -2482,7 +2625,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             return true;
           }
           setBlogPosts((prev) => prev.map((b) => (b.id === id ? target : b)));
-          reportSyncFailure('Blog publish toggle failed', error);
+          reportSyncFailure('Blog publish toggle failed', formatClientDbError(error, authCheck.email));
           return false;
         }
       }
@@ -2507,6 +2650,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (shouldFallbackToDirectClient(err)) {
         const client = getSupabaseClient();
         if (client) {
+          const authCheck = await ensureDirectSupabaseSession(client);
+          if (!authCheck.ok) {
+            setBlogPosts((prev) => prev.map((b) => (b.id === id ? target : b)));
+            reportSyncFailure('Blog feature toggle failed', new Error(authCheck.reason));
+            return false;
+          }
           const { error } = await client.from('blog_posts').update({ featured: newFeatured }).eq('id', id);
           if (!error) {
             notifyBlogBroadcast();
@@ -2515,7 +2664,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             return true;
           }
           setBlogPosts((prev) => prev.map((b) => (b.id === id ? target : b)));
-          reportSyncFailure('Blog feature toggle failed', error);
+          reportSyncFailure('Blog feature toggle failed', formatClientDbError(error, authCheck.email));
           return false;
         }
       }
@@ -2724,7 +2873,10 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         .from('portfolio-media')
         .upload(storagePath, uploadTarget, { contentType: normalizedMime, upsert: false });
       if (stErr) {
-        return { success: false, error: `Supabase Storage upload failed: ${stErr.message}` };
+        const formatted = formatClientDbError(stErr, authCheck.email);
+        const msg = `Supabase Storage upload failed: ${formatted.message}`;
+        reportSyncFailure('Blog media upload failed', new Error(msg));
+        return { success: false, error: msg };
       }
 
       const { data: urlData } = client.storage.from('portfolio-media').getPublicUrl(storagePath);
@@ -2838,8 +2990,17 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (shouldFallbackToDirectClient(err)) {
         const client = getSupabaseClient();
         if (client) {
+          const authCheck = await ensureDirectSupabaseSession(client);
+          if (!authCheck.ok) {
+            setBlogMedia(prev);
+            reportSyncFailure('Blog media metadata save failed', new Error(authCheck.reason));
+            return false;
+          }
           const { error } = await client.from('blog_media').upsert(item, { onConflict: 'id' });
           if (!error) return true;
+          setBlogMedia(prev);
+          reportSyncFailure('Blog media metadata save failed', formatClientDbError(error, authCheck.email));
+          return false;
         }
       }
       setBlogMedia(prev);
@@ -2859,6 +3020,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (shouldFallbackToDirectClient(err)) {
         const client = getSupabaseClient();
         if (client) {
+          const authCheck = await ensureDirectSupabaseSession(client);
+          if (!authCheck.ok) {
+            setBlogMedia(prev);
+            reportSyncFailure('Delete blog media failed', new Error(authCheck.reason));
+            return false;
+          }
           const { error } = await client.from('blog_media').delete().eq('id', id);
           if (!error) {
             if (target?.filename && !target.filename.includes('..')) {
@@ -2866,6 +3033,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             }
             return true;
           }
+          setBlogMedia(prev);
+          reportSyncFailure('Delete blog media failed', formatClientDbError(error, authCheck.email));
+          return false;
         }
       }
       setBlogMedia(prev);
@@ -3038,6 +3208,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (shouldFallbackToDirectClient(err)) {
         const client = getSupabaseClient();
         if (client) {
+          const authCheck = await ensureDirectSupabaseSession(client);
+          if (!authCheck.ok) {
+            setMedia(prevMedia);
+            reportSyncFailure('Media save failed', new Error(authCheck.reason));
+            return false;
+          }
           const { error } = await client.from('media').upsert(item, { onConflict: 'id' });
           if (!error) {
             setIsCloudConnected(true);
@@ -3045,7 +3221,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             return true;
           }
           setMedia(prevMedia);
-          reportSyncFailure('Media save failed', error);
+          reportSyncFailure('Media save failed', formatClientDbError(error, authCheck.email));
           return false;
         }
       }
@@ -3068,6 +3244,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (shouldFallbackToDirectClient(err)) {
         const client = getSupabaseClient();
         if (client) {
+          const authCheck = await ensureDirectSupabaseSession(client);
+          if (!authCheck.ok) {
+            setMedia(prevList);
+            reportSyncFailure('Media delete failed', new Error(authCheck.reason));
+            return false;
+          }
           const { error } = await client.from('media').delete().eq('id', id);
           if (!error) {
             if (target?.filename && !target.filename.includes('..') && !target.filename.includes('/')) {
@@ -3078,7 +3260,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             return true;
           }
           setMedia(prevList);
-          reportSyncFailure('Media delete failed', error);
+          reportSyncFailure('Media delete failed', formatClientDbError(error, authCheck.email));
           return false;
         }
       }
@@ -3141,8 +3323,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         });
 
       if (storageErr) {
-        const msg = `Supabase Storage upload failed: ${storageErr.message}`;
-        reportSyncFailure('Media upload failed', storageErr);
+        const formatted = formatClientDbError(storageErr, authCheck.email);
+        const msg = `Supabase Storage upload failed: ${formatted.message}`;
+        reportSyncFailure('Media upload failed', new Error(msg));
         return { success: false, error: msg };
       }
 
@@ -3263,12 +3446,27 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (shouldFallbackToDirectClient(err)) {
         const client = getSupabaseClient();
         if (client) {
+          const authCheck = await ensureDirectSupabaseSession(client);
+          if (!authCheck.ok) {
+            setSiteSettings(prevSettings);
+            reportSyncFailure('Settings sync failed', new Error(authCheck.reason));
+            return false;
+          }
           const dbPayload = buildDbSettingsPayload(updated);
           const { error: fullErr } = await client.from('site_settings').upsert(dbPayload, { onConflict: 'id' });
           if (!fullErr) {
             setIsCloudConnected(true);
             setLastSyncError(null);
             return true;
+          }
+          const isMissingCol =
+            fullErr.code === '42703' ||
+            fullErr.code === 'PGRST204' ||
+            /column|schema cache/i.test(fullErr.message || '');
+          if (!isMissingCol) {
+            setSiteSettings(prevSettings);
+            reportSyncFailure('Settings sync failed', formatClientDbError(fullErr, authCheck.email));
+            return false;
           }
           const { error: baseErr } = await client.from('site_settings').upsert(
             {
@@ -3285,11 +3483,11 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
           );
           if (!baseErr) {
             setIsCloudConnected(true);
-            setLastSyncError(null);
+            setLastSyncError('Core settings saved, but extended layout columns require running Master SQL Migration in Settings.');
             return true;
           }
           setSiteSettings(prevSettings);
-          reportSyncFailure('Settings sync failed', baseErr);
+          reportSyncFailure('Settings sync failed', formatClientDbError(baseErr, authCheck.email));
           return false;
         }
       }
@@ -3836,8 +4034,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         pushResult,
       };
     } catch (err: any) {
-      const msg = err?.message || 'Automatic schema update failed.';
-      reportSyncFailure('Auto schema update failed', err);
+      const isRouteMissing =
+        err instanceof ApiRequestError && (err.status === 404 || err.status === 502);
+      const msg = isRouteMissing
+        ? 'The /api/admin/auto-update-schema serverless endpoint returned 404 on this deployment. Deploy the latest repository (with /api/index.ts and vercel.json) to Vercel, OR click "Copy Master SQL Migration" below and run it once in your Supabase SQL Editor.'
+        : err?.message || 'Automatic schema update failed.';
+      reportSyncFailure('Auto schema update failed', new Error(msg));
       return {
         success: false,
         message: msg,
