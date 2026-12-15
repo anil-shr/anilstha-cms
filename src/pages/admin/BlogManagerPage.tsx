@@ -5,6 +5,7 @@ import { useRouter } from '../../lib/router';
 import type {
   BlogBlock,
   BlogCategory,
+  BlogDisplayOptions,
   BlogMediaItem,
   BlogPost,
   BlogPostStatus,
@@ -12,9 +13,11 @@ import type {
 } from '../../types/database';
 import {
   DEFAULT_BLOG_CATEGORIES,
+  DEFAULT_BLOG_DISPLAY_OPTIONS,
   calculateBlogMetrics,
   isBlogPostPubliclyLive,
   markdownToBlocks,
+  resolveBlogDisplayOptions,
   slugifyBlogText,
 } from '../../lib/blogContent';
 import { BlogBlockEditor } from '../../components/admin/BlogBlockEditor';
@@ -50,16 +53,41 @@ import {
   Save,
   Search,
   Send,
+  Sliders,
   Sparkles,
   Star,
   Tag,
   Trash2,
   Unlock,
+  User,
   X,
 } from 'lucide-react';
 
 type AdminCmsTab = 'articles' | 'taxonomy' | 'media' | 'comments';
 type ArticleFilterStatus = 'all' | 'published' | 'draft' | 'scheduled' | 'archived' | 'trash';
+type EditorSectionTab = 'compose' | 'publish' | 'media' | 'author' | 'seo';
+
+const DISPLAY_OPTION_CONTROLS: {
+  key: keyof BlogDisplayOptions;
+  label: string;
+  hint: string;
+  group: 'header' | 'layout';
+}[] = [
+  { key: 'show_read_time', label: 'Read Time', hint: 'Display estimated reading minutes', group: 'header' },
+  { key: 'show_published_date', label: 'Publication Date', hint: 'Show publish calendar date', group: 'header' },
+  { key: 'show_publish_time', label: 'Exact Publish Time', hint: 'Include hour & minute next to date', group: 'header' },
+  { key: 'show_updated_date', label: 'Updated Date', hint: 'Show last-updated timestamp when edited', group: 'header' },
+  { key: 'show_author', label: 'Writer / Author Byline', hint: 'Show writer name & avatar link', group: 'header' },
+  { key: 'show_excerpt', label: 'Subtitle / Deck', hint: 'Show deck/summary under headline', group: 'header' },
+  { key: 'show_views', label: 'Views Count', hint: 'Display public reader view counter', group: 'header' },
+  { key: 'show_cover_image', label: 'Hero Cover on Article', hint: 'Render featured cover inside article view', group: 'layout' },
+  { key: 'show_toc', label: 'Table of Contents', hint: 'Auto-generated heading navigation', group: 'layout' },
+  { key: 'show_tags', label: 'Topic Tags', hint: 'Show clickable #tag links below body', group: 'layout' },
+  { key: 'show_author_bio', label: 'Writer Bio Card', hint: 'Show author bio & archive link at bottom', group: 'layout' },
+  { key: 'show_related', label: 'Related & Prev/Next', hint: 'Show next/previous & suggested reads', group: 'layout' },
+  { key: 'show_share', label: 'Share Buttons', hint: 'Copy link, X, LinkedIn, native share', group: 'layout' },
+  { key: 'show_bookmark', label: 'Bookmark Button', hint: 'Allow readers to save article locally', group: 'layout' },
+];
 
 function getEffectiveStatus(post: BlogPost): BlogPostStatus {
   if (post.status) return post.status;
@@ -113,6 +141,7 @@ function createEmptyPost(nextSortOrder: number, authorName: string, defaultAvata
     social_title: '',
     social_description: '',
     comments_enabled: true,
+    display_options: { ...DEFAULT_BLOG_DISPLAY_OPTIONS },
     views_count: 0,
     previous_slugs: [],
   };
@@ -162,6 +191,9 @@ export const BlogManagerPage: React.FC = () => {
   const [formData, setFormData] = useState<BlogPost>(() =>
     createEmptyPost((blogPosts?.length || 0) + 1, profile.name, profile.profile_image_url)
   );
+  const [editorSection, setEditorSection] = useState<EditorSectionTab>('compose');
+  const [readTimeCustom, setReadTimeCustom] = useState(false);
+  const [slugCopied, setSlugCopied] = useState(false);
   const [tagsInput, setTagsInput] = useState('');
   const [slugLocked, setSlugLocked] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
@@ -227,6 +259,9 @@ export const BlogManagerPage: React.FC = () => {
     if (loadedKeyRef.current === loadKey) return;
 
     setFeedback(null);
+    setEditorSection('compose');
+    setReadTimeCustom(false);
+
     if (isCreating) {
       const fresh = createEmptyPost((blogPosts?.length || 0) + 1, profile.name, profile.profile_image_url);
       setFormData(fresh);
@@ -259,6 +294,7 @@ export const BlogManagerPage: React.FC = () => {
           published_at: found.published_at || found.created_at || new Date().toISOString(),
           scheduled_at: found.scheduled_at || '',
           comments_enabled: found.comments_enabled !== false,
+          display_options: resolveBlogDisplayOptions(found),
           author_bio:
             found.author_bio ||
             'Multidisciplinary graphic designer and UI/UX specialist focused on visual systems and craft.',
@@ -339,7 +375,7 @@ export const BlogManagerPage: React.FC = () => {
       content_blocks: next.blocks,
       editor_mode: next.editorMode,
       word_count: metrics.wordCount,
-      reading_time: metrics.readingTime,
+      reading_time: readTimeCustom ? prev.reading_time : metrics.readingTime,
     }));
   };
 
@@ -564,30 +600,90 @@ export const BlogManagerPage: React.FC = () => {
     const seoDescDisplay =
       formData.seo_description || formData.excerpt || 'Concise summary displayed in search results and link previews.';
     const cleanSlugPreview = slugifyBlogText(formData.slug || formData.title || 'article-slug');
+    const resolvedDisplay = resolveBlogDisplayOptions(formData);
+    const computedMetrics = calculateBlogMetrics(
+      formData.content,
+      formData.editor_mode === 'visual' ? formData.content_blocks : undefined
+    );
+
+    const updateDisplayOption = (key: keyof BlogDisplayOptions, value: boolean) => {
+      updateForm((prev) => ({
+        ...prev,
+        display_options: {
+          ...resolveBlogDisplayOptions(prev),
+          [key]: value,
+        },
+      }));
+    };
+
+    const applyDisplayPreset = (preset: 'full' | 'minimal') => {
+      updateForm((prev) => ({
+        ...prev,
+        display_options:
+          preset === 'full'
+            ? { ...DEFAULT_BLOG_DISPLAY_OPTIONS, show_publish_time: true }
+            : {
+                show_read_time: false,
+                show_published_date: true,
+                show_publish_time: false,
+                show_updated_date: false,
+                show_author: true,
+                show_author_bio: false,
+                show_views: false,
+                show_toc: false,
+                show_tags: false,
+                show_share: false,
+                show_bookmark: false,
+                show_excerpt: false,
+                show_cover_image: true,
+                show_related: false,
+              },
+      }));
+    };
 
     return (
       <AdminLayout
-        title={isCreating ? 'New Blog Article' : 'Edit Blog Article'}
+        title={isCreating ? 'New Article' : 'Edit Article'}
         actionButton={
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => handleGuardedNavigate('/admin/blog')}
-              className="px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-white/10 rounded-xl hover:bg-slate-200 dark:hover:bg-white/15 inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[38px] px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-white/10 rounded-xl hover:bg-slate-200 dark:hover:bg-white/15 inline-flex items-center gap-1.5 cursor-pointer"
+              title="Back to All Posts"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">All Posts</span>
+              <span className="hidden sm:inline">Posts</span>
             </button>
 
             {!isCreating && (
               <button
                 type="button"
+                onClick={async () => {
+                  const dup = await duplicateBlogPost(formData.id);
+                  if (dup) {
+                    loadedKeyRef.current = '';
+                    navigate(`/admin/blog/${dup.id}`);
+                  }
+                }}
+                className="hidden md:inline-flex min-h-[38px] px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-white/10 rounded-xl hover:bg-slate-200 dark:hover:bg-white/15 items-center gap-1.5 cursor-pointer"
+                title="Duplicate Article"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>Duplicate</span>
+              </button>
+            )}
+
+            {!isCreating && (
+              <button
+                type="button"
                 onClick={() => setRevisionsOpen(true)}
-                className="px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-white/10 rounded-xl hover:bg-slate-200 dark:hover:bg-white/15 inline-flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[38px] px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-white/10 rounded-xl hover:bg-slate-200 dark:hover:bg-white/15 inline-flex items-center gap-1.5 cursor-pointer"
+                title="Revision History"
               >
                 <History className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400" />
                 <span className="hidden md:inline">Revisions</span>
-                <span className="text-[11px] font-mono opacity-75">({currentRevisions.length})</span>
+                <span className="text-[11px] font-mono tabular-nums opacity-75">({currentRevisions.length})</span>
               </button>
             )}
 
@@ -596,7 +692,7 @@ export const BlogManagerPage: React.FC = () => {
                 href={`/blog/${cleanSlugPreview}?preview=1`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-white/10 rounded-xl hover:bg-slate-200 dark:hover:bg-white/15"
+                className="hidden sm:inline-flex min-h-[38px] items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-white/10 rounded-xl hover:bg-slate-200 dark:hover:bg-white/15"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
                 <span>Preview</span>
@@ -607,17 +703,17 @@ export const BlogManagerPage: React.FC = () => {
               type="button"
               disabled={saving}
               onClick={() => commitSaveArticle({ overrideStatus: 'draft', createRevision: true })}
-              className="px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/15 rounded-xl inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="hidden lg:inline-flex min-h-[38px] px-3 py-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/15 rounded-xl items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <Save className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Save Draft</span>
+              <span>Save Draft</span>
             </button>
 
             <button
               type="button"
               disabled={saving}
               onClick={() => setPublishModalOpen(true)}
-              className="px-4 py-2 text-xs font-bold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 rounded-xl shadow-md shadow-blue-600/25 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="hidden lg:inline-flex min-h-[38px] px-4 py-1.5 text-xs font-bold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 rounded-xl shadow-md shadow-blue-600/25 items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               {saving ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
               <span>
@@ -631,7 +727,7 @@ export const BlogManagerPage: React.FC = () => {
           </div>
         }
       >
-        <div className="space-y-6 max-w-6xl text-left">
+        <div className="space-y-4 sm:space-y-5 max-w-6xl text-left pb-20 lg:pb-6">
           {/* Autosave Recovery Banner */}
           {pendingAutosave && (
             <div className="p-3.5 rounded-xl border border-amber-300 dark:border-amber-700/60 bg-amber-50 dark:bg-amber-950/40 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-900 dark:text-amber-200">
@@ -645,12 +741,15 @@ export const BlogManagerPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => {
-                    setFormData(pendingAutosave);
+                    setFormData({
+                      ...pendingAutosave,
+                      display_options: resolveBlogDisplayOptions(pendingAutosave),
+                    });
                     setTagsInput((pendingAutosave.tags || []).join(', '));
                     setPendingAutosave(null);
                     setIsDirty(true);
                   }}
-                  className="px-3 py-1.5 rounded-lg bg-amber-600 text-white font-bold cursor-pointer hover:bg-amber-500"
+                  className="min-h-[36px] px-3 py-1.5 rounded-lg bg-amber-600 text-white font-bold cursor-pointer hover:bg-amber-500"
                 >
                   Restore Draft
                 </button>
@@ -664,7 +763,7 @@ export const BlogManagerPage: React.FC = () => {
                     } catch {}
                     setPendingAutosave(null);
                   }}
-                  className="px-3 py-1.5 rounded-lg border border-amber-400/50 font-semibold cursor-pointer"
+                  className="min-h-[36px] px-3 py-1.5 rounded-lg border border-amber-400/50 font-semibold cursor-pointer"
                 >
                   Discard
                 </button>
@@ -689,109 +788,350 @@ export const BlogManagerPage: React.FC = () => {
             </div>
           )}
 
-          {/* Core Article Metadata & Taxonomy */}
-          <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 space-y-5 shadow-xs">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-1.5 md:col-span-2">
-                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                  Article Title *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={formData.title}
-                  onChange={(e) => handleTitleChange(e.target.value)}
-                  placeholder="e.g., Designing Resilient Brand Systems Across Print & Digital"
-                  className="w-full px-3.5 py-2.5 text-base font-bold bg-slate-50 dark:bg-[#121214] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none"
-                />
-              </div>
-
-              <div className="space-y-1.5 md:col-span-2">
-                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                  Subtitle / Deck (Optional)
-                </label>
-                <input
-                  type="text"
-                  value={formData.subtitle || ''}
-                  onChange={(e) => updateForm((prev) => ({ ...prev, subtitle: e.target.value }))}
-                  placeholder="A concise supporting statement shown directly under the headline"
-                  className="w-full px-3.5 py-2 text-sm bg-slate-50 dark:bg-[#121214] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                    URL Slug
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setSlugLocked((v) => !v)}
-                    className="text-[11px] font-semibold text-blue-600 dark:text-sky-400 inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    {slugLocked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
-                    <span>{slugLocked ? 'Locked' : 'Auto-sync'}</span>
-                  </button>
-                </div>
-                <input
-                  type="text"
-                  value={formData.slug}
-                  onChange={(e) => {
-                    setSlugLocked(true);
-                    updateForm((prev) => ({ ...prev, slug: e.target.value }));
-                  }}
-                  placeholder="resilient-brand-systems"
-                  className="w-full px-3.5 py-2 text-xs font-mono bg-slate-50 dark:bg-[#121214] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none"
-                />
-                {(formData.previous_slugs || []).length > 0 && (
-                  <p className="text-[11px] text-slate-500 font-mono truncate">
-                    Auto-redirects from: {(formData.previous_slugs || []).join(', ')}
-                  </p>
-                )}
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                  Category
-                </label>
-                <select
-                  value={formData.category}
-                  onChange={(e) => {
-                    const catName = e.target.value;
-                    const foundCat = availableCategories.find((c) => c.name === catName);
-                    updateForm((prev) => ({
-                      ...prev,
-                      category: catName,
-                      category_slug: foundCat?.slug || slugifyBlogText(catName),
-                    }));
-                  }}
-                  className="w-full px-3.5 py-2 text-xs bg-slate-50 dark:bg-[#121214] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none"
+          {/* Horizontal Scrollable Section Tabs + Live Status Summary */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slate-200 dark:border-white/10 pb-3">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+              {(
+                [
+                  { id: 'compose', label: 'Compose', Icon: Edit3 },
+                  { id: 'publish', label: 'Publish & Options', Icon: Sliders },
+                  { id: 'media', label: 'Media & Cover', Icon: ImageIcon },
+                  { id: 'author', label: 'Author & History', Icon: User },
+                  { id: 'seo', label: 'SEO & Social', Icon: Globe },
+                ] as { id: EditorSectionTab; label: string; Icon: React.FC<{ className?: string }> }[]
+              ).map(({ id, label, Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setEditorSection(id)}
+                  className={`shrink-0 min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                    editorSection === id
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'bg-white dark:bg-[#1e1e1e] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-white/10 hover:border-blue-500/40'
+                  }`}
                 >
-                  {availableCategories.map((c) => (
-                    <option key={c.id || c.name} value={c.name}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span>{label}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center gap-2 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
+              <span className="capitalize font-semibold text-slate-800 dark:text-slate-200">{currentStatus}</span>
+              <span>·</span>
+              <span>{computedMetrics.wordCount} words</span>
+              <span>·</span>
+              <span>{formData.reading_time || computedMetrics.readingTime} min read</span>
+              {autosaveStatus && (
+                <>
+                  <span className="hidden md:inline">·</span>
+                  <span className="hidden md:inline truncate max-w-[160px]">{autosaveStatus}</span>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* SECTION 1: COMPOSE (HEADLINE, SUMMARY, SLUG & CONTENT BLOCKS) */}
+          {editorSection === 'compose' && (
+            <div className="space-y-5">
+              <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-6 space-y-4 shadow-xs">
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                    Article Title *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={formData.title}
+                    onChange={(e) => handleTitleChange(e.target.value)}
+                    placeholder="e.g., Designing Resilient Brand Systems Across Print & Digital"
+                    className="w-full min-h-[44px] px-3.5 py-2.5 text-base font-bold bg-slate-50 dark:bg-[#121214] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                      Subtitle / Deck (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={formData.subtitle || ''}
+                      onChange={(e) => updateForm((prev) => ({ ...prev, subtitle: e.target.value }))}
+                      placeholder="Concise statement under the headline"
+                      className="w-full min-h-[42px] px-3.5 py-2 text-sm bg-slate-50 dark:bg-[#121214] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                        URL Slug
+                      </label>
+                      <div className="flex items-center gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(`https://www.anilshrestha11.com.np/blog/${cleanSlugPreview}`);
+                            setSlugCopied(true);
+                            setTimeout(() => setSlugCopied(false), 1500);
+                          }}
+                          className="text-[11px] font-semibold text-slate-500 hover:text-blue-600 dark:hover:text-sky-400 inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          {slugCopied ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+                          <span>{slugCopied ? 'Copied' : 'Copy URL'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSlugLocked((v) => !v)}
+                          className="text-[11px] font-semibold text-blue-600 dark:text-sky-400 inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          {slugLocked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
+                          <span>{slugLocked ? 'Locked' : 'Auto-sync'}</span>
+                        </button>
+                      </div>
+                    </div>
+                    <input
+                      type="text"
+                      value={formData.slug}
+                      onChange={(e) => {
+                        setSlugLocked(true);
+                        updateForm((prev) => ({ ...prev, slug: e.target.value }));
+                      }}
+                      placeholder="resilient-brand-systems"
+                      className="w-full min-h-[42px] px-3.5 py-2 text-xs font-mono bg-slate-50 dark:bg-[#121214] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none"
+                    />
+                    {(formData.previous_slugs || []).length > 0 && (
+                      <p className="text-[11px] text-slate-500 font-mono truncate">
+                        Redirects from: {(formData.previous_slugs || []).join(', ')}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                      Short Summary / Excerpt
+                    </label>
+                    <span className="text-[11px] font-mono tabular-nums text-slate-400">
+                      {(formData.excerpt || '').length} chars
+                    </span>
+                  </div>
+                  <textarea
+                    rows={2}
+                    value={formData.excerpt}
+                    onChange={(e) => updateForm((prev) => ({ ...prev, excerpt: e.target.value }))}
+                    placeholder="Concise summary displayed on blog cards, RSS feeds, and search snippets..."
+                    className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-[#121214] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none"
+                  />
+                </div>
               </div>
 
-              <div className="space-y-1.5 md:col-span-2">
-                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                  Tags (Comma-separated or click quick tags)
-                </label>
-                <input
-                  type="text"
-                  value={tagsInput}
-                  onChange={(e) => {
-                    setTagsInput(e.target.value);
-                    setIsDirty(true);
-                  }}
-                  placeholder="Figma, Pre-Press, Typography, Branding"
-                  className="w-full px-3.5 py-2 text-xs bg-slate-50 dark:bg-[#121214] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none"
-                />
+              {/* Visual Block + Markdown Editor */}
+              <BlogBlockEditor
+                markdown={formData.content}
+                blocks={formData.content_blocks || []}
+                editorMode={formData.editor_mode || 'visual'}
+                autosaveLabel={autosaveStatus}
+                onChange={handleEditorContentChange}
+                onSaveShortcut={() => commitSaveArticle({ createRevision: true })}
+              />
+            </div>
+          )}
+
+          {/* SECTION 2: PUBLISH, TAXONOMY, TIME & PER-ARTICLE DISPLAY TOGGLES */}
+          {editorSection === 'publish' && (
+            <div className="space-y-5">
+              {/* Workflow, Publication Date & Time, Read Time & Taxonomy */}
+              <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-6 space-y-5 shadow-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                      Workflow Status
+                    </label>
+                    <select
+                      value={currentStatus}
+                      onChange={(e) => {
+                        const st = e.target.value as BlogPostStatus;
+                        updateForm((prev) => ({
+                          ...prev,
+                          status: st,
+                          published: st === 'published',
+                        }));
+                      }}
+                      className="w-full min-h-[42px] px-3 py-2 text-xs bg-slate-50 dark:bg-[#121214] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl"
+                    >
+                      <option value="draft">Draft</option>
+                      <option value="published">Published (Live)</option>
+                      <option value="scheduled">Scheduled</option>
+                      <option value="archived">Archived</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                        Publication Date &amp; Time
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateForm((prev) => ({ ...prev, published_at: new Date().toISOString() }))
+                        }
+                        className="text-[11px] font-semibold text-blue-600 dark:text-sky-400 cursor-pointer"
+                      >
+                        Set Now
+                      </button>
+                    </div>
+                    <input
+                      type="datetime-local"
+                      value={toDatetimeLocalValue(formData.published_at)}
+                      onChange={(e) =>
+                        updateForm((prev) => ({
+                          ...prev,
+                          published_at: e.target.value ? new Date(e.target.value).toISOString() : undefined,
+                        }))
+                      }
+                      className="w-full min-h-[42px] px-3 py-2 text-xs font-mono bg-slate-50 dark:bg-[#121214] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                        Read Time (min)
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReadTimeCustom(false);
+                          updateForm((prev) => ({
+                            ...prev,
+                            reading_time: computedMetrics.readingTime,
+                          }));
+                        }}
+                        className="text-[11px] font-semibold text-blue-600 dark:text-sky-400 cursor-pointer"
+                      >
+                        Auto (~{computedMetrics.readingTime}m)
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        min={1}
+                        max={120}
+                        value={formData.reading_time || 1}
+                        onChange={(e) => {
+                          setReadTimeCustom(true);
+                          updateForm((prev) => ({
+                            ...prev,
+                            reading_time: Math.max(1, Number(e.target.value) || 1),
+                          }));
+                        }}
+                        className="w-full min-h-[42px] px-3 py-2 text-xs font-mono tabular-nums bg-slate-50 dark:bg-[#121214] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl"
+                      />
+                      <span className="text-[11px] font-mono text-slate-400 shrink-0">
+                        {readTimeCustom ? 'Custom' : 'Auto'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {currentStatus === 'scheduled' && (
+                  <div className="p-3.5 rounded-xl border border-indigo-200 dark:border-indigo-800/40 bg-indigo-50/70 dark:bg-indigo-950/25 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="text-[11px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300 inline-flex items-center gap-1.5">
+                        <CalendarClock className="w-3.5 h-3.5" />
+                        Scheduled Go-Live Date &amp; Time
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateForm((prev) => ({
+                              ...prev,
+                              scheduled_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+                            }))
+                          }
+                          className="px-2.5 py-1 rounded-lg bg-white dark:bg-[#16161a] border border-indigo-200 dark:border-indigo-700/40 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 cursor-pointer"
+                        >
+                          +1 Hour
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const d = new Date();
+                            d.setDate(d.getDate() + 1);
+                            d.setHours(9, 0, 0, 0);
+                            updateForm((prev) => ({ ...prev, scheduled_at: d.toISOString() }));
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-white dark:bg-[#16161a] border border-indigo-200 dark:border-indigo-700/40 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 cursor-pointer"
+                        >
+                          Tomorrow 9:00 AM
+                        </button>
+                      </div>
+                    </div>
+                    <input
+                      type="datetime-local"
+                      value={toDatetimeLocalValue(formData.scheduled_at)}
+                      onChange={(e) =>
+                        updateForm((prev) => ({
+                          ...prev,
+                          scheduled_at: e.target.value ? new Date(e.target.value).toISOString() : '',
+                        }))
+                      }
+                      className="w-full min-h-[42px] px-3 py-2 text-xs font-mono bg-white dark:bg-[#121214] text-slate-900 dark:text-white border border-indigo-300 dark:border-indigo-700/50 rounded-xl"
+                    />
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-100 dark:border-white/10">
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                      Category
+                    </label>
+                    <select
+                      value={formData.category}
+                      onChange={(e) => {
+                        const catName = e.target.value;
+                        const foundCat = availableCategories.find((c) => c.name === catName);
+                        updateForm((prev) => ({
+                          ...prev,
+                          category: catName,
+                          category_slug: foundCat?.slug || slugifyBlogText(catName),
+                        }));
+                      }}
+                      className="w-full min-h-[42px] px-3.5 py-2 text-xs bg-slate-50 dark:bg-[#121214] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none"
+                    >
+                      {availableCategories.map((c) => (
+                        <option key={c.id || c.name} value={c.name}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                      Tags (Comma-separated)
+                    </label>
+                    <input
+                      type="text"
+                      value={tagsInput}
+                      onChange={(e) => {
+                        setTagsInput(e.target.value);
+                        setIsDirty(true);
+                      }}
+                      placeholder="Figma, Pre-Press, Typography, Branding"
+                      className="w-full min-h-[42px] px-3.5 py-2 text-xs bg-slate-50 dark:bg-[#121214] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
                 {blogTags.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {blogTags.slice(0, 14).map((t) => {
+                  <div className="flex flex-wrap gap-1.5">
+                    {blogTags.slice(0, 16).map((t) => {
                       const active = tagsInput
                         .split(',')
                         .map((x) => x.trim().toLowerCase())
@@ -801,7 +1141,7 @@ export const BlogManagerPage: React.FC = () => {
                           key={t.id}
                           type="button"
                           onClick={() => handleToggleTagChip(t.name)}
-                          className={`px-2 py-0.5 rounded-lg text-[11px] font-mono border cursor-pointer transition-colors ${
+                          className={`min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-mono border cursor-pointer transition-colors ${
                             active
                               ? 'bg-blue-600 text-white border-blue-600'
                               : 'bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-white/10 hover:border-blue-400'
@@ -813,312 +1153,339 @@ export const BlogManagerPage: React.FC = () => {
                     })}
                   </div>
                 )}
-              </div>
 
-              <div className="space-y-1.5 md:col-span-2">
-                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                  Short Summary / Excerpt
-                </label>
-                <textarea
-                  rows={2}
-                  value={formData.excerpt}
-                  onChange={(e) => updateForm((prev) => ({ ...prev, excerpt: e.target.value }))}
-                  placeholder="Concise summary displayed on blog cards, RSS feeds, and search snippets..."
-                  className="w-full px-3.5 py-2 text-xs bg-slate-50 dark:bg-[#121214] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none"
-                />
-              </div>
-
-              {/* Workflow Status & Dates */}
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 md:col-span-2 pt-2 border-t border-slate-100 dark:border-white/10">
-                <div className="space-y-1.5">
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                    Workflow Status
-                  </label>
-                  <select
-                    value={currentStatus}
-                    onChange={(e) => {
-                      const st = e.target.value as BlogPostStatus;
-                      updateForm((prev) => ({
-                        ...prev,
-                        status: st,
-                        published: st === 'published',
-                      }));
-                    }}
-                    className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-[#121214] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl"
-                  >
-                    <option value="draft">Draft</option>
-                    <option value="published">Published (Live)</option>
-                    <option value="scheduled">Scheduled</option>
-                    <option value="archived">Archived</option>
-                  </select>
-                </div>
-
-                {currentStatus === 'scheduled' ? (
-                  <div className="space-y-1.5">
-                    <label className="text-[11px] font-bold uppercase tracking-wider text-blue-600 dark:text-sky-400">
-                      Publish At (Schedule)
-                    </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100 dark:border-white/10">
+                  <label className="min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#121214] flex items-center justify-between gap-3 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer">
+                    <span>Featured Article Spotlight</span>
                     <input
-                      type="datetime-local"
-                      value={toDatetimeLocalValue(formData.scheduled_at)}
-                      onChange={(e) =>
-                        updateForm((prev) => ({
-                          ...prev,
-                          scheduled_at: e.target.value ? new Date(e.target.value).toISOString() : '',
-                        }))
-                      }
-                      className="w-full px-2.5 py-2 text-xs bg-slate-50 dark:bg-[#121214] text-slate-900 dark:text-white border border-blue-400/60 rounded-xl"
+                      type="checkbox"
+                      checked={Boolean(formData.featured)}
+                      onChange={(e) => updateForm((prev) => ({ ...prev, featured: e.target.checked }))}
+                      className="w-4 h-4 accent-amber-500 rounded"
                     />
-                  </div>
-                ) : (
-                  <div className="space-y-1.5">
-                    <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                      Publication Date
-                    </label>
+                  </label>
+                  <label className="min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#121214] flex items-center justify-between gap-3 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer">
+                    <span>Enable Reader Comments</span>
                     <input
-                      type="date"
-                      value={(formData.published_at || '').split('T')[0]}
-                      onChange={(e) =>
-                        updateForm((prev) => ({
-                          ...prev,
-                          published_at: e.target.value ? new Date(e.target.value).toISOString() : undefined,
-                        }))
-                      }
-                      className="w-full px-2.5 py-2 text-xs bg-slate-50 dark:bg-[#121214] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl"
+                      type="checkbox"
+                      checked={formData.comments_enabled !== false}
+                      onChange={(e) => updateForm((prev) => ({ ...prev, comments_enabled: e.target.checked }))}
+                      className="w-4 h-4 accent-blue-600 rounded"
                     />
-                  </div>
-                )}
-
-                <div className="space-y-1.5">
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                    Read Time (min)
                   </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={120}
-                    value={formData.reading_time || 1}
-                    onChange={(e) =>
-                      updateForm((prev) => ({ ...prev, reading_time: Math.max(1, Number(e.target.value) || 1) }))
-                    }
-                    className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-[#121214] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                    Author Name
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.author_name}
-                    onChange={(e) =>
-                      updateForm((prev) => ({
-                        ...prev,
-                        author_name: e.target.value,
-                        author_slug: slugifyBlogText(e.target.value, 'author'),
-                      }))
-                    }
-                    className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-[#121214] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl"
-                  />
                 </div>
               </div>
 
-              <div className="md:col-span-2 flex flex-wrap gap-6 pt-1">
-                <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(formData.featured)}
-                    onChange={(e) => updateForm((prev) => ({ ...prev, featured: e.target.checked }))}
-                    className="w-4 h-4 accent-amber-500 rounded"
-                  />
-                  Featured Article Spotlight
-                </label>
-                <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={formData.comments_enabled !== false}
-                    onChange={(e) => updateForm((prev) => ({ ...prev, comments_enabled: e.target.checked }))}
-                    className="w-4 h-4 accent-blue-600 rounded"
-                  />
-                  Enable Reader Comments
-                </label>
-              </div>
-            </div>
-          </div>
-
-          {/* Cover Image, Focal Point & Credits */}
-          <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 space-y-4 shadow-xs">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
-                  Featured Cover Media &amp; Focal Point
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Choose from the reusable Blog Media Library or upload JPG, PNG, WebP, GIF, or sanitized SVG.
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setMediaTarget('cover')}
-                  className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <ImageIcon className="w-3.5 h-3.5" />
-                  <span>{formData.cover_image_url ? 'Replace Cover' : 'Choose Cover Image'}</span>
-                </button>
-                {formData.cover_image_url && (
-                  <button
-                    type="button"
-                    onClick={() => updateForm((prev) => ({ ...prev, cover_image_url: '' }))}
-                    className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-white/10 text-xs font-semibold text-rose-500 cursor-pointer"
-                  >
-                    Remove
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-              <div className="lg:col-span-5">
-                {formData.cover_image_url ? (
-                  <div className="space-y-2">
-                    <div
-                      onClick={handleCoverFocalClick}
-                      title="Click anywhere on cover to set crop focal point"
-                      className="relative aspect-[16/9] rounded-xl overflow-hidden border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-black/40 cursor-crosshair select-none"
-                    >
-                      <img
-                        src={formData.cover_image_url}
-                        alt={formData.alt_text || formData.title || 'Cover preview'}
-                        referrerPolicy="no-referrer"
-                        style={{ objectPosition: formData.cover_focal_point || '50% 50%' }}
-                        className="w-full h-full object-cover"
-                      />
-                      <span
-                        style={{ left: `${focalX}%`, top: `${focalY}%` }}
-                        className="absolute -translate-x-1/2 -translate-y-1/2 w-5 h-5 rounded-full border-2 border-white bg-blue-600/80 shadow-md pointer-events-none"
-                      />
-                    </div>
-                    <p className="text-[11px] font-mono text-slate-500 flex items-center gap-1.5">
-                      <Crosshair className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400" />
-                      Focal Point: {formData.cover_focal_point || '50% 50%'} (click image to reposition)
+              {/* Per-Article Reader Visibility Controls */}
+              <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-6 space-y-4 shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+                      Per-Article Public Display Controls
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Enable or hide metadata and page sections individually for this article.
                     </p>
                   </div>
-                ) : (
-                  <div
-                    onClick={() => setMediaTarget('cover')}
-                    className="aspect-[16/9] rounded-xl border border-dashed border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-[#121214] flex flex-col items-center justify-center gap-2 text-slate-500 cursor-pointer hover:border-blue-500 transition-colors"
-                  >
-                    <ImageIcon className="w-6 h-6 text-blue-600 dark:text-sky-400" />
-                    <span className="text-xs font-semibold">Select or upload featured image</span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => applyDisplayPreset('full')}
+                      className="min-h-[36px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 hover:border-blue-500 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+                    >
+                      Full Editorial
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => applyDisplayPreset('minimal')}
+                      className="min-h-[36px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 hover:border-blue-500 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+                    >
+                      Minimal Clean
+                    </button>
                   </div>
-                )}
-              </div>
+                </div>
 
-              <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1 sm:col-span-2">
-                  <label className="text-[11px] font-semibold uppercase text-slate-500">Cover Image URL</label>
-                  <input
-                    type="text"
-                    value={formData.cover_image_url || ''}
-                    onChange={(e) => updateForm((prev) => ({ ...prev, cover_image_url: e.target.value }))}
-                    placeholder="https://..."
-                    className="w-full px-3 py-2 text-xs font-mono bg-slate-50 dark:bg-[#121214] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl"
-                  />
-                </div>
-                <div className="space-y-1 sm:col-span-2">
-                  <label className="text-[11px] font-semibold uppercase text-slate-500">Alt Text (Accessibility &amp; SEO)</label>
-                  <input
-                    type="text"
-                    value={formData.alt_text || ''}
-                    onChange={(e) => updateForm((prev) => ({ ...prev, alt_text: e.target.value }))}
-                    placeholder="Describe the cover image clearly"
-                    className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-[#121214] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[11px] font-semibold uppercase text-slate-500">Image Caption</label>
-                  <input
-                    type="text"
-                    value={formData.cover_image_caption || ''}
-                    onChange={(e) => updateForm((prev) => ({ ...prev, cover_image_caption: e.target.value }))}
-                    placeholder="Optional caption below hero image"
-                    className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-[#121214] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[11px] font-semibold uppercase text-slate-500">Photo / Art Credit</label>
-                  <input
-                    type="text"
-                    value={formData.cover_image_credit || ''}
-                    onChange={(e) => updateForm((prev) => ({ ...prev, cover_image_credit: e.target.value }))}
-                    placeholder="e.g., Photo by Anil Shrestha"
-                    className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-[#121214] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl"
-                  />
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {DISPLAY_OPTION_CONTROLS.map(({ key, label, hint }) => {
+                    const enabled = resolvedDisplay[key] !== false;
+                    return (
+                      <label
+                        key={key}
+                        className={`min-h-[52px] px-3.5 py-2.5 rounded-xl border flex items-center justify-between gap-3 cursor-pointer transition-colors ${
+                          enabled
+                            ? 'border-blue-500/30 bg-blue-50/40 dark:bg-blue-950/20'
+                            : 'border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#121214] opacity-75'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-slate-900 dark:text-white">{label}</p>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{hint}</p>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={enabled}
+                          onChange={(e) => updateDisplayOption(key, e.target.checked)}
+                          className="w-4 h-4 accent-blue-600 rounded shrink-0"
+                        />
+                      </label>
+                    );
+                  })}
                 </div>
               </div>
             </div>
-          </div>
+          )}
 
-          {/* Visual Block + Markdown Editor */}
-          <BlogBlockEditor
-            markdown={formData.content}
-            blocks={formData.content_blocks || []}
-            editorMode={formData.editor_mode || 'visual'}
-            autosaveLabel={autosaveStatus}
-            onChange={handleEditorContentChange}
-            onSaveShortcut={() => commitSaveArticle({ createRevision: true })}
-          />
+          {/* SECTION 3: COVER IMAGE, FOCAL POINT & CREDITS */}
+          {editorSection === 'media' && (
+            <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-6 space-y-4 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+                    Featured Cover Media &amp; Focal Point
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Choose from the reusable Media Library or upload JPG, PNG, WebP, GIF, or SVG.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setMediaTarget('cover')}
+                    className="min-h-[40px] px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <ImageIcon className="w-3.5 h-3.5" />
+                    <span>{formData.cover_image_url ? 'Replace Cover' : 'Choose Cover Image'}</span>
+                  </button>
+                  {formData.cover_image_url && (
+                    <button
+                      type="button"
+                      onClick={() => updateForm((prev) => ({ ...prev, cover_image_url: '' }))}
+                      className="min-h-[40px] px-3 py-2 rounded-xl bg-slate-100 dark:bg-white/10 text-xs font-semibold text-rose-500 cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+              </div>
 
-          {/* Author Bio, SEO, Canonical & OpenGraph Panel */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 space-y-4 shadow-xs">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
-                Author Profile Override
-              </h3>
-              <div className="space-y-3">
-                <div className="flex items-center gap-3">
-                  {formData.author_avatar_url ? (
-                    <img
-                      src={formData.author_avatar_url}
-                      alt={formData.author_name}
-                      referrerPolicy="no-referrer"
-                      className="w-12 h-12 rounded-full object-cover border border-slate-200 dark:border-white/10 shrink-0"
-                    />
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                <div className="lg:col-span-5">
+                  {formData.cover_image_url ? (
+                    <div className="space-y-2">
+                      <div
+                        onClick={handleCoverFocalClick}
+                        title="Click anywhere on cover to set crop focal point"
+                        className="relative aspect-[16/9] rounded-xl overflow-hidden border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-black/40 cursor-crosshair select-none"
+                      >
+                        <img
+                          src={formData.cover_image_url}
+                          alt={formData.alt_text || formData.title || 'Cover preview'}
+                          referrerPolicy="no-referrer"
+                          style={{ objectPosition: formData.cover_focal_point || '50% 50%' }}
+                          className="w-full h-full object-cover"
+                        />
+                        <span
+                          style={{ left: `${focalX}%`, top: `${focalY}%` }}
+                          className="absolute -translate-x-1/2 -translate-y-1/2 w-5 h-5 rounded-full border-2 border-white bg-blue-600/80 shadow-md pointer-events-none"
+                        />
+                      </div>
+                      <p className="text-[11px] font-mono tabular-nums text-slate-500 flex items-center gap-1.5">
+                        <Crosshair className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400" />
+                        Focal Point: {formData.cover_focal_point || '50% 50%'} (tap image to reposition)
+                      </p>
+                    </div>
                   ) : (
-                    <div className="w-12 h-12 rounded-full bg-blue-600/10 text-blue-600 dark:text-sky-400 flex items-center justify-center font-bold text-sm shrink-0">
-                      {(formData.author_name || 'AS').slice(0, 2).toUpperCase()}
+                    <div
+                      onClick={() => setMediaTarget('cover')}
+                      className="aspect-[16/9] rounded-xl border border-dashed border-slate-300 dark:border-white/15 bg-slate-50 dark:bg-[#121214] flex flex-col items-center justify-center gap-2 text-slate-500 cursor-pointer hover:border-blue-500 transition-colors"
+                    >
+                      <ImageIcon className="w-6 h-6 text-blue-600 dark:text-sky-400" />
+                      <span className="text-xs font-semibold">Select or upload featured image</span>
                     </div>
                   )}
-                  <div className="flex-1 flex flex-wrap gap-2">
+                </div>
+
+                <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1 sm:col-span-2">
+                    <label className="text-[11px] font-semibold uppercase text-slate-500">Cover Image URL</label>
+                    <input
+                      type="text"
+                      value={formData.cover_image_url || ''}
+                      onChange={(e) => updateForm((prev) => ({ ...prev, cover_image_url: e.target.value }))}
+                      placeholder="https://..."
+                      className="w-full min-h-[40px] px-3 py-2 text-xs font-mono bg-slate-50 dark:bg-[#121214] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl"
+                    />
+                  </div>
+                  <div className="space-y-1 sm:col-span-2">
+                    <label className="text-[11px] font-semibold uppercase text-slate-500">Alt Text (Accessibility &amp; SEO)</label>
+                    <input
+                      type="text"
+                      value={formData.alt_text || ''}
+                      onChange={(e) => updateForm((prev) => ({ ...prev, alt_text: e.target.value }))}
+                      placeholder="Describe the cover image clearly"
+                      className="w-full min-h-[40px] px-3 py-2 text-xs bg-slate-50 dark:bg-[#121214] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-semibold uppercase text-slate-500">Image Caption</label>
+                    <input
+                      type="text"
+                      value={formData.cover_image_caption || ''}
+                      onChange={(e) => updateForm((prev) => ({ ...prev, cover_image_caption: e.target.value }))}
+                      placeholder="Optional caption below hero image"
+                      className="w-full min-h-[40px] px-3 py-2 text-xs bg-slate-50 dark:bg-[#121214] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-semibold uppercase text-slate-500">Photo / Art Credit</label>
+                    <input
+                      type="text"
+                      value={formData.cover_image_credit || ''}
+                      onChange={(e) => updateForm((prev) => ({ ...prev, cover_image_credit: e.target.value }))}
+                      placeholder="e.g., Photo by Anil Shrestha"
+                      className="w-full min-h-[40px] px-3 py-2 text-xs bg-slate-50 dark:bg-[#121214] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* SECTION 4: WRITER / AUTHOR & REVISION HISTORY */}
+          {editorSection === 'author' && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-6 space-y-4 shadow-xs">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+                  Writer &amp; Byline Override
+                </h3>
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center gap-3">
+                    {formData.author_avatar_url ? (
+                      <img
+                        src={formData.author_avatar_url}
+                        alt={formData.author_name}
+                        referrerPolicy="no-referrer"
+                        className="w-12 h-12 rounded-full object-cover border border-slate-200 dark:border-white/10 shrink-0"
+                      />
+                    ) : (
+                      <div className="w-12 h-12 rounded-full bg-blue-600/10 text-blue-600 dark:text-sky-400 flex items-center justify-center font-bold text-sm shrink-0">
+                        {(formData.author_name || 'AS').slice(0, 2).toUpperCase()}
+                      </div>
+                    )}
                     <button
                       type="button"
                       onClick={() => setMediaTarget('author')}
-                      className="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-white/10 text-xs font-semibold cursor-pointer hover:bg-slate-200 dark:hover:bg-white/15"
+                      className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-white/10 text-xs font-semibold cursor-pointer hover:bg-slate-200 dark:hover:bg-white/15"
                     >
                       Pick Avatar
                     </button>
-                    <input
-                      type="text"
-                      value={formData.author_slug || ''}
-                      onChange={(e) => updateForm((prev) => ({ ...prev, author_slug: e.target.value }))}
-                      placeholder="anil-shrestha"
-                      className="flex-1 min-w-[140px] px-3 py-1.5 text-xs font-mono bg-slate-50 dark:bg-[#121214] border border-slate-200 dark:border-white/10 rounded-lg"
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-semibold uppercase text-slate-500">Writer Name</label>
+                      <input
+                        type="text"
+                        value={formData.author_name}
+                        onChange={(e) =>
+                          updateForm((prev) => ({
+                            ...prev,
+                            author_name: e.target.value,
+                            author_slug: slugifyBlogText(e.target.value, 'author'),
+                          }))
+                        }
+                        className="w-full min-h-[40px] px-3 py-2 text-xs bg-slate-50 dark:bg-[#121214] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-semibold uppercase text-slate-500">Author Slug</label>
+                      <input
+                        type="text"
+                        value={formData.author_slug || ''}
+                        onChange={(e) => updateForm((prev) => ({ ...prev, author_slug: e.target.value }))}
+                        placeholder="anil-shrestha"
+                        className="w-full min-h-[40px] px-3 py-2 text-xs font-mono bg-slate-50 dark:bg-[#121214] border border-slate-200 dark:border-white/10 rounded-xl"
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-semibold uppercase text-slate-500">Author Bio</label>
+                    <textarea
+                      rows={3}
+                      value={formData.author_bio || ''}
+                      onChange={(e) => updateForm((prev) => ({ ...prev, author_bio: e.target.value }))}
+                      placeholder="Short author bio displayed at the end of the article and on /blog/author/:slug"
+                      className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-[#121214] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl"
                     />
                   </div>
                 </div>
-                <textarea
-                  rows={3}
-                  value={formData.author_bio || ''}
-                  onChange={(e) => updateForm((prev) => ({ ...prev, author_bio: e.target.value }))}
-                  placeholder="Short author bio displayed at the end of the article and on /blog/author/:slug"
-                  className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-[#121214] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl"
-                />
+              </div>
+
+              <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-6 space-y-4 shadow-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-2">
+                    <History className="w-4 h-4 text-blue-600 dark:text-sky-400" />
+                    <span>Saved Revisions ({currentRevisions.length})</span>
+                  </h3>
+                  {!isCreating && currentRevisions.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setRevisionsOpen(true)}
+                      className="text-xs font-semibold text-blue-600 dark:text-sky-400 cursor-pointer"
+                    >
+                      Open Drawer
+                    </button>
+                  )}
+                </div>
+                {currentRevisions.length === 0 ? (
+                  <p className="text-xs text-slate-500 py-8 text-center">
+                    Revision snapshots are saved automatically each time you save or publish updates.
+                  </p>
+                ) : (
+                  <div className="space-y-2.5 max-h-[340px] overflow-y-auto pr-1">
+                    {currentRevisions.slice(0, 8).map((rev) => (
+                      <div
+                        key={rev.id}
+                        className="p-3 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#121214] flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0 space-y-0.5">
+                          <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">{rev.title}</p>
+                          <p className="text-[11px] font-mono tabular-nums text-slate-500">
+                            {new Date(rev.created_at).toLocaleString()} · {rev.status}
+                          </p>
+                          {rev.revision_note && (
+                            <p className="text-[11px] text-slate-500 italic truncate">{rev.revision_note}</p>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const restored = await restoreBlogRevision(rev.id);
+                            if (restored) {
+                              setFormData({
+                                ...restored,
+                                display_options: resolveBlogDisplayOptions(restored),
+                              });
+                              setTagsInput((restored.tags || []).join(', '));
+                              setIsDirty(false);
+                              setFeedback({ type: 'success', message: 'Revision restored & synchronized.' });
+                            }
+                          }}
+                          className="min-h-[36px] shrink-0 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer hover:bg-blue-500"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          <span>Restore</span>
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
+          )}
 
-            <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-5 sm:p-6 space-y-4 shadow-xs">
+          {/* SECTION 5: SEO, CANONICAL & SOCIAL CARD */}
+          {editorSection === 'seo' && (
+            <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-6 space-y-4 shadow-xs">
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
                   SEO, Canonical &amp; Social Card
@@ -1128,13 +1495,22 @@ export const BlogManagerPage: React.FC = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="text-[11px] font-semibold uppercase text-slate-500">SEO Title</label>
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-semibold uppercase text-slate-500">SEO Title</label>
+                    <span
+                      className={`text-[11px] font-mono tabular-nums ${
+                        seoTitleDisplay.length > 60 ? 'text-amber-600' : 'text-slate-400'
+                      }`}
+                    >
+                      {seoTitleDisplay.length}/60
+                    </span>
+                  </div>
                   <input
                     type="text"
                     value={formData.seo_title || ''}
                     onChange={(e) => updateForm((prev) => ({ ...prev, seo_title: e.target.value }))}
                     placeholder="Defaults to Article Title"
-                    className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-[#121214] border border-slate-200 dark:border-white/10 rounded-xl"
+                    className="w-full min-h-[40px] px-3 py-2 text-xs bg-slate-50 dark:bg-[#121214] border border-slate-200 dark:border-white/10 rounded-xl"
                   />
                 </div>
                 <div className="space-y-1">
@@ -1143,14 +1519,23 @@ export const BlogManagerPage: React.FC = () => {
                     type="text"
                     value={formData.canonical_url || ''}
                     onChange={(e) => updateForm((prev) => ({ ...prev, canonical_url: e.target.value }))}
-                    placeholder={`https://anilshrestha11.com.np/blog/${cleanSlugPreview}`}
-                    className="w-full px-3 py-2 text-xs font-mono bg-slate-50 dark:bg-[#121214] border border-slate-200 dark:border-white/10 rounded-xl"
+                    placeholder={`https://www.anilshrestha11.com.np/blog/${cleanSlugPreview}`}
+                    className="w-full min-h-[40px] px-3 py-2 text-xs font-mono bg-slate-50 dark:bg-[#121214] border border-slate-200 dark:border-white/10 rounded-xl"
                   />
                 </div>
                 <div className="space-y-1 sm:col-span-2">
-                  <label className="text-[11px] font-semibold uppercase text-slate-500">SEO Meta Description</label>
-                  <input
-                    type="text"
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-semibold uppercase text-slate-500">SEO Meta Description</label>
+                    <span
+                      className={`text-[11px] font-mono tabular-nums ${
+                        seoDescDisplay.length > 160 ? 'text-amber-600' : 'text-slate-400'
+                      }`}
+                    >
+                      {seoDescDisplay.length}/160
+                    </span>
+                  </div>
+                  <textarea
+                    rows={2}
                     value={formData.seo_description || ''}
                     onChange={(e) => updateForm((prev) => ({ ...prev, seo_description: e.target.value }))}
                     placeholder="Defaults to Excerpt"
@@ -1164,7 +1549,7 @@ export const BlogManagerPage: React.FC = () => {
                     value={formData.social_title || ''}
                     onChange={(e) => updateForm((prev) => ({ ...prev, social_title: e.target.value }))}
                     placeholder="Optional X / LinkedIn title"
-                    className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-[#121214] border border-slate-200 dark:border-white/10 rounded-xl"
+                    className="w-full min-h-[40px] px-3 py-2 text-xs bg-slate-50 dark:bg-[#121214] border border-slate-200 dark:border-white/10 rounded-xl"
                   />
                 </div>
                 <div className="space-y-1">
@@ -1175,17 +1560,27 @@ export const BlogManagerPage: React.FC = () => {
                       value={formData.og_image_url || ''}
                       onChange={(e) => updateForm((prev) => ({ ...prev, og_image_url: e.target.value }))}
                       placeholder="Defaults to Cover Image"
-                      className="flex-1 min-w-0 px-3 py-2 text-xs font-mono bg-slate-50 dark:bg-[#121214] border border-slate-200 dark:border-white/10 rounded-xl"
+                      className="flex-1 min-w-0 min-h-[40px] px-3 py-2 text-xs font-mono bg-slate-50 dark:bg-[#121214] border border-slate-200 dark:border-white/10 rounded-xl"
                     />
                     <button
                       type="button"
                       onClick={() => setMediaTarget('og')}
-                      className="px-2.5 py-2 rounded-xl bg-slate-100 dark:bg-white/10 text-xs font-semibold cursor-pointer"
+                      className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-slate-100 dark:bg-white/10 text-xs font-semibold cursor-pointer"
                       title="Pick OG Image"
                     >
-                      <ImageIcon className="w-3.5 h-3.5" />
+                      <ImageIcon className="w-4 h-4" />
                     </button>
                   </div>
+                </div>
+                <div className="space-y-1 sm:col-span-2">
+                  <label className="text-[11px] font-semibold uppercase text-slate-500">Social Description</label>
+                  <input
+                    type="text"
+                    value={formData.social_description || ''}
+                    onChange={(e) => updateForm((prev) => ({ ...prev, social_description: e.target.value }))}
+                    placeholder="Optional social share description"
+                    className="w-full min-h-[40px] px-3 py-2 text-xs bg-slate-50 dark:bg-[#121214] border border-slate-200 dark:border-white/10 rounded-xl"
+                  />
                 </div>
               </div>
 
@@ -1195,7 +1590,7 @@ export const BlogManagerPage: React.FC = () => {
                   Search Snippet Preview
                 </span>
                 <p className="text-[11px] text-emerald-700 dark:text-emerald-400 truncate font-mono">
-                  https://anilshrestha11.com.np/blog/{cleanSlugPreview}
+                  https://www.anilshrestha11.com.np/blog/{cleanSlugPreview}
                 </p>
                 <p className="text-sm font-semibold text-blue-700 dark:text-sky-400 truncate">
                   {seoTitleDisplay}
@@ -1205,7 +1600,46 @@ export const BlogManagerPage: React.FC = () => {
                 </p>
               </div>
             </div>
-          </div>
+          )}
+        </div>
+
+        {/* Sticky Compact Mobile Action Bar */}
+        <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-slate-200 dark:border-white/10 bg-white/95 dark:bg-[#141416]/95 backdrop-blur-md px-3 py-2 flex items-center justify-between gap-2">
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => commitSaveArticle({ overrideStatus: 'draft', createRevision: true })}
+            className="flex-1 min-h-[40px] px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 dark:bg-white/10 rounded-xl inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+          >
+            <Save className="w-3.5 h-3.5" />
+            <span>Save Draft</span>
+          </button>
+          {formData.slug && (
+            <a
+              href={`/blog/${cleanSlugPreview}?preview=1`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[40px] px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-white/10 rounded-xl inline-flex items-center justify-center gap-1"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              <span>Preview</span>
+            </a>
+          )}
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => setPublishModalOpen(true)}
+            className="flex-1 min-h-[40px] px-3 py-2 text-xs font-bold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 rounded-xl shadow-md shadow-blue-600/20 inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+          >
+            {saving ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+            <span>
+              {currentStatus === 'published'
+                ? 'Update'
+                : currentStatus === 'scheduled'
+                ? 'Schedule'
+                : 'Publish'}
+            </span>
+          </button>
         </div>
 
         {/* Media Drawer Picker */}
@@ -1282,14 +1716,17 @@ export const BlogManagerPage: React.FC = () => {
                             onClick={async () => {
                               const restored = await restoreBlogRevision(rev.id);
                               if (restored) {
-                                setFormData(restored);
+                                setFormData({
+                                  ...restored,
+                                  display_options: resolveBlogDisplayOptions(restored),
+                                });
                                 setTagsInput((restored.tags || []).join(', '));
                                 setIsDirty(false);
                                 setRevisionsOpen(false);
                                 setFeedback({ type: 'success', message: 'Revision restored & synchronized.' });
                               }
                             }}
-                            className="px-2.5 py-1 rounded-lg bg-blue-600 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer hover:bg-blue-500"
+                            className="min-h-[36px] px-3 py-1.5 rounded-lg bg-blue-600 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer hover:bg-blue-500"
                           >
                             <RotateCcw className="w-3 h-3" />
                             <span>Restore</span>
@@ -1306,9 +1743,9 @@ export const BlogManagerPage: React.FC = () => {
 
         {/* Publishing Confirmation Modal */}
         {publishModalOpen && (
-          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4" onClick={() => setPublishModalOpen(false)}>
+          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4" onClick={() => setPublishModalOpen(false)}>
             <div
-              className="w-full max-w-lg rounded-2xl bg-white dark:bg-[#18181b] border border-slate-200 dark:border-white/10 p-6 space-y-5 shadow-2xl"
+              className="w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-2xl bg-white dark:bg-[#18181b] border border-slate-200 dark:border-white/10 p-5 sm:p-6 space-y-5 shadow-2xl"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between">
@@ -1316,7 +1753,7 @@ export const BlogManagerPage: React.FC = () => {
                   <CheckCircle2 className="w-4 h-4 text-blue-600 dark:text-sky-400" />
                   Confirm Article Save &amp; Visibility
                 </h3>
-                <button type="button" onClick={() => setPublishModalOpen(false)} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer">
+                <button type="button" onClick={() => setPublishModalOpen(false)} className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer">
                   <X className="w-4 h-4" />
                 </button>
               </div>
@@ -1440,14 +1877,14 @@ export const BlogManagerPage: React.FC = () => {
   // ===========================================================================
   return (
     <AdminLayout
-      title="Blog CMS & Editorial Studio"
+      title="Blog Studio"
       actionButton={
         <div className="flex items-center gap-2">
           <a
             href="/blog"
             target="_blank"
             rel="noopener noreferrer"
-            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-white/10 rounded-xl hover:bg-slate-200 dark:hover:bg-white/15"
+            className="hidden sm:inline-flex min-h-[38px] items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-white/10 rounded-xl hover:bg-slate-200 dark:hover:bg-white/15"
           >
             <ExternalLink className="w-3.5 h-3.5" />
             <span>Public Blog</span>
@@ -1455,7 +1892,7 @@ export const BlogManagerPage: React.FC = () => {
           <button
             type="button"
             onClick={() => navigate('/admin/blog/new')}
-            className="px-4 py-2 text-xs font-bold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 rounded-xl shadow-md shadow-blue-600/25 inline-flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[38px] px-3.5 sm:px-4 py-1.5 text-xs font-bold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 rounded-xl shadow-md shadow-blue-600/25 inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>New Article</span>
@@ -1463,9 +1900,9 @@ export const BlogManagerPage: React.FC = () => {
         </div>
       }
     >
-      <div className="space-y-6 text-left">
+      <div className="space-y-5 text-left">
         {/* Top CMS Sub-Navigation Tabs */}
-        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-white/10 pb-3">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar border-b border-slate-200 dark:border-white/10 pb-3">
           {[
             { id: 'articles' as AdminCmsTab, label: `Articles (${statusCounts.all})`, Icon: BookOpen },
             { id: 'taxonomy' as AdminCmsTab, label: `Categories & Tags (${availableCategories.length + blogTags.length})`, Icon: Layers },
@@ -1480,13 +1917,13 @@ export const BlogManagerPage: React.FC = () => {
               key={id}
               type="button"
               onClick={() => setActiveTab(id)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+              className={`shrink-0 min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold tabular-nums inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
                 activeTab === id
                   ? 'bg-blue-600 text-white shadow-sm'
                   : 'bg-white dark:bg-[#1e1e1e] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-white/10 hover:border-blue-500/40'
               }`}
             >
-              <Icon className="w-3.5 h-3.5" />
+              <Icon className="w-3.5 h-3.5 shrink-0" />
               <span>{label}</span>
             </button>
           ))}
@@ -1494,9 +1931,9 @@ export const BlogManagerPage: React.FC = () => {
 
         {/* TAB 1: ARTICLES LIST & BULK OPERATIONS */}
         {activeTab === 'articles' && (
-          <div className="space-y-5">
+          <div className="space-y-4">
             {/* Status Filter Chips */}
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
               {(
                 [
                   ['all', `All (${statusCounts.all})`],
@@ -1514,7 +1951,7 @@ export const BlogManagerPage: React.FC = () => {
                     setFilterStatus(st);
                     setSelectedIds([]);
                   }}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer border transition-colors ${
+                  className={`shrink-0 min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold tabular-nums cursor-pointer border transition-colors ${
                     filterStatus === st
                       ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-transparent'
                       : 'bg-white dark:bg-[#1e1e1e] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-white/10'
@@ -1526,22 +1963,22 @@ export const BlogManagerPage: React.FC = () => {
             </div>
 
             {/* Search & Category Filter */}
-            <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between bg-white dark:bg-[#1e1e1e] p-4 rounded-2xl border border-slate-200 dark:border-white/10">
+            <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between bg-white dark:bg-[#1e1e1e] p-3.5 sm:p-4 rounded-2xl border border-slate-200 dark:border-white/10">
               <div className="relative flex-1">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search articles by title, subtitle, slug, excerpt, or tags..."
-                  className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 dark:bg-[#121214] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none"
+                  placeholder="Search articles by title, slug, or tags..."
+                  className="w-full min-h-[40px] pl-9 pr-3 py-2 text-xs bg-slate-50 dark:bg-[#121214] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none"
                 />
               </div>
 
               <select
                 value={filterCategory}
                 onChange={(e) => setFilterCategory(e.target.value)}
-                className="px-3 py-2 text-xs bg-slate-50 dark:bg-[#121214] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl"
+                className="min-h-[40px] px-3 py-2 text-xs bg-slate-50 dark:bg-[#121214] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl"
               >
                 <option value="All">All Categories</option>
                 {availableCategories.map((c) => (
@@ -1716,29 +2153,28 @@ export const BlogManagerPage: React.FC = () => {
                         )}
 
                         <div className="min-w-0 space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                             <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
                               {post.title || 'Untitled Article'}
                             </h3>
                             <span
-                              className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
+                              className={`text-[11px] font-mono uppercase tracking-wider font-semibold ${
                                 post.deleted_at
-                                  ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300'
+                                  ? 'text-rose-600 dark:text-rose-400'
                                   : effStatus === 'published'
-                                  ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'
+                                  ? 'text-emerald-600 dark:text-emerald-400'
                                   : effStatus === 'scheduled'
-                                  ? 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300'
+                                  ? 'text-indigo-600 dark:text-indigo-400'
                                   : effStatus === 'archived'
-                                  ? 'bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300'
-                                  : 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300'
+                                  ? 'text-slate-500 dark:text-slate-400'
+                                  : 'text-amber-600 dark:text-amber-400'
                               }`}
                             >
                               {post.deleted_at ? 'Trashed' : effStatus}
                             </span>
                             {post.featured && (
-                              <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 inline-flex items-center gap-1">
-                                <Sparkles className="w-2.5 h-2.5" />
-                                Featured
+                              <span className="text-[11px] font-mono uppercase tracking-wider font-semibold text-amber-600 dark:text-amber-400 inline-flex items-center gap-1">
+                                · <Sparkles className="w-3 h-3" /> Featured
                               </span>
                             )}
                           </div>
@@ -1747,7 +2183,7 @@ export const BlogManagerPage: React.FC = () => {
                             {post.subtitle || post.excerpt || 'No summary added'}
                           </p>
 
-                          <div className="text-[11px] font-mono text-slate-400 flex flex-wrap items-center gap-2">
+                          <div className="text-[11px] font-mono tabular-nums text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                             <span>{post.category}</span>
                             <span>·</span>
                             <span>{post.reading_time || 3} min read</span>
@@ -1766,21 +2202,21 @@ export const BlogManagerPage: React.FC = () => {
                                 </span>
                               </>
                             )}
-                            <span>·</span>
-                            <span>/blog/{post.slug}</span>
+                            <span className="hidden sm:inline">·</span>
+                            <span className="hidden sm:inline truncate max-w-[200px]">/blog/{post.slug}</span>
                           </div>
                         </div>
                       </div>
 
                       {/* Row Actions */}
-                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0 pt-2 lg:pt-0 border-t border-slate-100 dark:border-white/5 lg:border-t-0">
                         {!post.deleted_at ? (
                           <>
                             <button
                               type="button"
                               disabled={idx === 0}
                               onClick={() => handleMove(post.id, -1)}
-                              className="p-2 rounded-lg bg-slate-100 dark:bg-white/5 hover:bg-slate-200 disabled:opacity-30 cursor-pointer"
+                              className="min-h-[38px] min-w-[38px] sm:min-h-[34px] sm:min-w-[34px] flex items-center justify-center rounded-lg bg-slate-100 dark:bg-white/5 hover:bg-slate-200 disabled:opacity-30 cursor-pointer"
                               title="Move Up"
                             >
                               <ArrowUp className="w-3.5 h-3.5" />
@@ -1789,7 +2225,7 @@ export const BlogManagerPage: React.FC = () => {
                               type="button"
                               disabled={idx === filteredPosts.length - 1}
                               onClick={() => handleMove(post.id, 1)}
-                              className="p-2 rounded-lg bg-slate-100 dark:bg-white/5 hover:bg-slate-200 disabled:opacity-30 cursor-pointer"
+                              className="min-h-[38px] min-w-[38px] sm:min-h-[34px] sm:min-w-[34px] flex items-center justify-center rounded-lg bg-slate-100 dark:bg-white/5 hover:bg-slate-200 disabled:opacity-30 cursor-pointer"
                               title="Move Down"
                             >
                               <ArrowDown className="w-3.5 h-3.5" />
@@ -1797,7 +2233,7 @@ export const BlogManagerPage: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => toggleBlogPostFeature(post.id)}
-                              className={`p-2 rounded-lg cursor-pointer ${
+                              className={`min-h-[38px] min-w-[38px] sm:min-h-[34px] sm:min-w-[34px] flex items-center justify-center rounded-lg cursor-pointer ${
                                 post.featured
                                   ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-500'
                                   : 'bg-slate-100 dark:bg-white/5 text-slate-400'
@@ -1809,7 +2245,7 @@ export const BlogManagerPage: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => toggleBlogPostPublish(post.id)}
-                              className="p-2 rounded-lg bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-300 hover:text-blue-600 cursor-pointer"
+                              className="min-h-[38px] min-w-[38px] sm:min-h-[34px] sm:min-w-[34px] flex items-center justify-center rounded-lg bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-300 hover:text-blue-600 cursor-pointer"
                               title={live ? 'Unpublish to draft' : 'Publish live'}
                             >
                               {live ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
@@ -1820,7 +2256,7 @@ export const BlogManagerPage: React.FC = () => {
                                 const dup = await duplicateBlogPost(post.id);
                                 if (dup) navigate(`/admin/blog/${dup.id}`);
                               }}
-                              className="p-2 rounded-lg bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-300 hover:text-blue-600 cursor-pointer"
+                              className="min-h-[38px] min-w-[38px] sm:min-h-[34px] sm:min-w-[34px] flex items-center justify-center rounded-lg bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-300 hover:text-blue-600 cursor-pointer"
                               title="Duplicate Article"
                             >
                               <Copy className="w-3.5 h-3.5" />
@@ -1829,7 +2265,7 @@ export const BlogManagerPage: React.FC = () => {
                               href={`/blog/${post.slug}${live ? '' : '?preview=1'}`}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="p-2 rounded-lg bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-300 hover:text-blue-600"
+                              className="min-h-[38px] min-w-[38px] sm:min-h-[34px] sm:min-w-[34px] flex items-center justify-center rounded-lg bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-300 hover:text-blue-600"
                               title={live ? 'View Live Post' : 'Preview Draft'}
                             >
                               <ExternalLink className="w-3.5 h-3.5" />
@@ -1837,7 +2273,7 @@ export const BlogManagerPage: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => navigate(`/admin/blog/${post.id}`)}
-                              className="px-3 py-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-sky-300 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                              className="min-h-[38px] sm:min-h-[34px] px-3 py-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-sky-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                             >
                               <Edit3 className="w-3.5 h-3.5" />
                               <span>Edit</span>
@@ -1852,7 +2288,7 @@ export const BlogManagerPage: React.FC = () => {
                                   archived_at: new Date().toISOString(),
                                 });
                               }}
-                              className="p-2 rounded-lg bg-slate-100 dark:bg-white/5 text-slate-500 hover:text-slate-800 cursor-pointer"
+                              className="min-h-[38px] min-w-[38px] sm:min-h-[34px] sm:min-w-[34px] flex items-center justify-center rounded-lg bg-slate-100 dark:bg-white/5 text-slate-500 hover:text-slate-800 cursor-pointer"
                               title="Archive"
                             >
                               <Archive className="w-3.5 h-3.5" />
@@ -1862,7 +2298,7 @@ export const BlogManagerPage: React.FC = () => {
                               onClick={async () => {
                                 await deleteBlogPost(post.id, false);
                               }}
-                              className="p-2 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
+                              className="min-h-[38px] min-w-[38px] sm:min-h-[34px] sm:min-w-[34px] flex items-center justify-center rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
                               title="Move to Trash"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -1873,7 +2309,7 @@ export const BlogManagerPage: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => restoreBlogPost(post.id, 'draft')}
-                              className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                              className="min-h-[38px] px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
                             >
                               <RotateCcw className="w-3.5 h-3.5" />
                               <span>Restore Draft</span>
@@ -1889,7 +2325,7 @@ export const BlogManagerPage: React.FC = () => {
                                   },
                                 })
                               }
-                              className="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold cursor-pointer"
+                              className="min-h-[38px] px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold cursor-pointer"
                             >
                               Delete Forever
                             </button>

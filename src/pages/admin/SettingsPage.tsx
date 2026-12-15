@@ -513,14 +513,14 @@ export const SettingsPage: React.FC = () => {
         <button
           type="submit"
           form="settings-form"
-          className="px-5 py-2 text-xs font-bold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 rounded-xl transition-all cursor-pointer flex items-center gap-1.5 shadow-md shadow-blue-600/25"
+          className="min-h-[38px] px-3.5 sm:px-5 py-2 text-xs font-bold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 rounded-xl transition-all cursor-pointer flex items-center gap-1.5 shadow-md shadow-blue-600/25 whitespace-nowrap"
         >
           {saveSuccess && <Check className="w-3.5 h-3.5 text-white" />}
           <span>{saveSuccess ? 'Saved ✓' : 'Save Settings'}</span>
         </button>
       }
     >
-      <div className="space-y-8 max-w-4xl text-left">
+      <div className="space-y-6 sm:space-y-8 max-w-4xl text-left">
         {/* Flash Message Banner */}
         {connectionNotice && (
           <div
@@ -559,7 +559,7 @@ export const SettingsPage: React.FC = () => {
           </div>
           <Link
             to="/admin/content"
-            className="px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 rounded-xl shadow-sm transition-colors inline-flex items-center gap-2 shrink-0 self-start sm:self-auto"
+            className="min-h-[40px] px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 rounded-xl shadow-sm transition-colors inline-flex items-center justify-center gap-2 shrink-0 w-full sm:w-auto"
           >
             <span>Open Site Words &amp; Order Editor</span>
             <ArrowRight className="w-3.5 h-3.5" />
@@ -567,7 +567,7 @@ export const SettingsPage: React.FC = () => {
         </div>
 
         {/* 1. Supabase Cloud Sync Center (The Core Fix) */}
-        <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-6 sm:p-8 space-y-6 shadow-xs">
+        <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-6 md:p-8 space-y-5 sm:space-y-6 shadow-xs">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-white/10 pb-4">
             <div className="space-y-1">
               <div className="flex items-center gap-2">
@@ -627,12 +627,12 @@ export const SettingsPage: React.FC = () => {
               />
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 pt-1">
+            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 pt-1">
               <button
                 type="button"
                 disabled={testingConnection || !supabaseUrl.trim() || !supabaseKey.trim()}
                 onClick={handleConnectSupabase}
-                className="px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 rounded-xl shadow-md shadow-blue-600/25 transition-all cursor-pointer disabled:opacity-50 inline-flex items-center gap-2"
+                className="min-h-[42px] px-4 sm:px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 rounded-xl shadow-md shadow-blue-600/25 transition-all cursor-pointer disabled:opacity-50 inline-flex items-center justify-center gap-2 w-full sm:w-auto"
               >
                 {testingConnection ? (
                   <RefreshCw className="w-3.5 h-3.5 animate-spin" />
@@ -645,7 +645,7 @@ export const SettingsPage: React.FC = () => {
               <button
                 type="button"
                 onClick={handleCopySqlSetup}
-                className="px-4 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 rounded-xl border border-slate-200 dark:border-white/10 transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[40px] px-3.5 sm:px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 rounded-xl border border-slate-200 dark:border-white/10 transition-colors inline-flex items-center gap-1.5 cursor-pointer"
                 title="Copies /supabase/migrations/20261028_master_security_repair.sql for Supabase SQL Editor"
               >
                 {copiedSql ? (
@@ -664,7 +664,7 @@ export const SettingsPage: React.FC = () => {
               <button
                 type="button"
                 onClick={handleCopyVerificationSql}
-                className="px-4 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 rounded-xl border border-slate-200 dark:border-white/10 transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[40px] px-3.5 sm:px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 rounded-xl border border-slate-200 dark:border-white/10 transition-colors inline-flex items-center gap-1.5 cursor-pointer"
                 title="Copies /supabase/migrations/verify_schema_and_policies.sql (Read-Only audit)"
               >
                 {copiedVerificationSql ? (
@@ -822,7 +822,7 @@ export const SettingsPage: React.FC = () => {
                       !(autoCredMode === 'token' ? oneTimeToken.trim() : oneTimeDbUrl.trim()))
                   }
                   onClick={handleRunAutoSchemaUpdate}
-                  className="px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-white bg-emerald-600 hover:bg-emerald-500 rounded-xl shadow-md shadow-emerald-600/25 transition-all cursor-pointer disabled:opacity-50 inline-flex items-center gap-2 shrink-0 self-start sm:self-auto"
+                  className="w-full sm:w-auto min-h-[42px] px-4 sm:px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-white bg-emerald-600 hover:bg-emerald-500 rounded-xl shadow-md shadow-emerald-600/25 transition-all cursor-pointer disabled:opacity-50 inline-flex items-center justify-center gap-2 shrink-0"
                 >
                   {runningAutoUpdate ? (
                     <RefreshCw className="w-3.5 h-3.5 animate-spin" />
@@ -880,7 +880,7 @@ export const SettingsPage: React.FC = () => {
                   type="button"
                   onClick={handleCheckSchemaHealth}
                   disabled={checkingHealth}
-                  className="px-4 py-2 text-xs font-bold uppercase tracking-wider text-white bg-slate-900 dark:bg-sky-600 hover:bg-slate-800 dark:hover:bg-sky-500 rounded-xl transition-colors inline-flex items-center gap-2 cursor-pointer disabled:opacity-50 shrink-0 self-start sm:self-auto"
+                  className="w-full sm:w-auto min-h-[40px] px-4 py-2 text-xs font-bold uppercase tracking-wider text-white bg-slate-900 dark:bg-sky-600 hover:bg-slate-800 dark:hover:bg-sky-500 rounded-xl transition-colors inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shrink-0"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${checkingHealth ? 'animate-spin' : ''}`} />
                   <span>{checkingHealth ? 'Checking Schema...' : 'Inspect Backend Tables'}</span>
@@ -1020,7 +1020,7 @@ export const SettingsPage: React.FC = () => {
                   </span>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                   <div className="inline-flex rounded-lg p-0.5 bg-slate-200/70 dark:bg-black/40 border border-slate-200 dark:border-white/10">
                     <button
                       type="button"
@@ -1028,7 +1028,7 @@ export const SettingsPage: React.FC = () => {
                         setSqlViewerTab('migration');
                         setShowSqlViewer(true);
                       }}
-                      className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                      className={`min-h-[34px] px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
                         sqlViewerTab === 'migration'
                           ? 'bg-white dark:bg-[#1e1e1e] text-blue-600 dark:text-sky-400 shadow-xs'
                           : 'text-slate-600 dark:text-slate-400'
@@ -1042,7 +1042,7 @@ export const SettingsPage: React.FC = () => {
                         setSqlViewerTab('verification');
                         setShowSqlViewer(true);
                       }}
-                      className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                      className={`min-h-[34px] px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
                         sqlViewerTab === 'verification'
                           ? 'bg-white dark:bg-[#1e1e1e] text-blue-600 dark:text-sky-400 shadow-xs'
                           : 'text-slate-600 dark:text-slate-400'
@@ -1057,7 +1057,7 @@ export const SettingsPage: React.FC = () => {
                     onClick={() =>
                       sqlViewerTab === 'migration' ? handleCopySqlSetup() : handleCopyVerificationSql()
                     }
-                    className="px-2.5 py-1.5 text-[11px] font-semibold rounded-lg bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/15 text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
+                    className="min-h-[34px] px-2.5 py-1.5 text-[11px] font-semibold rounded-lg bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/15 text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Copy className="w-3 h-3" />
                     <span>
@@ -1081,7 +1081,7 @@ export const SettingsPage: React.FC = () => {
                         sqlViewerTab === 'migration' ? MASTER_MIGRATION_SQL : VERIFICATION_SQL
                       )
                     }
-                    className="px-2.5 py-1.5 text-[11px] font-semibold rounded-lg bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/40 text-blue-700 dark:text-sky-300 border border-blue-200 dark:border-blue-800/40 inline-flex items-center gap-1 cursor-pointer"
+                    className="min-h-[34px] px-2.5 py-1.5 text-[11px] font-semibold rounded-lg bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/40 text-blue-700 dark:text-sky-300 border border-blue-200 dark:border-blue-800/40 inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Download className="w-3 h-3" />
                     <span>Download .sql</span>
@@ -1090,7 +1090,7 @@ export const SettingsPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setShowSqlViewer((prev) => !prev)}
-                    className="px-2.5 py-1.5 text-[11px] font-semibold rounded-lg bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300 cursor-pointer"
+                    className="min-h-[34px] px-2.5 py-1.5 text-[11px] font-semibold rounded-lg bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300 cursor-pointer"
                   >
                     {showSqlViewer ? 'Hide SQL' : 'Show SQL'}
                   </button>
@@ -1116,12 +1116,12 @@ export const SettingsPage: React.FC = () => {
               Push all current projects, services, bio, and settings to Supabase so visitors on the live site see your newest changes instantly.
             </p>
 
-            <div className="flex flex-wrap items-center gap-3 pt-1">
+            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 pt-1">
               <button
                 type="button"
                 disabled={syncingCloud || isLoading}
                 onClick={handleRelinkAndSyncAll}
-                className="px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 rounded-xl shadow-md shadow-blue-600/25 transition-all cursor-pointer disabled:opacity-50 inline-flex items-center gap-2"
+                className="w-full sm:w-auto min-h-[42px] px-4 sm:px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 rounded-xl shadow-md shadow-blue-600/25 transition-all cursor-pointer disabled:opacity-50 inline-flex items-center justify-center gap-2"
                 title="Relink Supabase and synchronize all content, settings, and client inquiries"
               >
                 {syncingCloud ? (
@@ -1136,7 +1136,7 @@ export const SettingsPage: React.FC = () => {
                 type="button"
                 disabled={syncingCloud || isLoading}
                 onClick={handlePushAll}
-                className="px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white bg-emerald-600 hover:bg-emerald-500 rounded-xl shadow-md shadow-emerald-600/25 transition-all cursor-pointer disabled:opacity-50 inline-flex items-center gap-2"
+                className="w-full sm:w-auto min-h-[42px] px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white bg-emerald-600 hover:bg-emerald-500 rounded-xl shadow-md shadow-emerald-600/25 transition-all cursor-pointer disabled:opacity-50 inline-flex items-center justify-center gap-2"
               >
                 {syncingCloud ? (
                   <RefreshCw className="w-3.5 h-3.5 animate-spin" />
@@ -1150,7 +1150,7 @@ export const SettingsPage: React.FC = () => {
                 type="button"
                 disabled={syncingCloud || isLoading}
                 onClick={handlePullAll}
-                className="px-4 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 rounded-xl border border-slate-200 dark:border-white/10 transition-colors cursor-pointer inline-flex items-center gap-1.5"
+                className="w-full sm:w-auto min-h-[40px] px-4 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 rounded-xl border border-slate-200 dark:border-white/10 transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5"
               >
                 <DownloadCloud className="w-4 h-4" />
                 <span>Pull from Cloud Database</span>
@@ -1182,10 +1182,10 @@ export const SettingsPage: React.FC = () => {
         </div>
 
         {/* Database Snapshot & State Backup (Manual Database Snapshot feature to back up current portfolio state to JSON file) */}
-        <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-6 sm:p-8 space-y-6 shadow-xs text-left">
+        <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-6 md:p-8 space-y-5 sm:space-y-6 shadow-xs text-left">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-white/10">
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <FileJson className="w-4 h-4 text-blue-600 dark:text-sky-400" />
                 <h2 className="text-base font-bold text-slate-900 dark:text-white">
                   Manual Database Snapshot & Backup
@@ -1238,7 +1238,7 @@ export const SettingsPage: React.FC = () => {
             <span className="text-[11px] uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400 block">
               Entities Included in Snapshot
             </span>
-            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-8 gap-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-8 gap-2.5 tabular-nums">
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 text-center">
                 <span className="text-xl font-mono font-bold text-slate-900 dark:text-white block">
                   {projects.length}
@@ -1291,12 +1291,12 @@ export const SettingsPage: React.FC = () => {
           </div>
 
           {/* Action Buttons */}
-          <div className="flex flex-wrap items-center gap-3 pt-2">
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 pt-2">
             <button
               type="button"
               disabled={isExporting}
               onClick={handleDownloadSnapshot}
-              className="px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 rounded-xl shadow-md shadow-blue-600/25 transition-all cursor-pointer inline-flex items-center gap-2 active:scale-95 disabled:opacity-50"
+              className="w-full sm:w-auto min-h-[42px] px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 rounded-xl shadow-md shadow-blue-600/25 transition-all cursor-pointer inline-flex items-center justify-center gap-2 active:scale-95 disabled:opacity-50"
             >
               <Download className="w-4 h-4" />
               <span>{isExporting ? 'Generating...' : 'Download JSON Snapshot'}</span>
@@ -1305,7 +1305,7 @@ export const SettingsPage: React.FC = () => {
             <button
               type="button"
               onClick={handlePreviewSnapshot}
-              className="px-4 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 rounded-xl border border-slate-200 dark:border-white/10 transition-colors cursor-pointer inline-flex items-center gap-1.5"
+              className="w-full sm:w-auto min-h-[40px] px-4 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 rounded-xl border border-slate-200 dark:border-white/10 transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5"
             >
               <Eye className="w-4 h-4" />
               <span>Preview Raw JSON</span>
@@ -1323,7 +1323,7 @@ export const SettingsPage: React.FC = () => {
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="px-4 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 rounded-xl border border-slate-200 dark:border-white/10 transition-colors cursor-pointer inline-flex items-center gap-1.5"
+              className="w-full sm:w-auto min-h-[40px] px-4 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 rounded-xl border border-slate-200 dark:border-white/10 transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5"
               title="Restore state from an earlier exported JSON snapshot"
             >
               <Upload className="w-4 h-4" />
@@ -1334,9 +1334,9 @@ export const SettingsPage: React.FC = () => {
 
         {/* JSON Snapshot Raw Preview Modal */}
         {showJsonPreview && (
-          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="bg-white dark:bg-[#18181b] border border-slate-200 dark:border-white/15 rounded-2xl max-w-3xl w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
-              <div className="p-4 border-b border-slate-100 dark:border-white/10 flex items-center justify-between">
+          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+            <div className="bg-white dark:bg-[#18181b] border border-slate-200 dark:border-white/15 rounded-2xl max-w-3xl w-full max-h-[92dvh] flex flex-col shadow-2xl overflow-hidden">
+              <div className="p-4 border-b border-slate-100 dark:border-white/10 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <FileJson className="w-4 h-4 text-blue-600 dark:text-sky-400" />
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -1351,7 +1351,7 @@ export const SettingsPage: React.FC = () => {
                       setCopiedPreview(true);
                       setTimeout(() => setCopiedPreview(false), 2000);
                     }}
-                    className="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-white/10 hover:bg-slate-200 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 cursor-pointer"
+                    className="min-h-[36px] px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-white/10 hover:bg-slate-200 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 cursor-pointer"
                   >
                     {copiedPreview ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
                     <span>{copiedPreview ? 'Copied!' : 'Copy JSON'}</span>
@@ -1359,7 +1359,7 @@ export const SettingsPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setShowJsonPreview(false)}
-                    className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-white rounded-lg cursor-pointer"
+                    className="min-h-[36px] min-w-[36px] flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-white rounded-lg cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -1367,7 +1367,7 @@ export const SettingsPage: React.FC = () => {
               </div>
 
               <div className="p-4 overflow-y-auto flex-1 bg-slate-900 text-slate-100 font-mono text-xs rounded-b-xl">
-                <pre>{previewContent}</pre>
+                <pre className="whitespace-pre-wrap break-words">{previewContent}</pre>
               </div>
             </div>
           </div>
@@ -1376,7 +1376,7 @@ export const SettingsPage: React.FC = () => {
         {/* 2. Brand Logo & Favicon Customization Form */}
         <form id="settings-form" onSubmit={handleSubmit} className="space-y-6">
           {/* Logo & Monogram Options */}
-          <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-6 sm:p-8 space-y-6 shadow-xs">
+          <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-6 md:p-8 space-y-5 sm:space-y-6 shadow-xs">
             <div className="border-b border-slate-100 dark:border-white/10 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <div className="flex items-center gap-2">
@@ -1479,7 +1479,7 @@ export const SettingsPage: React.FC = () => {
           </div>
 
           {/* Favicon & Browser Tab Title Customization */}
-          <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-6 sm:p-8 space-y-6 shadow-xs">
+          <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-6 md:p-8 space-y-5 sm:space-y-6 shadow-xs">
             <div className="border-b border-slate-100 dark:border-white/10 pb-3">
               <div className="flex items-center gap-2">
                 <Monitor className="w-4 h-4 text-blue-600 dark:text-sky-400" />
@@ -1514,7 +1514,7 @@ export const SettingsPage: React.FC = () => {
                     value={formData.fav_name || ''}
                     onChange={(e) => setFormData({ ...formData, fav_name: e.target.value })}
                     placeholder="Anil Shrestha Portfolio & CMS"
-                    className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none text-slate-900 dark:text-slate-100"
+                    className="w-full min-h-[42px] px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none text-slate-900 dark:text-slate-100"
                   />
                   <span className="text-[10px] text-slate-400 block">
                     Used as the default browser tab title and OpenGraph site name.
@@ -1559,7 +1559,7 @@ export const SettingsPage: React.FC = () => {
           </div>
 
           {/* Per-Page Metadata Text & Metadata Photo Customization */}
-          <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-6 sm:p-8 space-y-6 shadow-xs">
+          <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-6 md:p-8 space-y-5 sm:space-y-6 shadow-xs">
             <div className="border-b border-slate-100 dark:border-white/10 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <div className="flex items-center gap-2">
@@ -1578,7 +1578,7 @@ export const SettingsPage: React.FC = () => {
             </div>
 
             {/* Page Tab Selector */}
-            <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 dark:bg-white/5 rounded-xl border border-slate-200 dark:border-white/10">
+            <div className="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-white/5 rounded-xl border border-slate-200 dark:border-white/10 overflow-x-auto no-scrollbar">
               {[
                 { path: '/', label: 'Home (/)', icon: Home },
                 { path: '/work', label: 'Work & Projects', icon: Briefcase },
@@ -1601,7 +1601,7 @@ export const SettingsPage: React.FC = () => {
                     key={p.path}
                     type="button"
                     onClick={() => setSelectedPageMetaPath(p.path)}
-                    className={`px-3 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
+                    className={`min-h-[38px] px-3 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                       isSelected
                         ? 'bg-blue-600 text-white shadow-sm font-bold'
                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-white/10'
@@ -1800,7 +1800,7 @@ export const SettingsPage: React.FC = () => {
           </div>
 
           {/* Site Identity & Email Notifications */}
-          <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-6 sm:p-8 space-y-6 shadow-xs">
+          <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-6 md:p-8 space-y-5 sm:space-y-6 shadow-xs">
             <div className="border-b border-slate-100 dark:border-white/10 pb-3">
               <h2 className="text-xs uppercase tracking-wider font-bold text-slate-900 dark:text-white">
                 Site Identity & Notifications
@@ -1816,7 +1816,7 @@ export const SettingsPage: React.FC = () => {
                   type="text"
                   value={formData.site_name}
                   onChange={(e) => setFormData({ ...formData, site_name: e.target.value })}
-                  className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none text-slate-900 dark:text-slate-100"
+                  className="w-full min-h-[42px] px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none text-slate-900 dark:text-slate-100"
                 />
               </div>
 
@@ -1828,12 +1828,12 @@ export const SettingsPage: React.FC = () => {
                   type="email"
                   value={formData.contact_email}
                   onChange={(e) => setFormData({ ...formData, contact_email: e.target.value })}
-                  className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none text-slate-900 dark:text-slate-100"
+                  className="w-full min-h-[42px] px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none text-slate-900 dark:text-slate-100"
                 />
               </div>
 
               <div className="sm:col-span-2 pt-1">
-                <label className="flex items-center gap-2.5 cursor-pointer">
+                <label className="flex items-center gap-2.5 cursor-pointer min-h-[36px]">
                   <input
                     type="checkbox"
                     checked={formData.allow_indexing}
@@ -1851,7 +1851,7 @@ export const SettingsPage: React.FC = () => {
           </div>
 
           {/* Inquiry Delivery Channels (Gmail & WhatsApp) */}
-          <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-6 sm:p-8 space-y-6 shadow-xs">
+          <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-6 md:p-8 space-y-5 sm:space-y-6 shadow-xs">
             <div className="border-b border-slate-100 dark:border-white/10 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <div className="flex items-center gap-2">
@@ -1866,17 +1866,17 @@ export const SettingsPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
               {/* Gmail Channel Option */}
               <div className="p-4 rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200/80 dark:border-white/10 space-y-3.5">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Mail className="w-4 h-4 text-rose-500" />
                     <span className="text-xs font-bold text-slate-900 dark:text-white">
                       Gmail Direct Transmission
                     </span>
                   </div>
-                  <label className="relative inline-flex items-center cursor-pointer">
+                  <label className="relative inline-flex items-center cursor-pointer shrink-0">
                     <input
                       type="checkbox"
                       checked={formData.enable_gmail_inquiry !== false}
@@ -1902,21 +1902,21 @@ export const SettingsPage: React.FC = () => {
                       setFormData({ ...formData, gmail_inquiry_email: e.target.value })
                     }
                     placeholder="inquiry@anilshrestha11.com.np"
-                    className="w-full px-3 py-2 text-xs bg-white dark:bg-[#121212] border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none text-slate-900 dark:text-slate-100"
+                    className="w-full min-h-[40px] px-3 py-2 text-xs bg-white dark:bg-[#121212] border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none text-slate-900 dark:text-slate-100"
                   />
                 </div>
               </div>
 
               {/* WhatsApp Channel Option */}
               <div className="p-4 rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200/80 dark:border-white/10 space-y-3.5">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <SocialIcon platform="whatsapp" className="w-4 h-4 text-[#25D366]" />
                     <span className="text-xs font-bold text-slate-900 dark:text-white">
                       WhatsApp Inquiry Delivery
                     </span>
                   </div>
-                  <label className="relative inline-flex items-center cursor-pointer">
+                  <label className="relative inline-flex items-center cursor-pointer shrink-0">
                     <input
                       type="checkbox"
                       checked={formData.enable_whatsapp_inquiry !== false}
@@ -1947,7 +1947,7 @@ export const SettingsPage: React.FC = () => {
                       });
                     }}
                     placeholder="https://wa.me/anilstha.pkr, anilstha.pkr, or +977 9841234567"
-                    className="w-full px-3 py-2 text-xs bg-white dark:bg-[#121212] border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none text-slate-900 dark:text-slate-100 font-mono"
+                    className="w-full min-h-[40px] px-3 py-2 text-xs bg-white dark:bg-[#121212] border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none text-slate-900 dark:text-slate-100 font-mono"
                   />
                   {/* Live Resolved Link Preview & Test Button */}
                   {(() => {
@@ -1956,15 +1956,15 @@ export const SettingsPage: React.FC = () => {
                       'Hello Anil, this is a test inquiry message from Admin panel settings.'
                     );
                     return (
-                      <div className="pt-1 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-                        <span className="truncate max-w-[240px] font-mono text-[10px] text-emerald-600 dark:text-emerald-400">
+                      <div className="pt-1 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                        <span className="truncate max-w-[200px] sm:max-w-[240px] font-mono text-[10px] text-emerald-600 dark:text-emerald-400">
                           {resolveWhatsAppUrl(formData.whatsapp_target || formData.whatsapp_number)}
                         </span>
                         <a
                           href={testUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/40 font-semibold inline-flex items-center gap-1 hover:underline shrink-0 text-[10px]"
+                          className="min-h-[30px] px-2.5 py-1 rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/40 font-semibold inline-flex items-center gap-1 hover:underline shrink-0 text-[10px]"
                         >
                           <span>Test Link</span>
                           <ExternalLink className="w-2.5 h-2.5" />
@@ -1978,7 +1978,7 @@ export const SettingsPage: React.FC = () => {
           </div>
 
           {/* Analytics & Search Console Integration */}
-          <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-6 sm:p-8 space-y-6 shadow-xs">
+          <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-6 md:p-8 space-y-5 sm:space-y-6 shadow-xs">
             <div className="border-b border-slate-100 dark:border-white/10 pb-3">
               <div className="flex items-center gap-2">
                 <Globe className="w-4 h-4 text-blue-600 dark:text-sky-400" />
@@ -1998,7 +1998,7 @@ export const SettingsPage: React.FC = () => {
                   value={formData.ga_id || ''}
                   onChange={(e) => setFormData({ ...formData, ga_id: e.target.value })}
                   placeholder="G-XXXXXXXXXX"
-                  className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none font-mono text-slate-900 dark:text-slate-100"
+                  className="w-full min-h-[42px] px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none font-mono text-slate-900 dark:text-slate-100"
                 />
               </div>
 
@@ -2013,7 +2013,7 @@ export const SettingsPage: React.FC = () => {
                     setFormData({ ...formData, google_site_verification: e.target.value })
                   }
                   placeholder="google-site-verification token"
-                  className="w-full px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none font-mono text-slate-900 dark:text-slate-100"
+                  className="w-full min-h-[42px] px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none font-mono text-slate-900 dark:text-slate-100"
                 />
               </div>
             </div>
@@ -2022,7 +2022,7 @@ export const SettingsPage: React.FC = () => {
           <div className="pt-2 flex justify-end">
             <button
               type="submit"
-              className="px-6 py-2.5 text-xs font-bold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 rounded-xl shadow-md shadow-blue-600/25 transition-all cursor-pointer flex items-center gap-2"
+              className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 text-xs font-bold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 rounded-xl shadow-md shadow-blue-600/25 transition-all cursor-pointer flex items-center justify-center gap-2"
             >
               {saveSuccess && <Check className="w-3.5 h-3.5 text-white" />}
               <span>{saveSuccess ? 'All Settings Saved!' : 'Save All Settings'}</span>

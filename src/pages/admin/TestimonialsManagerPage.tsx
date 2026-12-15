@@ -186,25 +186,27 @@ export const TestimonialsManagerPage: React.FC = () => {
     <AdminLayout
       title="Client Testimonials"
       actionButton={
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={handleSyncWithSupabase}
             disabled={isSyncing}
-            className="px-3.5 py-2 text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-200 bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/10 rounded-xl transition-all inline-flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50"
+            className="min-h-[38px] px-3 py-2 text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-200 bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/10 rounded-xl transition-all inline-flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50"
             title="Sync all testimonials with Supabase database"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-            <span>{isSyncing ? 'Syncing...' : 'Sync Supabase'}</span>
+            <span className="hidden sm:inline">{isSyncing ? 'Syncing...' : 'Sync Supabase'}</span>
+            <span className="sm:hidden">{isSyncing ? 'Syncing...' : 'Sync'}</span>
           </button>
 
           <button
             type="button"
             onClick={handleOpenNew}
-            className="px-4 py-2 text-xs font-bold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 rounded-xl transition-all inline-flex items-center gap-1.5 cursor-pointer shadow-md shadow-blue-600/25"
+            className="min-h-[38px] px-3.5 sm:px-4 py-2 text-xs font-bold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 rounded-xl transition-all inline-flex items-center gap-1.5 cursor-pointer shadow-md shadow-blue-600/25"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Add Testimonial</span>
+            <span>Add</span>
+            <span className="hidden sm:inline">Testimonial</span>
           </button>
         </div>
       }
@@ -238,46 +240,46 @@ export const TestimonialsManagerPage: React.FC = () => {
         )}
 
         {/* Metric Cards Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <SpotlightCard className="p-5 space-y-2 bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10">
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <SpotlightCard className="p-3.5 sm:p-5 space-y-1.5 sm:space-y-2 bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10">
+            <div className="flex items-center justify-between text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
               <span className="uppercase tracking-wider font-semibold">Total Reviews</span>
-              <Quote className="w-4 h-4 text-blue-600 dark:text-sky-400" />
+              <Quote className="w-4 h-4 text-blue-600 dark:text-sky-400 shrink-0" />
             </div>
-            <p className="text-3xl font-black text-slate-900 dark:text-white font-mono">{totalReviews}</p>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+            <p className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white font-mono tabular-nums">{totalReviews}</p>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block">
               Client feedback records in database
             </div>
           </SpotlightCard>
 
-          <SpotlightCard className="p-5 space-y-2 bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10">
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-              <span className="uppercase tracking-wider font-semibold">Published (Live)</span>
-              <Eye className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+          <SpotlightCard className="p-3.5 sm:p-5 space-y-1.5 sm:space-y-2 bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10">
+            <div className="flex items-center justify-between text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
+              <span className="uppercase tracking-wider font-semibold">Published</span>
+              <Eye className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
             </div>
-            <p className="text-3xl font-black text-slate-900 dark:text-white font-mono">{publishedCount}</p>
-            <div className="text-[11px] text-emerald-600 dark:text-emerald-400">
+            <p className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white font-mono tabular-nums">{publishedCount}</p>
+            <div className="text-[11px] text-emerald-600 dark:text-emerald-400 hidden sm:block">
               Visible on public website & slider
             </div>
           </SpotlightCard>
 
-          <SpotlightCard className="p-5 space-y-2 bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10">
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-              <span className="uppercase tracking-wider font-semibold">Featured on Homepage</span>
-              <Sparkles className="w-4 h-4 text-amber-500" />
+          <SpotlightCard className="p-3.5 sm:p-5 space-y-1.5 sm:space-y-2 bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10">
+            <div className="flex items-center justify-between text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
+              <span className="uppercase tracking-wider font-semibold">Featured</span>
+              <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
             </div>
-            <p className="text-3xl font-black text-slate-900 dark:text-white font-mono">{featuredCount}</p>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+            <p className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white font-mono tabular-nums">{featuredCount}</p>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block">
               Showcased in homepage interactive slider
             </div>
           </SpotlightCard>
 
-          <SpotlightCard className="p-5 space-y-2 bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10">
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-              <span className="uppercase tracking-wider font-semibold">Average Rating</span>
-              <Star className="w-4 h-4 text-amber-500 fill-amber-500" />
+          <SpotlightCard className="p-3.5 sm:p-5 space-y-1.5 sm:space-y-2 bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10">
+            <div className="flex items-center justify-between text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
+              <span className="uppercase tracking-wider font-semibold">Avg Rating</span>
+              <Star className="w-4 h-4 text-amber-500 fill-amber-500 shrink-0" />
             </div>
-            <p className="text-3xl font-black text-slate-900 dark:text-white font-mono">{avgRating} / 5.0</p>
+            <p className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white font-mono tabular-nums">{avgRating} / 5</p>
             <div className="text-[11px] text-amber-600 dark:text-amber-400 flex items-center gap-1">
               {[...Array(5)].map((_, i) => (
                 <Star key={i} className="w-3 h-3 fill-amber-500 text-amber-500" />
@@ -287,14 +289,14 @@ export const TestimonialsManagerPage: React.FC = () => {
         </div>
 
         {/* Filter and Search Bar */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 rounded-2xl bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10">
-          <div className="flex items-center gap-1 overflow-x-auto w-full sm:w-auto pb-2 sm:pb-0">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar w-full sm:w-auto">
             {(['all', 'published', 'featured', 'draft'] as const).map((tab) => (
               <button
                 key={tab}
                 type="button"
                 onClick={() => setFilter(tab)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize transition-all cursor-pointer ${
+                className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold capitalize whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                   filter === tab
                     ? 'bg-blue-600 text-white shadow-xs'
                     : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/5'
@@ -311,7 +313,7 @@ export const TestimonialsManagerPage: React.FC = () => {
               placeholder="Search by client, company, quote..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full px-3.5 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full min-h-[40px] px-3.5 py-2 text-xs rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-slate-100"
             />
           </div>
         </div>
@@ -334,11 +336,11 @@ export const TestimonialsManagerPage: React.FC = () => {
             {filteredTestimonials.map((item, index) => (
               <div
                 key={item.id}
-                className="relative p-5 rounded-2xl bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 shadow-xs hover:border-blue-500/40 transition-all flex flex-col justify-between space-y-4 group"
+                className="relative p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 shadow-xs hover:border-blue-500/40 transition-all flex flex-col justify-between space-y-4 group"
               >
                 {/* Header */}
                 <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
                     {/* Avatar */}
                     <div className="w-11 h-11 rounded-full overflow-hidden bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 shrink-0 flex items-center justify-center">
                       {item.avatar_url ? (
@@ -357,8 +359,8 @@ export const TestimonialsManagerPage: React.FC = () => {
                       )}
                     </div>
 
-                    <div>
-                      <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                    <div className="min-w-0">
+                      <h4 className="text-sm font-bold text-slate-900 dark:text-white flex flex-wrap items-center gap-1.5">
                         <span>{item.client_name}</span>
                         {item.featured && (
                           <span
@@ -374,7 +376,7 @@ export const TestimonialsManagerPage: React.FC = () => {
                           </span>
                         )}
                       </h4>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                         {item.client_role} • <span className="font-semibold text-slate-700 dark:text-slate-300">{item.company}</span>
                       </p>
                     </div>
@@ -406,8 +408,8 @@ export const TestimonialsManagerPage: React.FC = () => {
                 {/* Project association tag */}
                 {item.project_title && (
                   <div className="flex items-center gap-1.5 text-[11px] text-blue-600 dark:text-sky-400 font-medium">
-                    <LinkIcon className="w-3 h-3" />
-                    <span>Project: {item.project_title}</span>
+                    <LinkIcon className="w-3 h-3 shrink-0" />
+                    <span className="truncate">Project: {item.project_title}</span>
                   </div>
                 )}
 
@@ -418,68 +420,68 @@ export const TestimonialsManagerPage: React.FC = () => {
                       type="button"
                       onClick={() => handleMove(index, 'up')}
                       disabled={isFiltered || index === 0}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white disabled:opacity-30 cursor-pointer"
+                      className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/5 disabled:opacity-30 cursor-pointer"
                       title={isFiltered ? 'Switch to All filter to reorder' : 'Move Up'}
                     >
-                      <ChevronUp className="w-3.5 h-3.5" />
+                      <ChevronUp className="w-4 h-4" />
                     </button>
                     <button
                       type="button"
                       onClick={() => handleMove(index, 'down')}
                       disabled={isFiltered || index === testimonials.length - 1}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white disabled:opacity-30 cursor-pointer"
+                      className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/5 disabled:opacity-30 cursor-pointer"
                       title={isFiltered ? 'Switch to All filter to reorder' : 'Move Down'}
                     >
-                      <ChevronDown className="w-3.5 h-3.5" />
+                      <ChevronDown className="w-4 h-4" />
                     </button>
-                    <span className="text-[11px] font-mono text-slate-400 ml-1">
+                    <span className="text-[11px] font-mono tabular-nums text-slate-400 ml-1">
                       #{item.sort_order || index + 1}
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1">
                     <button
                       type="button"
                       onClick={() => toggleTestimonialFeatured(item.id)}
-                      className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                      className={`min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg transition-colors cursor-pointer ${
                         item.featured
                           ? 'text-amber-500 bg-amber-500/10'
                           : 'text-slate-400 hover:text-amber-500 hover:bg-slate-100 dark:hover:bg-white/5'
                       }`}
                       title={item.featured ? 'Remove from Featured' : 'Feature on Homepage'}
                     >
-                      <Star className={`w-3.5 h-3.5 ${item.featured ? 'fill-amber-500' : ''}`} />
+                      <Star className={`w-4 h-4 ${item.featured ? 'fill-amber-500' : ''}`} />
                     </button>
 
                     <button
                       type="button"
                       onClick={() => toggleTestimonialPublish(item.id)}
-                      className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                      className={`min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg transition-colors cursor-pointer ${
                         item.published
                           ? 'text-emerald-600 bg-emerald-500/10'
                           : 'text-slate-400 hover:text-emerald-600 hover:bg-slate-100 dark:hover:bg-white/5'
                       }`}
                       title={item.published ? 'Unpublish (hide)' : 'Publish (make live)'}
                     >
-                      {item.published ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                      {item.published ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
                     </button>
 
                     <button
                       type="button"
                       onClick={() => handleOpenEdit(item)}
-                      className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                      className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5 transition-colors cursor-pointer"
                       title="Edit Testimonial"
                     >
-                      <Edit className="w-3.5 h-3.5" />
+                      <Edit className="w-4 h-4" />
                     </button>
 
                     <button
                       type="button"
                       onClick={() => handleDelete(item.id, item.client_name)}
-                      className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
+                      className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
                       title="Delete Testimonial"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Trash2 className="w-4 h-4" />
                     </button>
                   </div>
                 </div>
@@ -493,11 +495,11 @@ export const TestimonialsManagerPage: React.FC = () => {
           <div
             role="dialog"
             aria-modal="true"
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
+            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs"
           >
-            <div className="relative w-full max-w-xl rounded-2xl bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 shadow-2xl overflow-hidden max-h-[92vh] flex flex-col text-left">
+            <div className="relative w-full max-w-xl rounded-2xl bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 shadow-2xl overflow-hidden max-h-[92dvh] flex flex-col text-left">
               {/* Modal Header */}
-              <div className="flex items-center justify-between p-5 border-b border-slate-200 dark:border-white/10">
+              <div className="flex items-center justify-between p-4 sm:p-5 border-b border-slate-200 dark:border-white/10 shrink-0">
                 <div className="flex items-center gap-2">
                   <Quote className="w-4 h-4 text-blue-600 dark:text-sky-400" />
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -507,14 +509,14 @@ export const TestimonialsManagerPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="p-1 rounded-md text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                  className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
               {/* Modal Body Form */}
-              <form onSubmit={handleSave} className="overflow-y-auto p-6 space-y-4">
+              <form onSubmit={handleSave} className="overflow-y-auto p-4 sm:p-6 space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {/* Client Name */}
                   <div className="space-y-1">
@@ -527,7 +529,7 @@ export const TestimonialsManagerPage: React.FC = () => {
                       placeholder="e.g. Suman Thapa"
                       value={editingItem.client_name}
                       onChange={(e) => setEditingItem({ ...editingItem, client_name: e.target.value })}
-                      className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full min-h-[42px] px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-slate-100"
                     />
                   </div>
 
@@ -541,7 +543,7 @@ export const TestimonialsManagerPage: React.FC = () => {
                       placeholder="e.g. Founder & CEO"
                       value={editingItem.client_role}
                       onChange={(e) => setEditingItem({ ...editingItem, client_role: e.target.value })}
-                      className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full min-h-[42px] px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-slate-100"
                     />
                   </div>
                 </div>
@@ -558,7 +560,7 @@ export const TestimonialsManagerPage: React.FC = () => {
                       placeholder="e.g. Kora Organics"
                       value={editingItem.company}
                       onChange={(e) => setEditingItem({ ...editingItem, company: e.target.value })}
-                      className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full min-h-[42px] px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-slate-100"
                     />
                   </div>
 
@@ -567,13 +569,13 @@ export const TestimonialsManagerPage: React.FC = () => {
                     <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                       Star Rating
                     </label>
-                    <div className="flex items-center gap-1.5 pt-1">
+                    <div className="flex items-center gap-1 pt-1">
                       {[1, 2, 3, 4, 5].map((star) => (
                         <button
                           key={star}
                           type="button"
                           onClick={() => setEditingItem({ ...editingItem, rating: star })}
-                          className="p-1 rounded-md hover:scale-110 transition-transform cursor-pointer"
+                          className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-md hover:scale-110 transition-transform cursor-pointer"
                         >
                           <Star
                             className={`w-5 h-5 ${
@@ -584,8 +586,8 @@ export const TestimonialsManagerPage: React.FC = () => {
                           />
                         </button>
                       ))}
-                      <span className="text-xs font-bold text-slate-600 dark:text-slate-300 ml-2">
-                        {editingItem.rating} of 5 Stars
+                      <span className="text-xs font-bold text-slate-600 dark:text-slate-300 ml-1 tabular-nums">
+                        {editingItem.rating}/5
                       </span>
                     </div>
                   </div>
@@ -608,16 +610,16 @@ export const TestimonialsManagerPage: React.FC = () => {
                         <User className="w-5 h-5 text-slate-400" />
                       )}
                     </div>
-                    <div className="flex-1 space-y-1">
+                    <div className="flex-1 space-y-1.5 min-w-0">
                       <input
                         type="url"
                         placeholder="https://images.unsplash.com/... or upload"
                         value={editingItem.avatar_url || ''}
                         onChange={(e) => setEditingItem({ ...editingItem, avatar_url: e.target.value })}
-                        className="w-full px-3 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        className="w-full min-h-[40px] px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-slate-100"
                       />
-                      <label className="inline-flex items-center gap-1.5 text-[11px] text-blue-600 dark:text-sky-400 font-medium hover:underline cursor-pointer">
-                        <Upload className="w-3 h-3" />
+                      <label className="inline-flex items-center gap-1.5 text-[11px] text-blue-600 dark:text-sky-400 font-medium hover:underline cursor-pointer py-1">
+                        <Upload className="w-3.5 h-3.5" />
                         <span>Upload photo file</span>
                         <input
                           type="file"
@@ -643,7 +645,7 @@ export const TestimonialsManagerPage: React.FC = () => {
                     placeholder="Enter the client's detailed feedback, project results, and experience working with you..."
                     value={editingItem.quote}
                     onChange={(e) => setEditingItem({ ...editingItem, quote: e.target.value })}
-                    className="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none leading-relaxed"
+                    className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 focus:outline-none focus:ring-2 focus:ring-blue-500 resize-y leading-relaxed text-slate-900 dark:text-slate-100"
                   />
                 </div>
 
@@ -658,7 +660,7 @@ export const TestimonialsManagerPage: React.FC = () => {
                       placeholder="e.g. Kora Organics Packaging"
                       value={editingItem.project_title || ''}
                       onChange={(e) => setEditingItem({ ...editingItem, project_title: e.target.value })}
-                      className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full min-h-[42px] px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-slate-100"
                     />
                   </div>
 
@@ -671,31 +673,31 @@ export const TestimonialsManagerPage: React.FC = () => {
                       placeholder="e.g. /work/kora-organics-branding"
                       value={editingItem.project_url || ''}
                       onChange={(e) => setEditingItem({ ...editingItem, project_url: e.target.value })}
-                      className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full min-h-[42px] px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-slate-100"
                     />
                   </div>
                 </div>
 
                 {/* Switches */}
-                <div className="pt-2 flex flex-wrap items-center gap-6">
-                  <label className="flex items-center gap-2 cursor-pointer">
+                <div className="pt-2 flex flex-wrap items-center gap-4 sm:gap-6">
+                  <label className="flex items-center gap-2 cursor-pointer min-h-[38px]">
                     <input
                       type="checkbox"
                       checked={editingItem.featured}
                       onChange={(e) => setEditingItem({ ...editingItem, featured: e.target.checked })}
-                      className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 rounded-sm"
+                      className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
                     />
                     <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                       Feature in Homepage Slider
                     </span>
                   </label>
 
-                  <label className="flex items-center gap-2 cursor-pointer">
+                  <label className="flex items-center gap-2 cursor-pointer min-h-[38px]">
                     <input
                       type="checkbox"
                       checked={editingItem.published}
                       onChange={(e) => setEditingItem({ ...editingItem, published: e.target.checked })}
-                      className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 rounded-sm"
+                      className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
                     />
                     <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                       Published (Public)
@@ -704,17 +706,17 @@ export const TestimonialsManagerPage: React.FC = () => {
                 </div>
 
                 {/* Modal Footer Buttons */}
-                <div className="pt-4 flex items-center justify-end gap-2 border-t border-slate-200 dark:border-white/10">
+                <div className="pt-4 flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 dark:border-white/10">
                   <button
                     type="button"
                     onClick={() => setIsModalOpen(false)}
-                    className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5 rounded-xl transition-colors cursor-pointer"
+                    className="min-h-[40px] px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5 rounded-xl transition-colors cursor-pointer"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="px-5 py-2 text-xs font-bold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 rounded-xl transition-all shadow-md shadow-blue-600/25 cursor-pointer"
+                    className="min-h-[40px] px-5 py-2 text-xs font-bold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 rounded-xl transition-all shadow-md shadow-blue-600/25 cursor-pointer"
                   >
                     Save Testimonial
                   </button>

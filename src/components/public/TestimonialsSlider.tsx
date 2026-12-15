@@ -139,7 +139,7 @@ export const TestimonialsSlider: React.FC<{
             {resolvedEmptyMessage}
           </h3>
           <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 max-w-md mx-auto">
-            Verified testimonials published from the CMS automatically sync here.
+            Client stories and project feedback will appear here soon.
           </p>
         </div>
       </section>

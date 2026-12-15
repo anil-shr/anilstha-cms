@@ -275,7 +275,7 @@ export const ArcadePage: React.FC = () => {
           </a>
         ) : (
           <p className="text-xs text-zinc-500 dark:text-zinc-400 font-mono">
-            Launch URL not configured yet in Admin &rarr; Arcade &amp; Tools.
+            This interactive tool is currently unavailable.
           </p>
         )}
       </div>
@@ -304,7 +304,7 @@ export const ArcadePage: React.FC = () => {
             Stay tuned — games &amp; tools are being updated.
           </h2>
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            Interactive tools enabled in the studio dashboard will appear here automatically.
+            Interactive browser games and creative utilities will be available here soon.
           </p>
         </div>
       ) : (

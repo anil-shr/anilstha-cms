@@ -7,7 +7,9 @@ import { trackEvent } from '../../lib/analytics';
 import { getSiteCopy } from '../../lib/siteDefaults';
 import { playClick } from '../../lib/soundEffects';
 import {
+  formatBlogPublishDateTime,
   isBlogPostPubliclyLive,
+  resolveBlogDisplayOptions,
   slugifyBlogText,
 } from '../../lib/blogContent';
 import { SpotlightCard } from '../../components/public/SpotlightCard';
@@ -36,10 +38,13 @@ import {
   User,
 } from 'lucide-react';
 
-const formatFullDate = (raw?: string): string => {
+const formatFullDate = (raw?: string, includeTime = false): string => {
   if (!raw) return 'Recently published';
   const d = new Date(raw);
   if (Number.isNaN(d.getTime())) return 'Recently published';
+  if (includeTime) {
+    return formatBlogPublishDateTime(raw, true);
+  }
   return d.toLocaleDateString(undefined, {
     year: 'numeric',
     month: 'long',
@@ -346,15 +351,21 @@ export const BlogPostDetailPage: React.FC = () => {
     );
   }
 
+  const displayOpts = resolveBlogDisplayOptions(post);
   const authorSlug = slugifyBlogText(post.author_slug || post.author_name || 'anil-shrestha', 'author');
   const categorySlug = post.category_slug || slugifyBlogText(post.category || 'general', 'general');
-  const publishedDateStr = formatFullDate(post.published_at || post.created_at);
-  const updatedDateStr = post.updated_at ? formatFullDate(post.updated_at) : null;
-  const showUpdated = Boolean(updatedDateStr && updatedDateStr !== publishedDateStr);
+  const publishedDateStr = formatFullDate(post.published_at || post.created_at, displayOpts.show_publish_time);
+  const updatedDateStr = post.updated_at ? formatFullDate(post.updated_at, false) : null;
+  const showUpdated = Boolean(
+    displayOpts.show_updated_date &&
+      updatedDateStr &&
+      updatedDateStr !== formatFullDate(post.published_at || post.created_at, false)
+  );
   const shareUrl = typeof window !== 'undefined' ? window.location.href : `${SITE_DOMAIN}/blog/${post.slug}`;
   const shareTitle = encodeURIComponent(post.social_title || post.title);
   const encodedShareUrl = encodeURIComponent(shareUrl);
   const isSaved = bookmarkedPostIds.includes(post.id);
+  const showTocBlock = displayOpts.show_toc && headings.length > 1;
 
   return (
     <article
@@ -403,36 +414,40 @@ export const BlogPostDetailPage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => toggleBlogBookmark(post.id)}
-            className={`min-h-[40px] px-3 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-              isSaved
-                ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-500/40 text-blue-600 dark:text-sky-400'
-                : 'bg-white dark:bg-[#18181b] border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:border-blue-500/40'
-            }`}
-          >
-            <Bookmark className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">{isSaved ? 'Saved' : 'Save'}</span>
-          </button>
+          {displayOpts.show_bookmark && (
+            <button
+              type="button"
+              onClick={() => toggleBlogBookmark(post.id)}
+              className={`min-h-[40px] px-3 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                isSaved
+                  ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-500/40 text-blue-600 dark:text-sky-400'
+                  : 'bg-white dark:bg-[#18181b] border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 hover:border-blue-500/40'
+              }`}
+            >
+              <Bookmark className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">{isSaved ? 'Saved' : 'Save'}</span>
+            </button>
+          )}
 
-          <button
-            type="button"
-            onClick={handleCopyShare}
-            className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-white/10 hover:border-blue-500/40 text-xs font-semibold text-zinc-700 dark:text-zinc-300 inline-flex items-center gap-2 transition-colors cursor-pointer"
-          >
-            {copiedLink ? (
-              <>
-                <Check className="w-3.5 h-3.5 text-emerald-500" />
-                <span className="text-emerald-600 dark:text-emerald-400">Link Copied</span>
-              </>
-            ) : (
-              <>
-                <Share2 className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400" />
-                <span>Share</span>
-              </>
-            )}
-          </button>
+          {displayOpts.show_share && (
+            <button
+              type="button"
+              onClick={handleCopyShare}
+              className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-white/10 hover:border-blue-500/40 text-xs font-semibold text-zinc-700 dark:text-zinc-300 inline-flex items-center gap-2 transition-colors cursor-pointer"
+            >
+              {copiedLink ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-500" />
+                  <span className="text-emerald-600 dark:text-emerald-400">Link Copied</span>
+                </>
+              ) : (
+                <>
+                  <Share2 className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400" />
+                  <span>Share</span>
+                </>
+              )}
+            </button>
+          )}
         </div>
       </div>
 
@@ -445,26 +460,34 @@ export const BlogPostDetailPage: React.FC = () => {
           >
             {post.category}
           </Link>
-          <span>·</span>
-          <span className="inline-flex items-center gap-1">
-            <Calendar className="w-3.5 h-3.5" />
-            {publishedDateStr}
-          </span>
+          {displayOpts.show_published_date && (
+            <>
+              <span>·</span>
+              <span className="inline-flex items-center gap-1">
+                <Calendar className="w-3.5 h-3.5" />
+                {publishedDateStr}
+              </span>
+            </>
+          )}
           {showUpdated && (
             <>
               <span>·</span>
               <span>Updated {updatedDateStr}</span>
             </>
           )}
-          <span>·</span>
-          <span className="inline-flex items-center gap-1">
-            <Clock className="w-3.5 h-3.5" />
-            {post.reading_time || 3} min read
-          </span>
-          {typeof post.views_count === 'number' && post.views_count > 0 && (
+          {displayOpts.show_read_time && (
             <>
               <span>·</span>
-              <span className="inline-flex items-center gap-1">
+              <span className="inline-flex items-center gap-1 tabular-nums">
+                <Clock className="w-3.5 h-3.5" />
+                {post.reading_time || 3} min read
+              </span>
+            </>
+          )}
+          {displayOpts.show_views && typeof post.views_count === 'number' && post.views_count > 0 && (
+            <>
+              <span>·</span>
+              <span className="inline-flex items-center gap-1 tabular-nums">
                 <Eye className="w-3.5 h-3.5" />
                 {post.views_count} views
               </span>
@@ -476,38 +499,42 @@ export const BlogPostDetailPage: React.FC = () => {
           {post.title}
         </h1>
 
-        {post.subtitle && (
+        {displayOpts.show_excerpt && post.subtitle && (
           <p className="text-lg sm:text-xl font-medium text-zinc-700 dark:text-zinc-200 leading-snug">
             {post.subtitle}
           </p>
         )}
 
-        <p className="text-base text-zinc-600 dark:text-zinc-400 leading-relaxed">{post.excerpt}</p>
+        {displayOpts.show_excerpt && post.excerpt && (
+          <p className="text-base text-zinc-600 dark:text-zinc-400 leading-relaxed">{post.excerpt}</p>
+        )}
 
-        <div className="flex flex-wrap items-center gap-3 pt-1">
-          <Link
-            to={`/blog/author/${authorSlug}`}
-            className="inline-flex items-center gap-2.5 text-xs font-semibold text-zinc-800 dark:text-zinc-200 hover:text-blue-600 dark:hover:text-sky-400 transition-colors"
-          >
-            {post.author_avatar_url || profile.profile_image_url ? (
-              <img
-                src={post.author_avatar_url || profile.profile_image_url}
-                alt={post.author_name || 'Anil Shrestha'}
-                referrerPolicy="no-referrer"
-                className="w-7 h-7 rounded-full object-cover border border-zinc-200 dark:border-white/15"
-              />
-            ) : (
-              <span className="w-7 h-7 rounded-full bg-blue-600/10 text-blue-600 dark:text-sky-400 flex items-center justify-center">
-                <User className="w-3.5 h-3.5" />
-              </span>
-            )}
-            <span>By {post.author_name || 'Anil Shrestha'}</span>
-          </Link>
-        </div>
+        {displayOpts.show_author && (
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <Link
+              to={`/blog/author/${authorSlug}`}
+              className="inline-flex items-center gap-2.5 text-xs font-semibold text-zinc-800 dark:text-zinc-200 hover:text-blue-600 dark:hover:text-sky-400 transition-colors"
+            >
+              {post.author_avatar_url || profile.profile_image_url ? (
+                <img
+                  src={post.author_avatar_url || profile.profile_image_url}
+                  alt={post.author_name || 'Anil Shrestha'}
+                  referrerPolicy="no-referrer"
+                  className="w-7 h-7 rounded-full object-cover border border-zinc-200 dark:border-white/15"
+                />
+              ) : (
+                <span className="w-7 h-7 rounded-full bg-blue-600/10 text-blue-600 dark:text-sky-400 flex items-center justify-center">
+                  <User className="w-3.5 h-3.5" />
+                </span>
+              )}
+              <span>By {post.author_name || 'Anil Shrestha'}</span>
+            </Link>
+          </div>
+        )}
       </header>
 
       {/* Featured Cover Image with Focal Point & Lightbox */}
-      {post.cover_image_url && (
+      {displayOpts.show_cover_image && post.cover_image_url && (
         <figure className="mb-8 sm:mb-12 space-y-2">
           <div
             onClick={() => setCoverLightboxOpen(true)}
@@ -535,7 +562,7 @@ export const BlogPostDetailPage: React.FC = () => {
       {/* Main Content + Table of Contents Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
         {/* Mobile Collapsible TOC */}
-        {headings.length > 1 && (
+        {showTocBlock && (
           <div className="lg:hidden rounded-2xl bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-white/10 overflow-hidden">
             <button
               type="button"
@@ -576,106 +603,112 @@ export const BlogPostDetailPage: React.FC = () => {
         )}
 
         {/* Article Body Column */}
-        <div className={headings.length > 1 ? 'lg:col-span-8 min-w-0 space-y-8' : 'lg:col-span-10 lg:col-start-2 min-w-0 space-y-8'}>
+        <div className={showTocBlock ? 'lg:col-span-8 min-w-0 space-y-8' : 'lg:col-span-10 lg:col-start-2 min-w-0 space-y-8'}>
           <div className="bg-white dark:bg-[#18181b] border border-zinc-200/90 dark:border-white/10 rounded-2xl p-5 sm:p-8 lg:p-10 shadow-xs">
             <MarkdownArticleRenderer content={post.content} blocks={post.content_blocks} />
 
             {/* Clickable Tags + Social Share Row */}
-            <div className="mt-10 pt-6 border-t border-zinc-200 dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              {post.tags && post.tags.length > 0 ? (
-                <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
-                  <span className="uppercase tracking-wider text-zinc-400 mr-1">Tags:</span>
-                  {post.tags.map((tag) => (
-                    <Link
-                      key={tag}
-                      to={`/blog/tag/${slugifyBlogText(tag, 'tag')}`}
-                      onClick={() => playClick()}
-                      className="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-white/5 text-zinc-700 dark:text-zinc-300 border border-zinc-200/80 dark:border-white/10 hover:border-blue-500/40 hover:text-blue-600 dark:hover:text-sky-400 transition-colors"
-                    >
-                      #{tag}
-                    </Link>
-                  ))}
-                </div>
-              ) : (
-                <div />
-              )}
+            {((displayOpts.show_tags && post.tags && post.tags.length > 0) || displayOpts.show_share) && (
+              <div className="mt-10 pt-6 border-t border-zinc-200 dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                {displayOpts.show_tags && post.tags && post.tags.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+                    <span className="uppercase tracking-wider text-zinc-400 mr-1">Tags:</span>
+                    {post.tags.map((tag) => (
+                      <Link
+                        key={tag}
+                        to={`/blog/tag/${slugifyBlogText(tag, 'tag')}`}
+                        onClick={() => playClick()}
+                        className="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-white/5 text-zinc-700 dark:text-zinc-300 border border-zinc-200/80 dark:border-white/10 hover:border-blue-500/40 hover:text-blue-600 dark:hover:text-sky-400 transition-colors"
+                      >
+                        #{tag}
+                      </Link>
+                    ))}
+                  </div>
+                ) : (
+                  <div />
+                )}
 
-              <div className="flex items-center gap-2 text-xs">
-                <a
-                  href={`https://twitter.com/intent/tweet?text=${shareTitle}&url=${encodedShareUrl}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-white/10 hover:border-blue-500/40 font-semibold text-zinc-600 dark:text-zinc-300"
-                >
-                  X
-                </a>
-                <a
-                  href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodedShareUrl}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-white/10 hover:border-blue-500/40 font-semibold text-zinc-600 dark:text-zinc-300"
-                >
-                  LinkedIn
-                </a>
-                <a
-                  href={`https://www.facebook.com/sharer/sharer.php?u=${encodedShareUrl}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-white/10 hover:border-blue-500/40 font-semibold text-zinc-600 dark:text-zinc-300"
-                >
-                  Facebook
-                </a>
-                <button
-                  type="button"
-                  onClick={handleCopyDirectUrl}
-                  className="px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-white/10 hover:border-blue-500/40 font-semibold text-zinc-600 dark:text-zinc-300 inline-flex items-center gap-1 cursor-pointer"
-                >
-                  {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copiedLink ? 'Copied' : 'Copy'}</span>
-                </button>
+                {displayOpts.show_share && (
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <a
+                      href={`https://twitter.com/intent/tweet?text=${shareTitle}&url=${encodedShareUrl}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-white/10 hover:border-blue-500/40 font-semibold text-zinc-600 dark:text-zinc-300"
+                    >
+                      X
+                    </a>
+                    <a
+                      href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodedShareUrl}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-white/10 hover:border-blue-500/40 font-semibold text-zinc-600 dark:text-zinc-300"
+                    >
+                      LinkedIn
+                    </a>
+                    <a
+                      href={`https://www.facebook.com/sharer/sharer.php?u=${encodedShareUrl}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-white/10 hover:border-blue-500/40 font-semibold text-zinc-600 dark:text-zinc-300"
+                    >
+                      Facebook
+                    </a>
+                    <button
+                      type="button"
+                      onClick={handleCopyDirectUrl}
+                      className="px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-white/10 hover:border-blue-500/40 font-semibold text-zinc-600 dark:text-zinc-300 inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>{copiedLink ? 'Copied' : 'Copy'}</span>
+                    </button>
+                  </div>
+                )}
               </div>
-            </div>
+            )}
           </div>
 
           {/* Author Bio Box */}
-          <div className="rounded-2xl bg-white dark:bg-[#18181b] border border-zinc-200/90 dark:border-white/10 p-6 flex flex-col sm:flex-row sm:items-center gap-5">
-            {post.author_avatar_url || profile.profile_image_url ? (
-              <img
-                src={post.author_avatar_url || profile.profile_image_url}
-                alt={post.author_name || 'Anil Shrestha'}
-                referrerPolicy="no-referrer"
-                className="w-16 h-16 rounded-full object-cover border border-zinc-200 dark:border-white/15 shrink-0"
-              />
-            ) : (
-              <div className="w-16 h-16 rounded-full bg-blue-600/10 text-blue-600 dark:text-sky-400 flex items-center justify-center font-bold text-lg shrink-0">
-                {(post.author_name || 'AS').slice(0, 2).toUpperCase()}
+          {displayOpts.show_author_bio && (
+            <div className="rounded-2xl bg-white dark:bg-[#18181b] border border-zinc-200/90 dark:border-white/10 p-6 flex flex-col sm:flex-row sm:items-center gap-5">
+              {post.author_avatar_url || profile.profile_image_url ? (
+                <img
+                  src={post.author_avatar_url || profile.profile_image_url}
+                  alt={post.author_name || 'Anil Shrestha'}
+                  referrerPolicy="no-referrer"
+                  className="w-16 h-16 rounded-full object-cover border border-zinc-200 dark:border-white/15 shrink-0"
+                />
+              ) : (
+                <div className="w-16 h-16 rounded-full bg-blue-600/10 text-blue-600 dark:text-sky-400 flex items-center justify-center font-bold text-lg shrink-0">
+                  {(post.author_name || 'AS').slice(0, 2).toUpperCase()}
+                </div>
+              )}
+              <div className="space-y-1.5 flex-1">
+                <p className="text-[11px] font-mono uppercase tracking-wider text-blue-600 dark:text-sky-400 font-semibold">
+                  Written by
+                </p>
+                <h2 className="text-base font-bold text-zinc-950 dark:text-white">
+                  {post.author_name || 'Anil Shrestha'}
+                </h2>
+                <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
+                  {post.author_bio ||
+                    profile.short_bio ||
+                    'Multidisciplinary graphic designer and UI/UX specialist crafting clean visual identities and interfaces.'}
+                </p>
+                <Link
+                  to={`/blog/author/${authorSlug}`}
+                  onClick={() => playClick()}
+                  className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 dark:text-sky-400 hover:underline pt-1"
+                >
+                  <span>All articles by {post.author_name || 'Anil Shrestha'}</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
               </div>
-            )}
-            <div className="space-y-1.5 flex-1">
-              <p className="text-[11px] font-mono uppercase tracking-wider text-blue-600 dark:text-sky-400 font-semibold">
-                Written by
-              </p>
-              <h2 className="text-base font-bold text-zinc-950 dark:text-white">
-                {post.author_name || 'Anil Shrestha'}
-              </h2>
-              <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
-                {post.author_bio ||
-                  profile.short_bio ||
-                  'Multidisciplinary graphic designer and UI/UX specialist crafting clean visual identities and interfaces.'}
-              </p>
-              <Link
-                to={`/blog/author/${authorSlug}`}
-                onClick={() => playClick()}
-                className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 dark:text-sky-400 hover:underline pt-1"
-              >
-                <span>All articles by {post.author_name || 'Anil Shrestha'}</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
             </div>
-          </div>
+          )}
 
           {/* Previous / Next Article Navigation */}
-          {(prevPost || nextPost) && (
+          {displayOpts.show_related && (prevPost || nextPost) && (
             <nav
               aria-label="Previous and Next articles"
               className="grid grid-cols-1 sm:grid-cols-2 gap-4"
@@ -824,7 +857,7 @@ export const BlogPostDetailPage: React.FC = () => {
         </div>
 
         {/* Desktop Sticky TOC Sidebar */}
-        {headings.length > 1 && (
+        {showTocBlock && (
           <aside className="hidden lg:block lg:col-span-4 sticky top-24">
             <div className="rounded-2xl bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-white/10 p-5 space-y-4">
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-zinc-900 dark:text-white border-b border-zinc-100 dark:border-white/10 pb-3">
@@ -859,7 +892,7 @@ export const BlogPostDetailPage: React.FC = () => {
       </div>
 
       {/* Related Articles */}
-      {relatedPosts.length > 0 && (
+      {displayOpts.show_related && relatedPosts.length > 0 && (
         <section className="mt-14 sm:mt-16 pt-10 border-t border-zinc-200 dark:border-white/10 space-y-6">
           <div className="flex items-center justify-between gap-4">
             <div>
@@ -881,36 +914,43 @@ export const BlogPostDetailPage: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            {relatedPosts.map((rel) => (
-              <SpotlightCard key={rel.id} className="p-5 flex flex-col justify-between gap-4">
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
-                    <span className="text-blue-600 dark:text-sky-400 font-semibold uppercase">
-                      {rel.category}
-                    </span>
-                    <span>{rel.reading_time || 3} min</span>
+            {relatedPosts.map((rel) => {
+              const relOpts = resolveBlogDisplayOptions(rel);
+              return (
+                <SpotlightCard key={rel.id} className="p-5 flex flex-col justify-between gap-4">
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
+                      <span className="text-blue-600 dark:text-sky-400 font-semibold uppercase">
+                        {rel.category}
+                      </span>
+                      {relOpts.show_read_time && (
+                        <span className="tabular-nums">{rel.reading_time || 3} min</span>
+                      )}
+                    </div>
+                    <h3 className="text-sm sm:text-base font-bold text-zinc-950 dark:text-white leading-snug">
+                      <Link
+                        to={`/blog/${rel.slug}`}
+                        onClick={() => playClick()}
+                        className="hover:text-blue-600 dark:hover:text-sky-400 transition-colors"
+                      >
+                        {rel.title}
+                      </Link>
+                    </h3>
+                    {relOpts.show_excerpt && (
+                      <p className="text-xs text-zinc-600 dark:text-zinc-400 line-clamp-2">{rel.excerpt}</p>
+                    )}
                   </div>
-                  <h3 className="text-sm sm:text-base font-bold text-zinc-950 dark:text-white leading-snug">
-                    <Link
-                      to={`/blog/${rel.slug}`}
-                      onClick={() => playClick()}
-                      className="hover:text-blue-600 dark:hover:text-sky-400 transition-colors"
-                    >
-                      {rel.title}
-                    </Link>
-                  </h3>
-                  <p className="text-xs text-zinc-600 dark:text-zinc-400 line-clamp-2">{rel.excerpt}</p>
-                </div>
-                <Link
-                  to={`/blog/${rel.slug}`}
-                  onClick={() => playClick()}
-                  className="text-xs font-bold text-blue-600 dark:text-sky-400 inline-flex items-center gap-1 hover:underline"
-                >
-                  <span>Read Article</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </Link>
-              </SpotlightCard>
-            ))}
+                  <Link
+                    to={`/blog/${rel.slug}`}
+                    onClick={() => playClick()}
+                    className="text-xs font-bold text-blue-600 dark:text-sky-400 inline-flex items-center gap-1 hover:underline"
+                  >
+                    <span>Read Article</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </SpotlightCard>
+              );
+            })}
           </div>
         </section>
       )}

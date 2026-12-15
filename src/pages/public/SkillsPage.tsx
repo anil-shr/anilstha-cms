@@ -99,7 +99,7 @@ export const SkillsPage: React.FC = () => {
             Stay tuned — skills &amp; toolkit entries are coming soon.
           </h2>
           <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400">
-            Tools and creative proficiencies published in the CMS will sync here automatically.
+            Tools, design systems, and creative proficiencies will be shared here soon.
           </p>
         </SpotlightCard>
       ) : (

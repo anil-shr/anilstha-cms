@@ -120,11 +120,12 @@ export const InquiriesPage: React.FC = () => {
             showNotice('All inquiries synchronized with Supabase live database.');
           }}
           disabled={isSyncing}
-          className="px-4 py-2 text-xs font-bold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 rounded-xl transition-all cursor-pointer flex items-center gap-2 shadow-md shadow-blue-600/25 disabled:opacity-50"
+          className="min-h-[38px] px-3.5 sm:px-4 py-2 text-xs font-bold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 rounded-xl transition-all cursor-pointer flex items-center gap-1.5 shadow-md shadow-blue-600/25 disabled:opacity-50"
           title="Pull latest inquiries from Supabase live database"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-          <span>{isSyncing ? 'Syncing...' : 'Sync Inquiries'}</span>
+          <span className="hidden sm:inline">{isSyncing ? 'Syncing...' : 'Sync Inquiries'}</span>
+          <span className="sm:hidden">{isSyncing ? 'Syncing...' : 'Sync'}</span>
         </button>
       }
     >
@@ -149,46 +150,46 @@ export const InquiriesPage: React.FC = () => {
 
         {/* Top Summary Cards */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-          <div className="p-4 rounded-xl bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 shadow-xs">
+          <div className="p-3.5 sm:p-4 rounded-xl bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 shadow-xs">
             <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
               Total Inquiries
             </span>
-            <span className="text-2xl font-black text-slate-900 dark:text-white mt-1 block">
+            <span className="text-2xl font-black text-slate-900 dark:text-white mt-1 block tabular-nums">
               {totalCount}
             </span>
           </div>
 
-          <div className="p-4 rounded-xl bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 shadow-xs">
+          <div className="p-3.5 sm:p-4 rounded-xl bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 shadow-xs">
             <span className="text-[11px] font-semibold text-blue-600 dark:text-sky-400 uppercase tracking-wider block">
               Unread
             </span>
-            <span className="text-2xl font-black text-blue-600 dark:text-sky-400 mt-1 block">
+            <span className="text-2xl font-black text-blue-600 dark:text-sky-400 mt-1 block tabular-nums">
               {unreadCount}
             </span>
           </div>
 
-          <div className="p-4 rounded-xl bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 shadow-xs">
+          <div className="p-3.5 sm:p-4 rounded-xl bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 shadow-xs">
             <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider block">
               Replied
             </span>
-            <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1 block">
+            <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1 block tabular-nums">
               {repliedCount}
             </span>
           </div>
 
-          <div className="p-4 rounded-xl bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 shadow-xs">
+          <div className="p-3.5 sm:p-4 rounded-xl bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 shadow-xs">
             <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
               Archived
             </span>
-            <span className="text-2xl font-black text-slate-600 dark:text-slate-400 mt-1 block">
+            <span className="text-2xl font-black text-slate-600 dark:text-slate-400 mt-1 block tabular-nums">
               {archivedCount}
             </span>
           </div>
         </div>
 
         {/* Filter Controls & Search */}
-        <div className="p-4 rounded-2xl bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 shadow-xs flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-          <div className="flex flex-wrap gap-1.5">
+        <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 shadow-xs flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             {(
               [
                 { id: 'all', label: 'All Inquiries' },
@@ -201,7 +202,7 @@ export const InquiriesPage: React.FC = () => {
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                   activeTab === tab.id
                     ? 'bg-blue-600 text-white shadow-xs'
                     : 'bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -219,7 +220,7 @@ export const InquiriesPage: React.FC = () => {
               placeholder="Search inquiries..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-white/10 rounded-lg focus:border-blue-500 focus:outline-none"
+              className="w-full min-h-[40px] pl-9 pr-3 py-2 text-xs bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-white/10 rounded-lg focus:border-blue-500 focus:outline-none text-slate-900 dark:text-slate-100"
             />
           </div>
         </div>
@@ -300,7 +301,7 @@ export const InquiriesPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => handleReply(msg)}
-                      className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-slate-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                      className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-slate-500 hover:text-blue-600 hover:bg-slate-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
                       title="Reply via Email"
                     >
                       <Reply className="w-4 h-4" />
@@ -313,7 +314,7 @@ export const InquiriesPage: React.FC = () => {
                           msg.status === 'archived' ? 'read' : 'archived'
                         )
                       }
-                      className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                      className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
                       title={msg.status === 'archived' ? 'Unarchive' : 'Archive'}
                     >
                       <Archive className="w-4 h-4" />
@@ -321,7 +322,7 @@ export const InquiriesPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => handleDelete(msg.id)}
-                      className="p-1.5 rounded-lg text-slate-500 hover:text-red-600 hover:bg-slate-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                      className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-slate-500 hover:text-red-600 hover:bg-slate-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
                       title="Delete Inquiry"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -339,32 +340,32 @@ export const InquiriesPage: React.FC = () => {
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 text-left"
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 text-left"
         >
-          <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 max-w-2xl w-full rounded-2xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]">
-            <div className="p-5 border-b border-slate-200 dark:border-white/10 flex items-center justify-between">
-              <div>
+          <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 max-w-2xl w-full rounded-2xl overflow-hidden shadow-2xl flex flex-col max-h-[92dvh]">
+            <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-white/10 flex items-center justify-between shrink-0">
+              <div className="min-w-0 pr-2">
                 <span className="text-[10px] uppercase font-mono font-bold tracking-wider text-blue-600 dark:text-sky-400 block">
                   Inquiry Details
                 </span>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                <h3 className="text-base font-bold text-slate-900 dark:text-white truncate">
                   {selectedMessage.subject || 'Project Inquiry'}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedMessage(null)}
-                className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="p-6 overflow-y-auto space-y-5">
-              <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#121212] border border-slate-200/80 dark:border-white/10 flex flex-col sm:flex-row justify-between gap-3 text-xs">
+            <div className="p-4 sm:p-6 overflow-y-auto space-y-5">
+              <div className="p-3.5 sm:p-4 rounded-xl bg-slate-50 dark:bg-[#121212] border border-slate-200/80 dark:border-white/10 flex flex-col sm:flex-row justify-between gap-3 text-xs">
                 <div>
                   <span className="text-slate-500 block">Sender Name & Email:</span>
-                  <p className="font-bold text-slate-900 dark:text-white mt-0.5">
+                  <p className="font-bold text-slate-900 dark:text-white mt-0.5 break-all">
                     {selectedMessage.name} &lt;{selectedMessage.email}&gt;
                   </p>
                 </div>
@@ -386,8 +387,8 @@ export const InquiriesPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="p-4 border-t border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#121212] flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
+            <div className="p-3.5 sm:p-4 border-t border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#121212] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shrink-0">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() =>
@@ -396,7 +397,7 @@ export const InquiriesPage: React.FC = () => {
                       selectedMessage.status === 'unread' ? 'read' : 'unread'
                     )
                   }
-                  className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-white/10 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-white/10 hover:bg-slate-100 transition-colors"
+                  className="min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-white/10 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-white/10 hover:bg-slate-100 transition-colors cursor-pointer"
                 >
                   {selectedMessage.status === 'unread' ? 'Mark as Read' : 'Mark as Unread'}
                 </button>
@@ -408,13 +409,13 @@ export const InquiriesPage: React.FC = () => {
                       selectedMessage.status === 'archived' ? 'read' : 'archived'
                     )
                   }
-                  className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-white/10 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-white/10 hover:bg-slate-100 transition-colors"
+                  className="min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-white/10 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-white/10 hover:bg-slate-100 transition-colors cursor-pointer"
                 >
                   {selectedMessage.status === 'archived' ? 'Unarchive' : 'Archive'}
                 </button>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -423,20 +424,20 @@ export const InquiriesPage: React.FC = () => {
                     const waUrl = resolveWhatsAppUrl(siteSettings?.whatsapp_target || siteSettings?.whatsapp_number || 'https://wa.me/anilstha.pkr', text);
                     window.open(waUrl, '_blank', 'noopener,noreferrer');
                   }}
-                  className="px-3.5 py-1.5 rounded-lg text-xs font-bold text-white bg-[#25D366] hover:bg-[#20bd5a] shadow-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="min-h-[38px] flex-1 sm:flex-none justify-center px-3.5 py-1.5 rounded-lg text-xs font-bold text-white bg-[#25D366] hover:bg-[#20bd5a] shadow-xs flex items-center gap-1.5 transition-colors cursor-pointer"
                   title="Open WhatsApp chat with pre-filled reply"
                 >
                   <SocialIcon platform="whatsapp" className="w-3.5 h-3.5 text-white fill-white shrink-0" />
-                  <span>Reply on WhatsApp</span>
+                  <span>WhatsApp</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => handleReply(selectedMessage)}
-                  className="px-4 py-1.5 rounded-lg text-xs font-bold text-white bg-blue-600 hover:bg-blue-500 shadow-sm flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="min-h-[38px] flex-1 sm:flex-none justify-center px-4 py-1.5 rounded-lg text-xs font-bold text-white bg-blue-600 hover:bg-blue-500 shadow-sm flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Send className="w-3.5 h-3.5" />
-                  <span>Reply via Email</span>
+                  <span>Reply Email</span>
                 </button>
               </div>
             </div>

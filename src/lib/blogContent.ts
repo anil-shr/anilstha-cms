@@ -1,4 +1,73 @@
-import type { BlogBlock, BlogCalloutVariant, BlogCategory, BlogGalleryImage, BlogPost } from '../types/database';
+import type {
+  BlogBlock,
+  BlogCalloutVariant,
+  BlogCategory,
+  BlogDisplayOptions,
+  BlogGalleryImage,
+  BlogPost,
+} from '../types/database';
+
+export const DEFAULT_BLOG_DISPLAY_OPTIONS: Required<BlogDisplayOptions> = {
+  show_read_time: true,
+  show_published_date: true,
+  show_publish_time: false,
+  show_updated_date: true,
+  show_author: true,
+  show_author_bio: true,
+  show_views: true,
+  show_toc: true,
+  show_tags: true,
+  show_share: true,
+  show_bookmark: true,
+  show_excerpt: true,
+  show_cover_image: true,
+  show_related: true,
+};
+
+export function resolveBlogDisplayOptions(
+  post?: Pick<BlogPost, 'display_options'> | null
+): Required<BlogDisplayOptions> {
+  const raw = post?.display_options;
+  if (!raw || typeof raw !== 'object') {
+    return { ...DEFAULT_BLOG_DISPLAY_OPTIONS };
+  }
+  return {
+    show_read_time: raw.show_read_time !== false,
+    show_published_date: raw.show_published_date !== false,
+    show_publish_time: raw.show_publish_time === true,
+    show_updated_date: raw.show_updated_date !== false,
+    show_author: raw.show_author !== false,
+    show_author_bio: raw.show_author_bio !== false,
+    show_views: raw.show_views !== false,
+    show_toc: raw.show_toc !== false,
+    show_tags: raw.show_tags !== false,
+    show_share: raw.show_share !== false,
+    show_bookmark: raw.show_bookmark !== false,
+    show_excerpt: raw.show_excerpt !== false,
+    show_cover_image: raw.show_cover_image !== false,
+    show_related: raw.show_related !== false,
+  };
+}
+
+export function formatBlogPublishDateTime(
+  dateStr?: string | null,
+  includeTime = false
+): string {
+  if (!dateStr) return 'Draft';
+  const parsed = new Date(dateStr);
+  if (!Number.isFinite(parsed.getTime())) return 'Draft';
+  const datePart = parsed.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+  if (!includeTime) return datePart;
+  const timePart = parsed.toLocaleTimeString('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+  return `${datePart} · ${timePart}`;
+}
 
 export const DEFAULT_BLOG_CATEGORIES: BlogCategory[] = [
   {

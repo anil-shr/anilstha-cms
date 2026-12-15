@@ -126,7 +126,7 @@ export const WorkPage: React.FC = () => {
             {siteCopy.empty_stay_tuned_projects}
           </h2>
           <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400">
-            Case studies published in the studio CMS will appear here automatically.
+            New case studies and client design stories are currently being prepared. Check back soon or explore available services.
           </p>
         </SpotlightCard>
       ) : filteredProjects.length === 0 ? (

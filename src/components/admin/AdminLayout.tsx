@@ -264,12 +264,12 @@ export const AdminLayout: React.FC<{
       </aside>
 
       {/* Mobile Header Bar */}
-      <div className="md:hidden bg-white dark:bg-[#18181b] text-slate-900 dark:text-white p-4 flex items-center justify-between border-b border-slate-200 dark:border-white/10 sticky top-0 z-40 transition-colors">
-        <div className="flex items-center gap-2.5">
+      <div className="md:hidden h-14 bg-white dark:bg-[#18181b] text-slate-900 dark:text-white px-3 flex items-center justify-between border-b border-slate-200 dark:border-white/10 sticky top-0 z-40 transition-colors">
+        <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
             onClick={() => setMobileDrawerOpen(!mobileDrawerOpen)}
-            className="p-1.5 text-slate-700 dark:text-white rounded-lg hover:bg-slate-100 dark:hover:bg-white/5 cursor-pointer"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center text-slate-700 dark:text-white rounded-xl hover:bg-slate-100 dark:hover:bg-white/5 cursor-pointer shrink-0"
             aria-label="Toggle admin menu"
           >
             {mobileDrawerOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -287,16 +287,16 @@ export const AdminLayout: React.FC<{
               </div>
             )}
             <span className="text-xs uppercase font-bold tracking-tight truncate">
-              {siteSettings?.fav_name || 'Anil Shrestha'} CMS
+              {siteSettings?.fav_name || 'Anil Shrestha'}
             </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={toggleTheme}
-            className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5"
+            className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5 cursor-pointer"
             aria-label="Toggle theme"
           >
             {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-700" />}
@@ -304,9 +304,9 @@ export const AdminLayout: React.FC<{
           <Link
             to="/"
             target="_blank"
-            className="text-xs text-slate-600 dark:text-slate-400 hover:text-blue-600 dark:hover:text-white flex items-center gap-1 px-2 py-1 rounded bg-slate-100 dark:bg-white/5"
+            className="min-h-[38px] text-xs text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-white flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-white/5 font-medium"
           >
-            <span>Live Site</span>
+            <span>Site</span>
             <ExternalLink className="w-3 h-3" />
           </Link>
         </div>
@@ -314,8 +314,8 @@ export const AdminLayout: React.FC<{
 
       {/* Mobile Drawer Menu */}
       {mobileDrawerOpen && (
-        <div className="md:hidden fixed inset-0 top-[57px] bg-white dark:bg-[#18181b] text-slate-900 dark:text-slate-200 z-50 p-6 flex flex-col justify-between overflow-y-auto">
-          <nav className="space-y-4 text-sm font-medium">
+        <div className="md:hidden fixed inset-0 top-14 bg-white dark:bg-[#18181b] text-slate-900 dark:text-slate-200 z-50 p-4 sm:p-6 flex flex-col justify-between overflow-y-auto">
+          <nav className="space-y-4 text-sm font-medium pb-6">
             {navGroups.map((group) => (
               <div key={group.group} className="space-y-1">
                 <span className="px-3 text-[10px] uppercase tracking-widest text-slate-400 dark:text-slate-500 font-bold block">
@@ -332,18 +332,18 @@ export const AdminLayout: React.FC<{
                       key={item.to}
                       to={item.to}
                       onClick={() => setMobileDrawerOpen(false)}
-                      className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-colors ${
+                      className={`min-h-[42px] flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-colors ${
                         isActive
                           ? 'bg-blue-600 text-white font-bold'
                           : 'hover:bg-slate-100 dark:hover:bg-white/5 text-slate-800 dark:text-white'
                       }`}
                     >
                       <div className="flex items-center gap-3">
-                        <Icon className="w-4 h-4" />
+                        <Icon className="w-4 h-4 shrink-0" />
                         <span>{item.label}</span>
                       </div>
                       {item.badge !== undefined && item.badge > 0 && (
-                        <span className="text-xs px-2 py-0.5 rounded-full font-bold bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-sky-300">
+                        <span className="text-xs px-2 py-0.5 rounded-full font-bold tabular-nums bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-sky-300">
                           {item.badge}
                         </span>
                       )}
@@ -354,7 +354,25 @@ export const AdminLayout: React.FC<{
             ))}
           </nav>
 
-          <div className="pt-6 border-t border-slate-200 dark:border-white/10">
+          <div className="pt-4 border-t border-slate-200 dark:border-white/10 space-y-3">
+            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 px-1">
+              <span className="flex items-center gap-1.5">
+                {isCloudConnected ? (
+                  <>
+                    <Cloud className="w-3.5 h-3.5 text-emerald-500" />
+                    <span className="text-emerald-600 dark:text-emerald-400 font-medium">Cloud Sync Active</span>
+                  </>
+                ) : (
+                  <>
+                    <HardDrive className="w-3.5 h-3.5 text-blue-500" />
+                    <span className="text-blue-600 dark:text-sky-400 font-medium">Local Storage</span>
+                  </>
+                )}
+              </span>
+              <span className="truncate max-w-[140px] font-mono text-[11px]" title={user?.email}>
+                {user?.email?.split('@')[0]}
+              </span>
+            </div>
             <button
               type="button"
               onClick={() => {
@@ -362,7 +380,7 @@ export const AdminLayout: React.FC<{
                 setMobileDrawerOpen(false);
                 navigate('/admin/login');
               }}
-              className="flex items-center gap-2 w-full py-2.5 text-xs text-red-500 dark:text-red-400 font-semibold cursor-pointer"
+              className="min-h-[44px] flex items-center justify-center gap-2 w-full py-2.5 px-4 rounded-xl bg-red-50 dark:bg-red-500/10 text-xs text-red-600 dark:text-red-400 font-semibold cursor-pointer"
             >
               <LogOut className="w-4 h-4" />
               <span>Sign Out</span>
@@ -374,8 +392,8 @@ export const AdminLayout: React.FC<{
       {/* Main Content Area */}
       <main className="flex-1 flex flex-col min-h-screen overflow-x-hidden bg-[#f8fafc] dark:bg-[#121212] transition-colors duration-200">
         {/* Top bar inside dashboard */}
-        <header className="bg-white/90 dark:bg-[#18181b]/90 backdrop-blur-md border-b border-slate-200 dark:border-white/10 px-4 sm:px-6 py-3 sm:py-4 flex flex-wrap items-center justify-between gap-3 md:sticky md:top-0 z-30 transition-colors">
-          <h1 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white tracking-tight min-w-0 truncate">
+        <header className="bg-white/95 dark:bg-[#18181b]/95 backdrop-blur-md border-b border-slate-200 dark:border-white/10 px-4 sm:px-6 py-2.5 sm:py-3.5 flex flex-wrap items-center justify-between gap-2.5 md:sticky md:top-0 z-30 transition-colors">
+          <h1 className="text-sm sm:text-lg font-bold text-slate-900 dark:text-white tracking-tight min-w-0 truncate">
             {title}
           </h1>
 
@@ -383,7 +401,7 @@ export const AdminLayout: React.FC<{
             <button
               type="button"
               onClick={toggleTheme}
-              className="hidden sm:inline-flex p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 border border-slate-200 dark:border-white/10 transition-colors cursor-pointer"
+              className="hidden md:inline-flex p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 border border-slate-200 dark:border-white/10 transition-colors cursor-pointer"
               title={`Toggle ${theme === 'dark' ? 'Light' : 'Dark'} mode`}
             >
               {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-700" />}
@@ -391,7 +409,7 @@ export const AdminLayout: React.FC<{
             {actionButton || (
               <Link
                 to="/admin/projects/new"
-                className="px-3.5 py-2 text-xs font-bold rounded-lg text-white bg-blue-600 hover:bg-blue-500 shadow-md shadow-blue-600/30 transition-all inline-flex items-center gap-1.5 min-h-[38px]"
+                className="min-h-[38px] px-3.5 py-2 text-xs font-bold rounded-xl text-white bg-blue-600 hover:bg-blue-500 shadow-md shadow-blue-600/30 transition-all inline-flex items-center gap-1.5"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>New Project</span>
@@ -401,7 +419,7 @@ export const AdminLayout: React.FC<{
         </header>
 
         {/* Content Body */}
-        <div className="p-4 sm:p-6 md:p-8 flex-1 max-w-7xl w-full mx-auto">
+        <div className="p-3.5 sm:p-6 md:p-8 flex-1 max-w-7xl w-full mx-auto">
           {lastSyncError && (
             <div className="mb-5 p-3.5 sm:p-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/50 text-xs text-amber-900 dark:text-amber-200 flex items-start justify-between gap-3">
               <div className="flex items-start gap-2.5">

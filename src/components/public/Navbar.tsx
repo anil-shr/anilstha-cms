@@ -132,7 +132,7 @@ export const Navbar: React.FC<{
             type="button"
             onClick={handleLogoClick}
             className="group flex items-center gap-2 sm:gap-2.5 text-left focus-visible:outline-none select-none cursor-pointer min-h-[44px] min-w-0"
-            title={`${brandTitle} Portfolio (Triple-click for CMS)`}
+            title={`${brandTitle} Portfolio`}
           >
             {siteSettings?.logo_url ? (
               <img

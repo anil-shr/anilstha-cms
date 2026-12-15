@@ -222,7 +222,7 @@ export const DEFAULT_SITE_COPY: SiteCopyConfig = {
   contact_eyebrow: 'Studio Inquiries',
   contact_heading: "Let's Start a Conversation",
   contact_subtitle:
-    'Have an upcoming design project, brand inquiry, or opportunity? Send your brief directly to the studio dashboard or open WhatsApp chat.',
+    'Have an upcoming design project, brand inquiry, or opportunity? Send your brief directly or start a WhatsApp chat.',
   contact_form_heading: 'Project Brief',
   contact_security_badge: 'Private & Secure',
   contact_service_options: [

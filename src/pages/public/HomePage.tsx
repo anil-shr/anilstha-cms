@@ -13,7 +13,11 @@ import { Reveal, EASE_EDITORIAL } from '../../components/public/MotionPrimitives
 import { HeroSplitShowcase } from '../../components/public/HeroSplitShowcase';
 import { playClick, playModal } from '../../lib/soundEffects';
 import { getHomeSections, getSiteCopy } from '../../lib/siteDefaults';
-import { isBlogPostPubliclyLive } from '../../lib/blogContent';
+import {
+  formatBlogPublishDateTime,
+  isBlogPostPubliclyLive,
+  resolveBlogDisplayOptions,
+} from '../../lib/blogContent';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -262,7 +266,7 @@ export const HomePage: React.FC = () => {
                     {siteCopy.empty_stay_tuned_projects}
                   </h3>
                   <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 max-w-md mx-auto">
-                    New design case studies published in the CMS will appear right here automatically.
+                    Selected design case studies and visual brand work will be showcased here soon.
                   </p>
                   {selectedCategory !== 'All' && (
                     <button
@@ -407,68 +411,78 @@ export const HomePage: React.FC = () => {
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                  {publishedBlogPosts.slice(0, 3).map((post) => (
-                    <SpotlightCard key={post.id} className="group flex flex-col justify-between">
-                      <div>
-                        <Link
-                          to={`/blog/${post.slug}`}
-                          onClick={() => playClick()}
-                          className="block aspect-[16/10] overflow-hidden bg-zinc-100 dark:bg-zinc-900 border-b border-zinc-200 dark:border-white/10"
-                        >
-                          {post.cover_image_url ? (
-                            <img
-                              src={post.cover_image_url}
-                              alt={post.alt_text || post.title}
-                              loading="lazy"
-                              referrerPolicy="no-referrer"
-                              style={{ objectPosition: post.cover_focal_point || '50% 50%' }}
-                              className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                            />
-                          ) : (
-                            <div className="w-full h-full flex flex-col items-center justify-center gap-1 text-zinc-400 bg-gradient-to-br from-blue-600/10 to-transparent">
-                              <BookOpen className="w-6 h-6 text-blue-600 dark:text-sky-400" />
-                              <span className="text-[11px] font-mono uppercase">{post.category}</span>
-                            </div>
-                          )}
-                        </Link>
-                        <div className="p-5 space-y-2 text-left">
-                          <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
-                            <span className="text-blue-600 dark:text-sky-400 font-semibold uppercase tracking-wider truncate">
-                              {post.category}
-                            </span>
-                            <span className="shrink-0 tabular-nums">{post.reading_time || 3} min read</span>
-                          </div>
-                          <h3 className="text-base font-bold text-zinc-950 dark:text-white group-hover:text-blue-600 dark:group-hover:text-sky-400 transition-colors leading-snug">
-                            <Link to={`/blog/${post.slug}`} onClick={() => playClick()}>
-                              {post.title}
+                  {publishedBlogPosts.slice(0, 3).map((post) => {
+                    const opts = resolveBlogDisplayOptions(post);
+                    return (
+                      <SpotlightCard key={post.id} className="group flex flex-col justify-between">
+                        <div>
+                          {opts.show_cover_image && (
+                            <Link
+                              to={`/blog/${post.slug}`}
+                              onClick={() => playClick()}
+                              className="block aspect-[16/10] overflow-hidden bg-zinc-100 dark:bg-zinc-900 border-b border-zinc-200 dark:border-white/10"
+                            >
+                              {post.cover_image_url ? (
+                                <img
+                                  src={post.cover_image_url}
+                                  alt={post.alt_text || post.title}
+                                  loading="lazy"
+                                  referrerPolicy="no-referrer"
+                                  style={{ objectPosition: post.cover_focal_point || '50% 50%' }}
+                                  className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                                />
+                              ) : (
+                                <div className="w-full h-full flex flex-col items-center justify-center gap-1 text-zinc-400 bg-gradient-to-br from-blue-600/10 to-transparent">
+                                  <BookOpen className="w-6 h-6 text-blue-600 dark:text-sky-400" />
+                                  <span className="text-[11px] font-mono uppercase">{post.category}</span>
+                                </div>
+                              )}
                             </Link>
-                          </h3>
-                          <p className="text-xs text-zinc-600 dark:text-zinc-400 line-clamp-2 leading-relaxed">
-                            {post.excerpt}
-                          </p>
+                          )}
+                          <div className="p-5 space-y-2 text-left">
+                            <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
+                              <span className="text-blue-600 dark:text-sky-400 font-semibold uppercase tracking-wider truncate">
+                                {post.category}
+                              </span>
+                              {opts.show_read_time && (
+                                <span className="shrink-0 tabular-nums">{post.reading_time || 3} min read</span>
+                              )}
+                            </div>
+                            <h3 className="text-base font-bold text-zinc-950 dark:text-white group-hover:text-blue-600 dark:group-hover:text-sky-400 transition-colors leading-snug">
+                              <Link to={`/blog/${post.slug}`} onClick={() => playClick()}>
+                                {post.title}
+                              </Link>
+                            </h3>
+                            {opts.show_excerpt && (
+                              <p className="text-xs text-zinc-600 dark:text-zinc-400 line-clamp-2 leading-relaxed">
+                                {post.subtitle || post.excerpt}
+                              </p>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                      <div className="px-5 pb-4 pt-2 border-t border-zinc-100 dark:border-white/10 flex items-center justify-between text-xs">
-                        <span className="text-zinc-500 dark:text-zinc-400 font-mono truncate">
-                          {post.published_at || post.created_at
-                            ? new Date(post.published_at || post.created_at || '').toLocaleDateString(undefined, {
-                                month: 'short',
-                                day: 'numeric',
-                                year: 'numeric',
-                              })
-                            : 'Article'}
-                        </span>
-                        <Link
-                          to={`/blog/${post.slug}`}
-                          onClick={() => playClick()}
-                          className="min-h-[38px] px-2 -mr-2 rounded-lg inline-flex items-center gap-1 font-bold text-blue-600 dark:text-sky-400 hover:underline shrink-0"
-                        >
-                          <span>Read More</span>
-                          <ArrowRight className="w-3.5 h-3.5" />
-                        </Link>
-                      </div>
-                    </SpotlightCard>
-                  ))}
+                        <div className="px-5 pb-4 pt-2 border-t border-zinc-100 dark:border-white/10 flex items-center justify-between text-xs">
+                          <span className="text-zinc-500 dark:text-zinc-400 font-mono truncate">
+                            {opts.show_published_date
+                              ? formatBlogPublishDateTime(
+                                  post.published_at || post.created_at,
+                                  opts.show_publish_time
+                                )
+                              : opts.show_author
+                              ? post.author_name || 'Anil Shrestha'
+                              : ''}
+                          </span>
+                          <Link
+                            to={`/blog/${post.slug}`}
+                            onClick={() => playClick()}
+                            className="min-h-[38px] px-2 -mr-2 rounded-lg inline-flex items-center gap-1 font-bold text-blue-600 dark:text-sky-400 hover:underline shrink-0"
+                          >
+                            <span>Read More</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </Link>
+                        </div>
+                      </SpotlightCard>
+                    );
+                  })}
                 </div>
               )}
             </Reveal>

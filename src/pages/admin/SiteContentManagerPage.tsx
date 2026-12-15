@@ -145,8 +145,8 @@ export const SiteContentManagerPage: React.FC = () => {
     onChange: (next: string[]) => void,
     placeholder: string
   ) => (
-    <div className="space-y-2.5 p-4 rounded-xl bg-slate-50 dark:bg-[#141416] border border-slate-200 dark:border-white/10">
-      <div className="flex items-center justify-between gap-2">
+    <div className="space-y-2.5 p-3.5 sm:p-4 rounded-xl bg-slate-50 dark:bg-[#141416] border border-slate-200 dark:border-white/10">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h4 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
             {title}
@@ -156,7 +156,7 @@ export const SiteContentManagerPage: React.FC = () => {
         <button
           type="button"
           onClick={() => onChange([...items, ''])}
-          className="px-2.5 py-1.5 text-[11px] font-bold bg-blue-600 text-white rounded-lg hover:bg-blue-500 inline-flex items-center gap-1 shrink-0 cursor-pointer"
+          className="min-h-[36px] px-3 py-1.5 text-[11px] font-bold bg-blue-600 text-white rounded-lg hover:bg-blue-500 inline-flex items-center gap-1 shrink-0 cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5" />
           Add Item
@@ -170,7 +170,7 @@ export const SiteContentManagerPage: React.FC = () => {
                 type="button"
                 disabled={idx === 0}
                 onClick={() => onChange(moveItem(items, idx, -1))}
-                className="p-0.5 text-slate-400 hover:text-slate-900 dark:hover:text-white disabled:opacity-30 cursor-pointer"
+                className="min-h-[24px] min-w-[24px] flex items-center justify-center text-slate-400 hover:text-slate-900 dark:hover:text-white disabled:opacity-30 cursor-pointer"
                 title="Move up"
               >
                 <ArrowUp className="w-3 h-3" />
@@ -179,7 +179,7 @@ export const SiteContentManagerPage: React.FC = () => {
                 type="button"
                 disabled={idx === items.length - 1}
                 onClick={() => onChange(moveItem(items, idx, 1))}
-                className="p-0.5 text-slate-400 hover:text-slate-900 dark:hover:text-white disabled:opacity-30 cursor-pointer"
+                className="min-h-[24px] min-w-[24px] flex items-center justify-center text-slate-400 hover:text-slate-900 dark:hover:text-white disabled:opacity-30 cursor-pointer"
                 title="Move down"
               >
                 <ArrowDown className="w-3 h-3" />
@@ -194,15 +194,15 @@ export const SiteContentManagerPage: React.FC = () => {
                 next[idx] = e.target.value;
                 onChange(next);
               }}
-              className="flex-1 px-3 py-2 text-xs bg-white dark:bg-[#1c1c20] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-lg focus:border-blue-500 focus:outline-none"
+              className="flex-1 min-h-[40px] px-3 py-2 text-xs bg-white dark:bg-[#1c1c20] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-lg focus:border-blue-500 focus:outline-none"
             />
             <button
               type="button"
               onClick={() => onChange(items.filter((_, i) => i !== idx))}
-              className="p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-lg cursor-pointer"
+              className="min-h-[38px] min-w-[38px] flex items-center justify-center text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-lg cursor-pointer shrink-0"
               title="Remove item"
             >
-              <Trash2 className="w-3.5 h-3.5" />
+              <Trash2 className="w-4 h-4" />
             </button>
           </div>
         ))}
@@ -226,7 +226,7 @@ export const SiteContentManagerPage: React.FC = () => {
           value={String(siteCopy[key] ?? '')}
           placeholder={placeholder}
           onChange={(e) => updateCopyField(key, e.target.value as any)}
-          className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-[#121214] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none"
+          className="w-full px-3 py-2.5 text-xs bg-slate-50 dark:bg-[#121214] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none"
         />
       ) : (
         <input
@@ -234,7 +234,7 @@ export const SiteContentManagerPage: React.FC = () => {
           value={String(siteCopy[key] ?? '')}
           placeholder={placeholder}
           onChange={(e) => updateCopyField(key, e.target.value as any)}
-          className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-[#121214] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none"
+          className="w-full min-h-[42px] px-3 py-2 text-xs bg-slate-50 dark:bg-[#121214] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none"
         />
       )}
     </div>
@@ -244,7 +244,7 @@ export const SiteContentManagerPage: React.FC = () => {
     <AdminLayout
       title="Site Content, Words & Layout Order"
       actionButton={
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
           {isDirty && (
             <span className="hidden sm:inline-block text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/40 px-2.5 py-1 rounded-md">
               Unsaved changes
@@ -253,7 +253,7 @@ export const SiteContentManagerPage: React.FC = () => {
           <Link
             to="/"
             target="_blank"
-            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 rounded-xl transition-colors"
+            className="hidden sm:inline-flex items-center gap-1.5 min-h-[38px] px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 rounded-xl transition-colors"
           >
             <ExternalLink className="w-3.5 h-3.5" />
             <span>View Live</span>
@@ -262,19 +262,20 @@ export const SiteContentManagerPage: React.FC = () => {
             type="button"
             onClick={() => handleSaveAll()}
             disabled={saving}
-            className="px-4 py-2 text-xs font-bold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 rounded-xl transition-all disabled:opacity-50 cursor-pointer flex items-center gap-1.5 shadow-md shadow-blue-600/25"
+            className="min-h-[38px] px-3.5 sm:px-4 py-2 text-xs font-bold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 rounded-xl transition-all disabled:opacity-50 cursor-pointer flex items-center gap-1.5 shadow-md shadow-blue-600/25"
           >
             {saving ? (
               <RefreshCw className="w-3.5 h-3.5 animate-spin" />
             ) : savedNotice ? (
               <Check className="w-3.5 h-3.5" />
             ) : null}
-            <span>{saving ? 'Publishing...' : savedNotice ? 'Published to Live' : 'Publish Changes'}</span>
+            <span className="hidden sm:inline">{saving ? 'Publishing...' : savedNotice ? 'Published to Live' : 'Publish Changes'}</span>
+            <span className="sm:hidden">{saving ? 'Saving...' : savedNotice ? 'Saved ✓' : 'Publish'}</span>
           </button>
         </div>
       }
     >
-      <div className="space-y-6 max-w-5xl text-left">
+      <div className="space-y-5 sm:space-y-6 max-w-5xl text-left">
         {errorMsg && (
           <div className="p-4 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/40 text-xs text-red-700 dark:text-red-300 rounded-xl flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0" />
@@ -290,13 +291,13 @@ export const SiteContentManagerPage: React.FC = () => {
         )}
 
         {/* Section Tabs */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-white/10 pb-3">
-          <div className="flex flex-wrap gap-2">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-white/10 pb-3">
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar w-full sm:w-auto">
             {[
-              { id: 'sections', label: 'Homepage Section Order', icon: LayoutList },
-              { id: 'navigation', label: 'Navigation & Footer', icon: Navigation },
-              { id: 'hero', label: 'Hero Stage, Tools & Marquee', icon: Sparkles },
-              { id: 'copy', label: 'Every Page Words & Lists', icon: FileText },
+              { id: 'sections', label: 'Section Order', icon: LayoutList },
+              { id: 'navigation', label: 'Nav & Footer', icon: Navigation },
+              { id: 'hero', label: 'Hero & Marquee', icon: Sparkles },
+              { id: 'copy', label: 'Page Copy & Lists', icon: FileText },
             ].map((t) => {
               const Icon = t.icon;
               const active = activeTab === t.id;
@@ -305,7 +306,7 @@ export const SiteContentManagerPage: React.FC = () => {
                   key={t.id}
                   type="button"
                   onClick={() => setActiveTab(t.id as ContentTab)}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition-all cursor-pointer ${
+                  className={`min-h-[38px] px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                     active
                       ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20'
                       : 'bg-white dark:bg-[#1e1e1e] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-white/10 hover:text-slate-900 dark:hover:text-white'
@@ -321,7 +322,7 @@ export const SiteContentManagerPage: React.FC = () => {
           <button
             type="button"
             onClick={handleResetDefaults}
-            className="px-3 py-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[36px] self-start sm:self-auto px-3 py-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 rounded-lg inline-flex items-center gap-1.5 cursor-pointer shrink-0"
           >
             <RotateCcw className="w-3 h-3" />
             Reset Tab to Defaults
@@ -330,7 +331,7 @@ export const SiteContentManagerPage: React.FC = () => {
 
         {/* TAB 1: HOMEPAGE SECTION ORDER */}
         {activeTab === 'sections' && (
-          <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-6 space-y-5 shadow-xs">
+          <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-6 space-y-5 shadow-xs">
             <div>
               <h2 className="text-sm font-bold text-slate-900 dark:text-white">
                 Homepage Section Order & Visibility
@@ -344,14 +345,14 @@ export const SiteContentManagerPage: React.FC = () => {
               {homeSections.map((sec, idx) => (
                 <div
                   key={sec.id}
-                  className={`flex items-center justify-between gap-4 p-4 rounded-xl border transition-all ${
+                  className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 sm:p-4 rounded-xl border transition-all ${
                     sec.visible
                       ? 'bg-slate-50 dark:bg-[#141416] border-slate-200 dark:border-white/10'
                       : 'bg-slate-50/50 dark:bg-[#141416]/50 border-dashed border-slate-200 dark:border-white/10 opacity-65'
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <span className="w-7 h-7 rounded-lg bg-blue-600/10 text-blue-600 dark:text-sky-400 font-mono text-xs font-bold flex items-center justify-center shrink-0">
+                    <span className="w-7 h-7 rounded-lg bg-blue-600/10 text-blue-600 dark:text-sky-400 font-mono tabular-nums text-xs font-bold flex items-center justify-center shrink-0">
                       {idx + 1}
                     </span>
                     <div className="min-w-0">
@@ -364,7 +365,7 @@ export const SiteContentManagerPage: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex items-center justify-end gap-2 shrink-0">
                     <button
                       type="button"
                       onClick={() => {
@@ -375,7 +376,7 @@ export const SiteContentManagerPage: React.FC = () => {
                           )
                         );
                       }}
-                      className={`px-3 py-1.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                      className={`min-h-[36px] px-3 py-1.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
                         sec.visible
                           ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/40'
                           : 'bg-slate-200 dark:bg-white/10 text-slate-600 dark:text-slate-300'
@@ -392,10 +393,10 @@ export const SiteContentManagerPage: React.FC = () => {
                         markDirty();
                         setHomeSections((prev) => moveItem(prev, idx, -1));
                       }}
-                      className="p-2 rounded-lg bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:border-blue-500 disabled:opacity-30 cursor-pointer"
+                      className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:border-blue-500 disabled:opacity-30 cursor-pointer"
                       title="Move Up"
                     >
-                      <ArrowUp className="w-3.5 h-3.5" />
+                      <ArrowUp className="w-4 h-4" />
                     </button>
 
                     <button
@@ -405,10 +406,10 @@ export const SiteContentManagerPage: React.FC = () => {
                         markDirty();
                         setHomeSections((prev) => moveItem(prev, idx, 1));
                       }}
-                      className="p-2 rounded-lg bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:border-blue-500 disabled:opacity-30 cursor-pointer"
+                      className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:border-blue-500 disabled:opacity-30 cursor-pointer"
                       title="Move Down"
                     >
-                      <ArrowDown className="w-3.5 h-3.5" />
+                      <ArrowDown className="w-4 h-4" />
                     </button>
                   </div>
                 </div>
@@ -420,7 +421,7 @@ export const SiteContentManagerPage: React.FC = () => {
         {/* TAB 2: NAVIGATION MENU & FOOTER */}
         {activeTab === 'navigation' && (
           <div className="space-y-6">
-            <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-6 space-y-5 shadow-xs">
+            <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-6 space-y-5 shadow-xs">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -446,7 +447,7 @@ export const SiteContentManagerPage: React.FC = () => {
                       },
                     ]);
                   }}
-                  className="px-3 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-500 rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[38px] px-3.5 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-500 rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   Add Menu Link
@@ -473,7 +474,7 @@ export const SiteContentManagerPage: React.FC = () => {
                             prev.map((n, i) => (i === idx ? { ...n, label: val } : n))
                           );
                         }}
-                        className="w-full px-3 py-1.5 text-xs bg-white dark:bg-[#1c1c20] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-lg focus:border-blue-500 focus:outline-none"
+                        className="w-full min-h-[40px] px-3 py-2 text-xs bg-white dark:bg-[#1c1c20] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-lg focus:border-blue-500 focus:outline-none"
                       />
                     </div>
 
@@ -491,11 +492,11 @@ export const SiteContentManagerPage: React.FC = () => {
                             prev.map((n, i) => (i === idx ? { ...n, to: val } : n))
                           );
                         }}
-                        className="w-full px-3 py-1.5 text-xs font-mono bg-white dark:bg-[#1c1c20] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-lg focus:border-blue-500 focus:outline-none"
+                        className="w-full min-h-[40px] px-3 py-2 text-xs font-mono bg-white dark:bg-[#1c1c20] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-lg focus:border-blue-500 focus:outline-none"
                       />
                     </div>
 
-                    <div className="md:col-span-4 flex items-center justify-end gap-1.5 pt-3 md:pt-4">
+                    <div className="md:col-span-4 flex flex-wrap items-center justify-end gap-1.5 pt-1 md:pt-4">
                       <button
                         type="button"
                         onClick={() => {
@@ -504,7 +505,7 @@ export const SiteContentManagerPage: React.FC = () => {
                             prev.map((n, i) => (i === idx ? { ...n, visible: !n.visible } : n))
                           );
                         }}
-                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
+                        className={`min-h-[36px] px-2.5 py-1.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
                           item.visible
                             ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'
                             : 'bg-slate-200 dark:bg-white/10 text-slate-600 dark:text-slate-300'
@@ -521,7 +522,7 @@ export const SiteContentManagerPage: React.FC = () => {
                           markDirty();
                           setNavItems((prev) => moveItem(prev, idx, -1));
                         }}
-                        className="p-1.5 rounded-lg bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 disabled:opacity-30 cursor-pointer"
+                        className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 disabled:opacity-30 cursor-pointer"
                         title="Move Left / Up"
                       >
                         <ArrowUp className="w-3.5 h-3.5" />
@@ -534,7 +535,7 @@ export const SiteContentManagerPage: React.FC = () => {
                           markDirty();
                           setNavItems((prev) => moveItem(prev, idx, 1));
                         }}
-                        className="p-1.5 rounded-lg bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 disabled:opacity-30 cursor-pointer"
+                        className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 disabled:opacity-30 cursor-pointer"
                         title="Move Right / Down"
                       >
                         <ArrowDown className="w-3.5 h-3.5" />
@@ -547,7 +548,7 @@ export const SiteContentManagerPage: React.FC = () => {
                             markDirty();
                             setNavItems((prev) => prev.filter((_, i) => i !== idx));
                           }}
-                          className="p-1.5 rounded-lg text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 cursor-pointer"
+                          className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 cursor-pointer"
                           title="Delete Link"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -559,7 +560,7 @@ export const SiteContentManagerPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-6 space-y-5 shadow-xs">
+            <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-6 space-y-5 shadow-xs">
               <h2 className="text-sm font-bold text-slate-900 dark:text-white">
                 Navbar Action Button & Footer Headings
               </h2>
@@ -593,7 +594,7 @@ export const SiteContentManagerPage: React.FC = () => {
         {/* TAB 3: HERO STAGE, TOOLS & MARQUEE */}
         {activeTab === 'hero' && (
           <div className="space-y-6">
-            <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-6 space-y-5 shadow-xs">
+            <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-6 space-y-5 shadow-xs">
               <h2 className="text-sm font-bold text-slate-900 dark:text-white">
                 Hero Typography Highlights, Counters & Scroll Cue
               </h2>
@@ -605,8 +606,8 @@ export const SiteContentManagerPage: React.FC = () => {
                 {renderCopyInput('Counter 3 Label (Skills / Tools)', 'hero_stats_skills_label')}
               </div>
 
-              <div className="flex flex-wrap gap-6 pt-2">
-                <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer">
+              <div className="flex flex-wrap gap-4 sm:gap-6 pt-2">
+                <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer min-h-[38px]">
                   <input
                     type="checkbox"
                     checked={siteCopy.show_hero_stats}
@@ -615,7 +616,7 @@ export const SiteContentManagerPage: React.FC = () => {
                   />
                   Show Hero Statistics Counters Row
                 </label>
-                <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer">
+                <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer min-h-[38px]">
                   <input
                     type="checkbox"
                     checked={siteCopy.show_hero_scroll_cue}
@@ -627,7 +628,7 @@ export const SiteContentManagerPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-6 space-y-4 shadow-xs">
+            <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-6 space-y-4 shadow-xs">
               <div>
                 <h2 className="text-sm font-bold text-slate-900 dark:text-white">
                   Hero Hovering Creative Tool Badges (Ps, Ai, Id, Ae, Figma)
@@ -656,7 +657,7 @@ export const SiteContentManagerPage: React.FC = () => {
                             prev.map((t, i) => (i === idx ? { ...t, label: val } : t))
                           );
                         }}
-                        className="w-full px-3 py-1.5 text-xs font-bold bg-white dark:bg-[#1c1c20] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-lg"
+                        className="w-full min-h-[40px] px-3 py-2 text-xs font-bold bg-white dark:bg-[#1c1c20] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-lg"
                       />
                     </div>
                     <div className="md:col-span-4">
@@ -673,7 +674,7 @@ export const SiteContentManagerPage: React.FC = () => {
                             prev.map((t, i) => (i === idx ? { ...t, fullName: val } : t))
                           );
                         }}
-                        className="w-full px-3 py-1.5 text-xs bg-white dark:bg-[#1c1c20] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-lg"
+                        className="w-full min-h-[40px] px-3 py-2 text-xs bg-white dark:bg-[#1c1c20] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-lg"
                       />
                     </div>
                     <div className="md:col-span-3">
@@ -690,10 +691,10 @@ export const SiteContentManagerPage: React.FC = () => {
                             prev.map((t, i) => (i === idx ? { ...t, linkTo: val } : t))
                           );
                         }}
-                        className="w-full px-3 py-1.5 text-xs font-mono bg-white dark:bg-[#1c1c20] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-lg"
+                        className="w-full min-h-[40px] px-3 py-2 text-xs font-mono bg-white dark:bg-[#1c1c20] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-lg"
                       />
                     </div>
-                    <div className="md:col-span-3 flex items-center justify-end gap-1.5 pt-3 md:pt-4">
+                    <div className="md:col-span-3 flex items-center justify-end gap-1.5 pt-1 md:pt-4">
                       <button
                         type="button"
                         onClick={() => {
@@ -702,7 +703,7 @@ export const SiteContentManagerPage: React.FC = () => {
                             prev.map((t, i) => (i === idx ? { ...t, visible: !t.visible } : t))
                           );
                         }}
-                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
+                        className={`min-h-[36px] px-2.5 py-1.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
                           tool.visible
                             ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'
                             : 'bg-slate-200 dark:bg-white/10 text-slate-600 dark:text-slate-300'
@@ -718,7 +719,7 @@ export const SiteContentManagerPage: React.FC = () => {
                           markDirty();
                           setHeroTools((prev) => moveItem(prev, idx, -1));
                         }}
-                        className="p-1.5 rounded-lg bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 disabled:opacity-30 cursor-pointer"
+                        className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 disabled:opacity-30 cursor-pointer"
                       >
                         <ArrowUp className="w-3.5 h-3.5" />
                       </button>
@@ -729,7 +730,7 @@ export const SiteContentManagerPage: React.FC = () => {
                           markDirty();
                           setHeroTools((prev) => moveItem(prev, idx, 1));
                         }}
-                        className="p-1.5 rounded-lg bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 disabled:opacity-30 cursor-pointer"
+                        className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 disabled:opacity-30 cursor-pointer"
                       >
                         <ArrowDown className="w-3.5 h-3.5" />
                       </button>
@@ -739,7 +740,7 @@ export const SiteContentManagerPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-6 shadow-xs">
+            <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-6 shadow-xs">
               {renderStringArrayEditor(
                 'Scrolling Marquee Ribbon Phrases',
                 'These phrases scroll continuously in the capability strip below the hero.',
@@ -922,7 +923,7 @@ export const SiteContentManagerPage: React.FC = () => {
             type="button"
             onClick={() => handleSaveAll()}
             disabled={saving}
-            className="px-7 py-3 rounded-xl text-xs font-bold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 shadow-lg shadow-blue-600/25 transition-all cursor-pointer"
+            className="w-full sm:w-auto min-h-[44px] px-7 py-3 rounded-xl text-xs font-bold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 shadow-lg shadow-blue-600/25 transition-all cursor-pointer"
           >
             {saving ? 'Publishing to Live Site...' : 'Publish All Content & Order Changes'}
           </button>

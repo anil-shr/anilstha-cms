@@ -731,6 +731,25 @@ function sanitizeBlogPost(b: any) {
     previous_slugs: Array.isArray(b?.previous_slugs)
       ? Array.from(new Set(b.previous_slugs.map((s: any) => String(s).trim()).filter(Boolean)))
       : [],
+    display_options:
+      b?.display_options && typeof b.display_options === 'object'
+        ? {
+            show_read_time: b.display_options.show_read_time !== false,
+            show_published_date: b.display_options.show_published_date !== false,
+            show_publish_time: b.display_options.show_publish_time === true,
+            show_updated_date: b.display_options.show_updated_date !== false,
+            show_author: b.display_options.show_author !== false,
+            show_author_bio: b.display_options.show_author_bio !== false,
+            show_views: b.display_options.show_views !== false,
+            show_toc: b.display_options.show_toc !== false,
+            show_tags: b.display_options.show_tags !== false,
+            show_share: b.display_options.show_share !== false,
+            show_bookmark: b.display_options.show_bookmark !== false,
+            show_excerpt: b.display_options.show_excerpt !== false,
+            show_cover_image: b.display_options.show_cover_image !== false,
+            show_related: b.display_options.show_related !== false,
+          }
+        : {},
     updated_at: new Date().toISOString(),
   };
 }

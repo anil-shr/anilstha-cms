@@ -205,7 +205,7 @@ export const ContactPage: React.FC = () => {
                     Inquiry Submitted Successfully
                   </h3>
                   <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 max-w-md mx-auto leading-relaxed">
-                    Thank you for reaching out. Your project details have been saved in the studio dashboard for prompt review.
+                    Thank you for reaching out. Your project details have been sent for prompt review.
                   </p>
                 </div>
 
@@ -534,8 +534,8 @@ export const ContactPage: React.FC = () => {
               <h4 className="text-sm font-bold text-zinc-950 dark:text-white">Inquiry Received</h4>
               <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
                 {lastSentToWhatsApp
-                  ? 'Saved in the studio dashboard and prepared for WhatsApp.'
-                  : 'Your inquiry has been recorded safely in the studio dashboard.'}
+                  ? 'Your brief has been received and prepared for WhatsApp.'
+                  : 'Your inquiry has been received safely for prompt review.'}
               </p>
             </div>
             <button

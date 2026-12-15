@@ -228,31 +228,31 @@ export const ProjectFormPage: React.FC<{ projectId?: string }> = ({ projectId })
     <AdminLayout
       title={isEdit ? `Edit: ${formData.title || 'Untitled'}` : 'New Project'}
       actionButton={
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
           <Link
             to="/admin/projects"
-            className="px-3 py-1.5 text-xs text-slate-500 hover:text-slate-900 dark:hover:text-white inline-flex items-center gap-1 rounded-lg"
+            className="min-h-[38px] px-2.5 sm:px-3 py-1.5 text-xs text-slate-500 hover:text-slate-900 dark:hover:text-white inline-flex items-center gap-1 rounded-xl"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Cancel</span>
+            <span className="hidden sm:inline">Cancel</span>
           </Link>
           <button
             type="submit"
             form="project-form"
             disabled={saving}
-            className="px-5 py-2 text-xs font-bold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 rounded-xl shadow-md shadow-blue-600/25 transition-all disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
+            className="min-h-[38px] px-4 sm:px-5 py-2 text-xs font-bold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 rounded-xl shadow-md shadow-blue-600/25 transition-all disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
           >
             {saving ? (
               <RefreshCw className="w-3.5 h-3.5 animate-spin" />
             ) : saveSuccess ? (
               <Check className="w-3.5 h-3.5 text-white" />
             ) : null}
-            <span>{saving ? 'Saving...' : saveSuccess ? 'Saved ✓' : 'Save Project'}</span>
+            <span>{saving ? 'Saving...' : saveSuccess ? 'Saved' : 'Save Project'}</span>
           </button>
         </div>
       }
     >
-      <form id="project-form" onSubmit={handleSubmit} className="space-y-8 max-w-4xl text-left">
+      <form id="project-form" onSubmit={handleSubmit} className="space-y-6 sm:space-y-8 max-w-4xl text-left">
         {errorMessage && (
           <div className="p-4 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/40 rounded-xl text-xs text-red-700 dark:text-red-300 flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0 text-red-500" />
@@ -268,7 +268,7 @@ export const ProjectFormPage: React.FC<{ projectId?: string }> = ({ projectId })
         )}
 
         {/* 1. Core Metadata */}
-        <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-6 space-y-6 shadow-xs">
+        <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-6 space-y-5 sm:space-y-6 shadow-xs">
           <div className="border-b border-slate-100 dark:border-white/10 pb-3">
             <h2 className="text-xs uppercase tracking-wider font-bold text-slate-900 dark:text-white">
               1. Title & URL Slug
@@ -372,7 +372,7 @@ export const ProjectFormPage: React.FC<{ projectId?: string }> = ({ projectId })
         </div>
 
         {/* 2. Visual Media: Cover & Gallery */}
-        <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-6 space-y-6 shadow-xs">
+        <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-6 space-y-5 sm:space-y-6 shadow-xs">
           <div className="border-b border-slate-100 dark:border-white/10 pb-3">
             <h2 className="text-xs uppercase tracking-wider font-bold text-slate-900 dark:text-white">
               2. Cover Image & Gallery
@@ -468,14 +468,14 @@ export const ProjectFormPage: React.FC<{ projectId?: string }> = ({ projectId })
                         alt={`Plate ${idx + 1}`}
                         className="w-full h-full object-cover"
                       />
-                      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-between p-2">
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent sm:bg-black/40 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity flex items-end sm:items-center justify-between p-2">
                         <span className="text-[10px] font-mono text-white truncate max-w-[80px]">
                           Plate #{idx + 1}
                         </span>
                         <button
                           type="button"
                           onClick={() => handleRemoveGalleryImage(idx)}
-                          className="p-1 rounded bg-rose-600 hover:bg-rose-700 text-white cursor-pointer"
+                          className="min-h-[30px] min-w-[30px] flex items-center justify-center rounded-lg bg-rose-600 hover:bg-rose-700 text-white cursor-pointer"
                           title="Remove plate"
                         >
                           <X className="w-3.5 h-3.5" />
@@ -490,7 +490,7 @@ export const ProjectFormPage: React.FC<{ projectId?: string }> = ({ projectId })
         </div>
 
         {/* 3. Narrative Breakdown (Challenge, Solution, Result) */}
-        <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-6 space-y-6 shadow-xs">
+        <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-6 space-y-5 sm:space-y-6 shadow-xs">
           <div className="border-b border-slate-100 dark:border-white/10 pb-3">
             <h2 className="text-xs uppercase tracking-wider font-bold text-slate-900 dark:text-white">
               3. Case Study Narrative
@@ -546,7 +546,7 @@ export const ProjectFormPage: React.FC<{ projectId?: string }> = ({ projectId })
         </div>
 
         {/* 4. Services, Tools & External Link */}
-        <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-6 space-y-6 shadow-xs">
+        <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-6 space-y-5 sm:space-y-6 shadow-xs">
           <div className="border-b border-slate-100 dark:border-white/10 pb-3">
             <h2 className="text-xs uppercase tracking-wider font-bold text-slate-900 dark:text-white">
               4. Deliverables & Tools
@@ -565,12 +565,12 @@ export const ProjectFormPage: React.FC<{ projectId?: string }> = ({ projectId })
                   value={newService}
                   onChange={(e) => setNewService(e.target.value)}
                   placeholder="e.g. Packaging Design"
-                  className="flex-1 px-3 py-2 text-xs bg-slate-50 dark:bg-[#121212] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none"
+                  className="flex-1 min-h-[40px] px-3 py-2 text-xs bg-slate-50 dark:bg-[#121212] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={handleAddService}
-                  className="px-3.5 py-2 text-xs font-bold uppercase text-white bg-blue-600 hover:bg-blue-500 rounded-xl cursor-pointer"
+                  className="min-h-[40px] px-3.5 py-2 text-xs font-bold uppercase text-white bg-blue-600 hover:bg-blue-500 rounded-xl cursor-pointer"
                 >
                   Add
                 </button>
@@ -585,7 +585,7 @@ export const ProjectFormPage: React.FC<{ projectId?: string }> = ({ projectId })
                     <button
                       type="button"
                       onClick={() => handleRemoveService(idx)}
-                      className="text-slate-400 hover:text-red-600 cursor-pointer"
+                      className="min-h-[24px] min-w-[24px] flex items-center justify-center text-slate-400 hover:text-red-600 cursor-pointer"
                     >
                       <X className="w-3 h-3" />
                     </button>
@@ -605,12 +605,12 @@ export const ProjectFormPage: React.FC<{ projectId?: string }> = ({ projectId })
                   value={newTool}
                   onChange={(e) => setNewTool(e.target.value)}
                   placeholder="e.g. Adobe InDesign"
-                  className="flex-1 px-3 py-2 text-xs bg-slate-50 dark:bg-[#121212] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none"
+                  className="flex-1 min-h-[40px] px-3 py-2 text-xs bg-slate-50 dark:bg-[#121212] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={handleAddTool}
-                  className="px-3.5 py-2 text-xs font-bold uppercase text-white bg-blue-600 hover:bg-blue-500 rounded-xl cursor-pointer"
+                  className="min-h-[40px] px-3.5 py-2 text-xs font-bold uppercase text-white bg-blue-600 hover:bg-blue-500 rounded-xl cursor-pointer"
                 >
                   Add
                 </button>
@@ -625,7 +625,7 @@ export const ProjectFormPage: React.FC<{ projectId?: string }> = ({ projectId })
                     <button
                       type="button"
                       onClick={() => handleRemoveTool(idx)}
-                      className="text-slate-400 hover:text-red-600 cursor-pointer"
+                      className="min-h-[24px] min-w-[24px] flex items-center justify-center text-slate-400 hover:text-red-600 cursor-pointer"
                     >
                       <X className="w-3 h-3" />
                     </button>
@@ -644,14 +644,14 @@ export const ProjectFormPage: React.FC<{ projectId?: string }> = ({ projectId })
                 value={formData.project_url || ''}
                 onChange={handleChange}
                 placeholder="https://..."
-                className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-[#121212] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none font-mono"
+                className="w-full min-h-[40px] px-3 py-2 text-xs bg-slate-50 dark:bg-[#121212] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none font-mono"
               />
             </div>
           </div>
         </div>
 
         {/* 5. Publishing Status & SEO */}
-        <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-6 space-y-6 shadow-xs">
+        <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-6 space-y-5 sm:space-y-6 shadow-xs">
           <div className="border-b border-slate-100 dark:border-white/10 pb-3">
             <h2 className="text-xs uppercase tracking-wider font-bold text-slate-900 dark:text-white">
               5. Publishing & SEO Tags

@@ -53,41 +53,41 @@ export const DashboardPage: React.FC = () => {
   const unreadMessages = contactMessages.filter((m) => m.status === 'unread').length;
 
   return (
-    <AdminLayout title="CMS Dashboard Overview">
-      <div className="space-y-8 text-left">
+    <AdminLayout title="Dashboard Overview">
+      <div className="space-y-6 sm:space-y-8 text-left">
         {/* Metric Cards Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <SpotlightCard className="p-5 space-y-2 bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10">
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-              <span className="uppercase tracking-wider font-semibold">Total Projects</span>
-              <Briefcase className="w-4 h-4 text-blue-600 dark:text-sky-400" />
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <SpotlightCard className="p-4 sm:p-5 space-y-1.5 sm:space-y-2 bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10">
+            <div className="flex items-center justify-between text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
+              <span className="uppercase tracking-wider font-semibold truncate">Projects</span>
+              <Briefcase className="w-4 h-4 text-blue-600 dark:text-sky-400 shrink-0" />
             </div>
-            <p className="text-3xl font-black text-slate-900 dark:text-white font-mono">{totalProjects}</p>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-2">
-              <span className="text-emerald-600 dark:text-emerald-400 font-medium">{publishedProjects} published</span>
-              <span>•</span>
+            <p className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white font-mono tabular-nums">{totalProjects}</p>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-1.5 tabular-nums">
+              <span className="text-emerald-600 dark:text-emerald-400 font-medium">{publishedProjects} live</span>
+              <span>·</span>
               <span>{draftProjects} drafts</span>
             </div>
           </SpotlightCard>
 
-          <SpotlightCard className="p-5 space-y-2 bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10">
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-              <span className="uppercase tracking-wider font-semibold">Featured Work</span>
-              <Eye className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+          <SpotlightCard className="p-4 sm:p-5 space-y-1.5 sm:space-y-2 bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10">
+            <div className="flex items-center justify-between text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
+              <span className="uppercase tracking-wider font-semibold truncate">Featured</span>
+              <Eye className="w-4 h-4 text-cyan-600 dark:text-cyan-400 shrink-0" />
             </div>
-            <p className="text-3xl font-black text-slate-900 dark:text-white font-mono">{featuredProjects}</p>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400">
-              Highlighted on Homepage Hero & Showcase
+            <p className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white font-mono tabular-nums">{featuredProjects}</p>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1">
+              Homepage showcase
             </div>
           </SpotlightCard>
 
-          <SpotlightCard className="p-5 space-y-2 bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10">
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-              <span className="uppercase tracking-wider font-semibold">Profile Completion</span>
-              <User className="w-4 h-4 text-blue-600 dark:text-sky-400" />
+          <SpotlightCard className="p-4 sm:p-5 space-y-1.5 sm:space-y-2 bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10">
+            <div className="flex items-center justify-between text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
+              <span className="uppercase tracking-wider font-semibold truncate">Profile</span>
+              <User className="w-4 h-4 text-blue-600 dark:text-sky-400 shrink-0" />
             </div>
-            <p className="text-3xl font-black text-slate-900 dark:text-white font-mono">{profileCompletion}%</p>
-            <div className="w-full bg-slate-100 dark:bg-white/5 h-1.5 rounded-full overflow-hidden mt-2">
+            <p className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white font-mono tabular-nums">{profileCompletion}%</p>
+            <div className="w-full bg-slate-100 dark:bg-white/5 h-1.5 rounded-full overflow-hidden mt-1.5">
               <div
                 className="bg-gradient-to-r from-blue-500 to-cyan-500 h-full rounded-full"
                 style={{ width: `${profileCompletion}%` }}
@@ -95,14 +95,14 @@ export const DashboardPage: React.FC = () => {
             </div>
           </SpotlightCard>
 
-          <SpotlightCard className="p-5 space-y-2 bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10">
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-              <span className="uppercase tracking-wider font-semibold">Inquiries / Messages</span>
-              <Mail className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+          <SpotlightCard className="p-4 sm:p-5 space-y-1.5 sm:space-y-2 bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10">
+            <div className="flex items-center justify-between text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
+              <span className="uppercase tracking-wider font-semibold truncate">Inquiries</span>
+              <Mail className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
             </div>
-            <p className="text-3xl font-black text-slate-900 dark:text-white font-mono">{contactMessages.length}</p>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400">
-              <span className="text-emerald-600 dark:text-emerald-400 font-semibold">{unreadMessages} unread</span> inquiries
+            <p className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white font-mono tabular-nums">{contactMessages.length}</p>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+              <span className="text-emerald-600 dark:text-emerald-400 font-semibold">{unreadMessages} unread</span>
             </div>
           </SpotlightCard>
         </div>
@@ -205,16 +205,48 @@ export const DashboardPage: React.FC = () => {
           </Link>
         </div>
 
-        {/* Recent Projects Table */}
-        <SpotlightCard className="p-6 space-y-4 bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-bold text-slate-900 dark:text-white">Recent Projects in CMS</h2>
-            <Link to="/admin/projects" className="text-xs text-blue-600 dark:text-sky-400 hover:underline font-semibold">
+        {/* Recent Projects List (Mobile Cards + Desktop Table) */}
+        <SpotlightCard className="p-4 sm:p-6 space-y-4 bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">Recent Projects</h2>
+            <Link to="/admin/projects" className="text-xs text-blue-600 dark:text-sky-400 hover:underline font-semibold tabular-nums">
               Manage All ({totalProjects}) →
             </Link>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="space-y-2.5 sm:hidden">
+            {projects.slice(0, 5).map((project) => (
+              <div
+                key={project.id}
+                className="p-3 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#121214] flex items-center justify-between gap-3"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <img
+                    src={project.cover_image_url}
+                    alt={`Cover thumbnail for ${project.title}`}
+                    className="w-11 h-8 object-cover rounded-lg bg-slate-100 dark:bg-black/50 border border-slate-200 dark:border-white/10 shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{project.title}</p>
+                    <p className="text-[11px] font-mono text-slate-500 truncate">
+                      {project.category} ·{' '}
+                      <span className={project.published ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}>
+                        {project.published ? 'Live' : 'Draft'}
+                      </span>
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  to={`/admin/projects/${project.id}`}
+                  className="min-h-[36px] px-3 py-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-sky-400 text-xs font-semibold inline-flex items-center shrink-0"
+                >
+                  Edit
+                </Link>
+              </div>
+            ))}
+          </div>
+
+          <div className="hidden sm:block overflow-x-auto">
             <table className="w-full text-left text-xs text-slate-700 dark:text-slate-300">
               <thead>
                 <tr className="border-b border-slate-200 dark:border-white/10 text-slate-500 dark:text-slate-400">

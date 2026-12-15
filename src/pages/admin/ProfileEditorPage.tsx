@@ -66,9 +66,9 @@ export const ProfileEditorPage: React.FC = () => {
     <AdminLayout
       title="Profile & Biography Editor"
       actionButton={
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
           {isDirty && (
-            <span className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/40 px-2.5 py-1 rounded-md">
+            <span className="hidden sm:inline-block text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/40 px-2.5 py-1 rounded-md">
               Unsaved changes
             </span>
           )}
@@ -76,7 +76,7 @@ export const ProfileEditorPage: React.FC = () => {
             type="submit"
             form="profile-form"
             disabled={saving}
-            className="px-4 py-2 text-xs font-bold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 rounded-xl transition-all disabled:opacity-50 cursor-pointer flex items-center gap-1.5 shadow-md shadow-blue-600/25"
+            className="min-h-[38px] px-3.5 sm:px-4 py-2 text-xs font-bold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 rounded-xl transition-all disabled:opacity-50 cursor-pointer flex items-center gap-1.5 shadow-md shadow-blue-600/25 whitespace-nowrap"
           >
             {saving ? (
               <RefreshCw className="w-3.5 h-3.5 animate-spin" />
@@ -104,7 +104,7 @@ export const ProfileEditorPage: React.FC = () => {
         )}
 
         {/* Core Identity Section */}
-        <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-6 space-y-6 shadow-xs">
+        <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-6 space-y-5 sm:space-y-6 shadow-xs">
           <div className="border-b border-slate-100 dark:border-white/10 pb-3">
             <h2 className="text-xs uppercase tracking-wider font-bold text-slate-900 dark:text-white">
               1. Basic Identity & Contact
@@ -211,7 +211,7 @@ export const ProfileEditorPage: React.FC = () => {
         </div>
 
         {/* Narrative & Biography */}
-        <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-6 space-y-6 shadow-xs">
+        <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-6 space-y-5 sm:space-y-6 shadow-xs">
           <div className="border-b border-slate-100 dark:border-white/10 pb-3">
             <h2 className="text-xs uppercase tracking-wider font-bold text-slate-900 dark:text-white">
               2. Narrative & Biography Content
@@ -253,7 +253,7 @@ export const ProfileEditorPage: React.FC = () => {
         </div>
 
         {/* Hero Section Config */}
-        <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-6 space-y-6 shadow-xs">
+        <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-6 space-y-5 sm:space-y-6 shadow-xs">
           <div className="border-b border-slate-100 dark:border-white/10 pb-3">
             <h2 className="text-xs uppercase tracking-wider font-bold text-slate-900 dark:text-white">
               3. Homepage Hero Presentation
@@ -356,7 +356,7 @@ export const ProfileEditorPage: React.FC = () => {
         </div>
 
         {/* Media & Resume Documents */}
-        <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-6 space-y-6 shadow-xs">
+        <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-6 space-y-5 sm:space-y-6 shadow-xs">
           <div className="border-b border-slate-100 dark:border-white/10 pb-3">
             <h2 className="text-xs uppercase tracking-wider font-bold text-slate-900 dark:text-white">
               4. Portrait Photo & Resume Assets
@@ -393,10 +393,10 @@ export const ProfileEditorPage: React.FC = () => {
                   value={formData.resume_url || ''}
                   onChange={handleChange}
                   placeholder="https://... or /resume.pdf"
-                  className="flex-1 px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-[#121212] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none font-mono"
+                  className="flex-1 min-h-[42px] px-3.5 py-2.5 text-xs bg-slate-50 dark:bg-[#121212] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-xl focus:border-blue-500 focus:outline-none font-mono"
                 />
                 
-                <label className="px-4 py-2.5 text-xs font-semibold uppercase tracking-wider bg-blue-600 hover:bg-blue-500 text-white rounded-xl cursor-pointer shrink-0 text-center flex items-center justify-center gap-1.5 transition-colors shadow-xs">
+                <label className="min-h-[42px] px-4 py-2.5 text-xs font-semibold uppercase tracking-wider bg-blue-600 hover:bg-blue-500 text-white rounded-xl cursor-pointer shrink-0 text-center flex items-center justify-center gap-1.5 transition-colors shadow-xs">
                   <FileText className="w-3.5 h-3.5" />
                   <span>Upload PDF File</span>
                   <input
@@ -421,9 +421,9 @@ export const ProfileEditorPage: React.FC = () => {
               </div>
 
               {formData.resume_url && (
-                <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-2 pt-1">
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-2 pt-1">
                   <span>Current resume configured:</span>
-                  <span className="font-mono text-blue-600 dark:text-sky-400 truncate max-w-xs">
+                  <span className="font-mono text-blue-600 dark:text-sky-400 truncate max-w-[220px] sm:max-w-xs">
                     {formData.resume_url.startsWith('data:') ? 'Custom uploaded PDF document' : formData.resume_url}
                   </span>
                   <button
@@ -432,7 +432,7 @@ export const ProfileEditorPage: React.FC = () => {
                       setIsDirty(true);
                       setFormData((prev) => ({ ...prev, resume_url: '' }));
                     }}
-                    className="text-red-500 hover:underline cursor-pointer"
+                    className="min-h-[30px] px-2 text-red-500 hover:underline cursor-pointer"
                   >
                     Clear
                   </button>
@@ -446,7 +446,7 @@ export const ProfileEditorPage: React.FC = () => {
           <button
             type="submit"
             disabled={saving}
-            className="px-8 py-3 rounded-xl text-xs font-bold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 shadow-md shadow-blue-600/25 transition-all cursor-pointer"
+            className="w-full sm:w-auto min-h-[44px] px-8 py-3 rounded-xl text-xs font-bold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 shadow-md shadow-blue-600/25 transition-all cursor-pointer"
           >
             {saving ? 'Updating...' : 'Save Profile Changes'}
           </button>

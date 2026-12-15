@@ -126,7 +126,7 @@ export const SocialLinksPage: React.FC = () => {
     <AdminLayout
       title="Social Links & Icons"
       actionButton={
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
           {isDirty && (
             <span className="hidden sm:inline-block text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/40 px-2.5 py-1 rounded-md">
               Unsaved changes
@@ -135,10 +135,10 @@ export const SocialLinksPage: React.FC = () => {
           <button
             type="button"
             onClick={handleSaveAll}
-            className="px-5 py-2 text-xs font-semibold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 shadow-sm"
+            className="min-h-[38px] px-3.5 sm:px-5 py-2 text-xs font-semibold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 shadow-sm"
           >
             {savedNotice && <Check className="w-3.5 h-3.5 text-white" />}
-            <span>{savedNotice ? 'Saved ✓' : 'Save Social Links'}</span>
+            <span>{savedNotice ? 'Saved ✓' : 'Save Links'}</span>
           </button>
         </div>
       }
@@ -163,27 +163,27 @@ export const SocialLinksPage: React.FC = () => {
 
         <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl overflow-hidden divide-y divide-slate-100 dark:divide-white/5 shadow-xs">
           {links.map((link, idx) => (
-            <div key={link.id || idx} className="p-4 space-y-3">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div key={link.id || idx} className="p-3.5 sm:p-4 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
                 <div className="flex items-center gap-2.5 w-full sm:w-2/5">
-                  <div className="flex flex-col gap-0.5 shrink-0">
+                  <div className="flex sm:flex-col gap-0.5 shrink-0">
                     <button
                       type="button"
                       disabled={idx === 0}
                       onClick={() => handleMove(idx, -1)}
-                      className="p-0.5 text-slate-400 hover:text-slate-900 dark:hover:text-white disabled:opacity-25 cursor-pointer"
+                      className="min-h-[30px] min-w-[30px] sm:min-h-[22px] sm:min-w-[22px] flex items-center justify-center rounded text-slate-400 hover:text-slate-900 dark:hover:text-white disabled:opacity-25 cursor-pointer"
                       title="Move up"
                     >
-                      <ArrowUp className="w-3 h-3" />
+                      <ArrowUp className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
                     </button>
                     <button
                       type="button"
                       disabled={idx === links.length - 1}
                       onClick={() => handleMove(idx, 1)}
-                      className="p-0.5 text-slate-400 hover:text-slate-900 dark:hover:text-white disabled:opacity-25 cursor-pointer"
+                      className="min-h-[30px] min-w-[30px] sm:min-h-[22px] sm:min-w-[22px] flex items-center justify-center rounded text-slate-400 hover:text-slate-900 dark:hover:text-white disabled:opacity-25 cursor-pointer"
                       title="Move down"
                     >
-                      <ArrowDown className="w-3 h-3" />
+                      <ArrowDown className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
                     </button>
                   </div>
                   <input
@@ -205,7 +205,7 @@ export const SocialLinksPage: React.FC = () => {
                       type="text"
                       value={link.platform}
                       onChange={(e) => handlePlatformChange(idx, e.target.value)}
-                      className="w-full px-2 py-1 text-xs font-bold uppercase tracking-wider bg-transparent border border-transparent hover:border-slate-200 dark:hover:border-white/10 focus:border-blue-500 focus:bg-slate-50 dark:focus:bg-[#121212] rounded text-slate-900 dark:text-white focus:outline-none"
+                      className="w-full min-h-[36px] px-2 py-1 text-xs font-bold uppercase tracking-wider bg-transparent border border-transparent hover:border-slate-200 dark:hover:border-white/10 focus:border-blue-500 focus:bg-slate-50 dark:focus:bg-[#121212] rounded text-slate-900 dark:text-white focus:outline-none"
                     />
                     {link.custom_icon_url && (
                       <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-mono px-2 block">
@@ -215,45 +215,47 @@ export const SocialLinksPage: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="flex-1 flex items-center gap-2">
+                <div className="flex-1 flex flex-wrap sm:flex-nowrap items-center gap-2">
                   <input
                     type="url"
                     value={link.url}
                     onChange={(e) => handleUrlChange(idx, e.target.value)}
                     placeholder={`https://${link.platform.toLowerCase()}.com/...`}
-                    className="w-full px-3 py-1.5 text-xs bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-white/10 rounded-lg focus:border-blue-500 focus:outline-none font-mono text-slate-900 dark:text-slate-100"
+                    className="min-w-[180px] flex-1 min-h-[40px] px-3 py-2 text-xs bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-white/10 rounded-lg focus:border-blue-500 focus:outline-none font-mono text-slate-900 dark:text-slate-100"
                   />
-                  {link.url && (
-                    <a
-                      href={link.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="p-2 rounded-lg text-slate-400 hover:text-blue-600 transition-colors"
-                      title="Open link in new tab"
+                  <div className="flex items-center gap-1 shrink-0">
+                    {link.url && (
+                      <a
+                        href={link.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-slate-400 hover:text-blue-600 hover:bg-slate-100 dark:hover:bg-white/5 transition-colors"
+                        title="Open link in new tab"
+                      >
+                        <ArrowUpRight className="w-4 h-4" />
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setEditingIconIdx(editingIconIdx === idx ? null : idx)}
+                      className={`min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg transition-colors cursor-pointer text-xs font-medium gap-1 ${
+                        editingIconIdx === idx || link.custom_icon_url
+                          ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-sky-400'
+                          : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/5'
+                      }`}
+                      title="Upload or change custom icon"
                     >
-                      <ArrowUpRight className="w-4 h-4" />
-                    </a>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setEditingIconIdx(editingIconIdx === idx ? null : idx)}
-                    className={`p-2 rounded-lg transition-colors cursor-pointer text-xs font-medium flex items-center gap-1 ${
-                      editingIconIdx === idx || link.custom_icon_url
-                        ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-sky-400'
-                        : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/5'
-                    }`}
-                    title="Upload or change custom icon"
-                  >
-                    <ImageIcon className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleRemove(idx)}
-                    className="p-2 rounded-lg text-slate-400 hover:text-red-500 transition-colors cursor-pointer"
-                    title="Delete from list"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                      <ImageIcon className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRemove(idx)}
+                      className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors cursor-pointer"
+                      title="Delete from list"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -339,7 +341,7 @@ export const SocialLinksPage: React.FC = () => {
         </div>
 
         {/* Add more platforms */}
-        <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-6 space-y-4 shadow-xs">
+        <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-6 space-y-4 shadow-xs">
           <span className="text-xs uppercase tracking-wider font-bold text-slate-900 dark:text-white block">
             Add Social Platform
           </span>
@@ -354,7 +356,7 @@ export const SocialLinksPage: React.FC = () => {
                   key={p}
                   type="button"
                   onClick={() => handleAddNewPlatform(p)}
-                  className="px-3 py-1.5 rounded-lg text-xs bg-slate-100 dark:bg-[#121212] border border-slate-200 dark:border-white/10 hover:border-blue-500 text-slate-800 dark:text-slate-200 transition-all inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[36px] px-3 py-1.5 rounded-lg text-xs bg-slate-100 dark:bg-[#121212] border border-slate-200 dark:border-white/10 hover:border-blue-500 text-slate-800 dark:text-slate-200 transition-all inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Plus className="w-3 h-3 text-blue-500" />
                   <span>{p}</span>
@@ -362,18 +364,18 @@ export const SocialLinksPage: React.FC = () => {
               ))}
           </div>
 
-          <div className="pt-2 flex items-center gap-2 max-w-sm">
+          <div className="pt-2 flex items-center gap-2 w-full sm:max-w-sm">
             <input
               type="text"
               value={customPlatform}
               onChange={(e) => setCustomPlatform(e.target.value)}
               placeholder="Or custom platform name..."
-              className="px-3 py-1.5 text-xs bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-white/10 rounded-lg flex-1 focus:border-blue-500 focus:outline-none"
+              className="min-h-[40px] px-3 py-2 text-xs bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-white/10 rounded-lg flex-1 focus:border-blue-500 focus:outline-none text-slate-900 dark:text-slate-100"
             />
             <button
               type="button"
               onClick={() => handleAddNewPlatform(customPlatform)}
-              className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 dark:bg-white dark:text-slate-900 text-white hover:bg-slate-900 transition-colors cursor-pointer"
+              className="min-h-[40px] px-4 py-2 rounded-lg text-xs font-semibold bg-slate-800 dark:bg-white dark:text-slate-900 text-white hover:bg-slate-900 transition-colors cursor-pointer shrink-0"
             >
               Add
             </button>

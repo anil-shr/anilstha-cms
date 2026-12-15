@@ -510,22 +510,22 @@ export const BlogBlockEditor: React.FC<BlogBlockEditorProps> = ({
       onPaste={(e) => void handlePasteUpload(e)}
     >
       {/* Top Editor Control Bar */}
-      <div className="px-4 py-2.5 border-b border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.025] flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <div className="inline-flex rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#16161a] p-0.5">
+      <div className="px-3 sm:px-4 py-2.5 border-b border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.025] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div className="flex items-center justify-between sm:justify-start gap-2 overflow-x-auto no-scrollbar">
+          <div className="inline-flex rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#16161a] p-0.5 shrink-0">
             <button
               type="button"
               onClick={() => {
                 setViewTab('edit');
                 switchMode('visual');
               }}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+              className={`min-h-[36px] inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                 viewTab === 'edit' && editorMode === 'visual'
                   ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-950'
                   : 'text-slate-600 dark:text-slate-300'
               }`}
             >
-              <LayoutList size={13} /> Visual Blocks
+              <LayoutList size={13} /> <span>Blocks</span>
             </button>
             <button
               type="button"
@@ -533,34 +533,34 @@ export const BlogBlockEditor: React.FC<BlogBlockEditorProps> = ({
                 setViewTab('edit');
                 switchMode('markdown');
               }}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+              className={`min-h-[36px] inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                 viewTab === 'edit' && editorMode === 'markdown'
                   ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-950'
                   : 'text-slate-600 dark:text-slate-300'
               }`}
             >
-              <FileCode2 size={13} /> Markdown
+              <FileCode2 size={13} /> <span>Markdown</span>
             </button>
             <button
               type="button"
               onClick={() => setViewTab(viewTab === 'preview' ? 'edit' : 'preview')}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+              className={`min-h-[36px] inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                 viewTab === 'preview'
                   ? 'bg-blue-600 text-white'
                   : 'text-slate-600 dark:text-slate-300'
               }`}
             >
-              <Eye size={13} /> Live Preview
+              <Eye size={13} /> <span>Preview</span>
             </button>
           </div>
 
-          <div className="flex items-center gap-1 ml-1">
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
               disabled={history.length === 0}
               onClick={handleUndo}
               title="Undo (Ctrl/Cmd+Z)"
-              className="p-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#16161a] text-slate-600 dark:text-slate-300 disabled:opacity-35"
+              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#16161a] text-slate-600 dark:text-slate-300 disabled:opacity-35 cursor-pointer"
             >
               <Undo2 size={14} />
             </button>
@@ -569,35 +569,43 @@ export const BlogBlockEditor: React.FC<BlogBlockEditorProps> = ({
               disabled={future.length === 0}
               onClick={handleRedo}
               title="Redo (Ctrl/Cmd+Shift+Z)"
-              className="p-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#16161a] text-slate-600 dark:text-slate-300 disabled:opacity-35"
+              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#16161a] text-slate-600 dark:text-slate-300 disabled:opacity-35 cursor-pointer"
             >
               <Redo2 size={14} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsFullscreen((v) => !v)}
+              className="sm:hidden min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#16161a] text-slate-700 dark:text-slate-200 cursor-pointer"
+              title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen Writing Mode'}
+            >
+              {isFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
             </button>
           </div>
         </div>
 
-        <div className="flex items-center gap-3 text-[11px] font-mono text-slate-500 dark:text-slate-400">
+        <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2.5 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
           {isUploadingInline && (
             <span className="text-blue-600 dark:text-sky-400 font-semibold">Uploading pasted media...</span>
           )}
-          {autosaveLabel && <span>{autosaveLabel}</span>}
+          {autosaveLabel && <span className="truncate max-w-[180px]">{autosaveLabel}</span>}
           <span>
             {metrics.wordCount} words · {metrics.charCount} chars · ~{metrics.readingTime} min
           </span>
           <button
             type="button"
             onClick={() => setIsFullscreen((v) => !v)}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#16161a] text-slate-700 dark:text-slate-200 font-sans font-semibold"
+            className="hidden sm:inline-flex min-h-[34px] items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#16161a] text-slate-700 dark:text-slate-200 font-sans font-semibold cursor-pointer"
             title={isFullscreen ? 'Exit Full-Screen (Esc)' : 'Full-Screen Writing Mode'}
           >
             {isFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
-            <span className="hidden sm:inline">{isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}</span>
+            <span>{isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}</span>
           </button>
         </div>
       </div>
 
       {/* Main Editor Body */}
-      <div className={`flex-1 overflow-y-auto p-4 sm:p-5 ${isFullscreen ? 'max-w-5xl w-full mx-auto' : ''}`}>
+      <div className={`flex-1 overflow-y-auto p-3 sm:p-5 ${isFullscreen ? 'max-w-5xl w-full mx-auto' : ''}`}>
         {viewTab === 'preview' ? (
           <div className="max-w-3xl mx-auto py-4">
             <MarkdownArticleRenderer
@@ -608,11 +616,11 @@ export const BlogBlockEditor: React.FC<BlogBlockEditorProps> = ({
         ) : editorMode === 'markdown' ? (
           <div className="space-y-3">
             {/* Markdown Toolbar */}
-            <div className="flex flex-wrap items-center gap-1.5 p-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.02]">
+            <div className="flex items-center gap-1 p-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.02] overflow-x-auto no-scrollbar">
               <button
                 type="button"
                 onClick={() => applyMarkdownInsert('**bold**')}
-                className="p-1.5 rounded hover:bg-white dark:hover:bg-white/10"
+                className="min-h-[36px] min-w-[36px] shrink-0 flex items-center justify-center rounded-lg hover:bg-white dark:hover:bg-white/10 cursor-pointer"
                 title="Bold"
               >
                 <Bold size={14} />
@@ -620,7 +628,7 @@ export const BlogBlockEditor: React.FC<BlogBlockEditorProps> = ({
               <button
                 type="button"
                 onClick={() => applyMarkdownInsert('*italic*')}
-                className="p-1.5 rounded hover:bg-white dark:hover:bg-white/10"
+                className="min-h-[36px] min-w-[36px] shrink-0 flex items-center justify-center rounded-lg hover:bg-white dark:hover:bg-white/10 cursor-pointer"
                 title="Italic"
               >
                 <Italic size={14} />
@@ -628,7 +636,7 @@ export const BlogBlockEditor: React.FC<BlogBlockEditorProps> = ({
               <button
                 type="button"
                 onClick={() => applyMarkdownInsert('<u>underline</u>')}
-                className="p-1.5 rounded hover:bg-white dark:hover:bg-white/10"
+                className="min-h-[36px] min-w-[36px] shrink-0 flex items-center justify-center rounded-lg hover:bg-white dark:hover:bg-white/10 cursor-pointer"
                 title="Underline"
               >
                 <Underline size={14} />
@@ -636,7 +644,7 @@ export const BlogBlockEditor: React.FC<BlogBlockEditorProps> = ({
               <button
                 type="button"
                 onClick={() => applyMarkdownInsert('~~strikethrough~~')}
-                className="p-1.5 rounded hover:bg-white dark:hover:bg-white/10"
+                className="min-h-[36px] min-w-[36px] shrink-0 flex items-center justify-center rounded-lg hover:bg-white dark:hover:bg-white/10 cursor-pointer"
                 title="Strikethrough"
               >
                 <Strikethrough size={14} />
@@ -644,7 +652,7 @@ export const BlogBlockEditor: React.FC<BlogBlockEditorProps> = ({
               <button
                 type="button"
                 onClick={() => applyMarkdownInsert('`code`')}
-                className="p-1.5 rounded hover:bg-white dark:hover:bg-white/10"
+                className="min-h-[36px] min-w-[36px] shrink-0 flex items-center justify-center rounded-lg hover:bg-white dark:hover:bg-white/10 cursor-pointer"
                 title="Inline Code"
               >
                 <Code2 size={14} />
@@ -652,37 +660,37 @@ export const BlogBlockEditor: React.FC<BlogBlockEditorProps> = ({
               <button
                 type="button"
                 onClick={() => applyMarkdownInsert('[Link label](https://)')}
-                className="p-1.5 rounded hover:bg-white dark:hover:bg-white/10"
+                className="min-h-[36px] min-w-[36px] shrink-0 flex items-center justify-center rounded-lg hover:bg-white dark:hover:bg-white/10 cursor-pointer"
                 title="Link"
               >
                 <LinkIcon size={14} />
               </button>
-              <span className="w-px h-4 bg-slate-200 dark:bg-white/10 mx-1" />
+              <span className="w-px h-5 bg-slate-200 dark:bg-white/10 mx-1 shrink-0" />
               <button
                 type="button"
                 onClick={() => applyMarkdownInsert('\n## Heading\n')}
-                className="px-2 py-1 rounded text-xs font-mono hover:bg-white dark:hover:bg-white/10"
+                className="min-h-[36px] shrink-0 px-2.5 py-1 rounded-lg text-xs font-mono hover:bg-white dark:hover:bg-white/10 cursor-pointer"
               >
                 H2
               </button>
               <button
                 type="button"
                 onClick={() => applyMarkdownInsert('\n> [!TIP] Studio Tip\n> Helpful detail here.\n')}
-                className="px-2 py-1 rounded text-xs font-mono hover:bg-white dark:hover:bg-white/10"
+                className="min-h-[36px] shrink-0 px-2.5 py-1 rounded-lg text-xs font-mono hover:bg-white dark:hover:bg-white/10 cursor-pointer"
               >
                 + Callout
               </button>
               <button
                 type="button"
                 onClick={() => applyMarkdownInsert('\n| Column 1 | Column 2 |\n| --- | --- |\n| Value A | Value B |\n')}
-                className="px-2 py-1 rounded text-xs font-mono hover:bg-white dark:hover:bg-white/10"
+                className="min-h-[36px] shrink-0 px-2.5 py-1 rounded-lg text-xs font-mono hover:bg-white dark:hover:bg-white/10 cursor-pointer"
               >
                 + Table
               </button>
               <button
                 type="button"
                 onClick={() => setMediaDrawerTarget({ blockId: 'markdown', field: 'markdown' })}
-                className="ml-auto inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-600 text-white text-xs font-semibold"
+                className="ml-auto min-h-[36px] shrink-0 inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-blue-600 text-white text-xs font-semibold cursor-pointer"
               >
                 <ImageIcon size={13} /> Insert Media
               </button>
@@ -746,9 +754,9 @@ export const BlogBlockEditor: React.FC<BlogBlockEditorProps> = ({
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-1">
+                  <div className="flex flex-wrap items-center gap-1">
                     {(block.type === 'heading' || block.type === 'paragraph') && (
-                      <div className="flex items-center border-r border-slate-200 dark:border-white/10 pr-2 mr-1 gap-0.5">
+                      <div className="flex items-center border-r border-slate-200 dark:border-white/10 pr-1.5 mr-0.5 gap-0.5">
                         {(['left', 'center', 'right'] as const).map((al) => {
                           const Icon = al === 'center' ? AlignCenter : al === 'right' ? AlignRight : AlignLeft;
                           return (
@@ -756,14 +764,14 @@ export const BlogBlockEditor: React.FC<BlogBlockEditorProps> = ({
                               key={al}
                               type="button"
                               onClick={() => updateBlock(block.id, { align: al })}
-                              className={`p-1 rounded ${
+                              className={`min-h-[34px] min-w-[34px] sm:min-h-[28px] sm:min-w-[28px] flex items-center justify-center rounded-lg cursor-pointer ${
                                 (block.align || 'left') === al
                                   ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-950'
                                   : 'text-slate-400 hover:text-slate-700 dark:hover:text-white'
                               }`}
                               title={`Align ${al}`}
                             >
-                              <Icon size={12} />
+                              <Icon size={13} />
                             </button>
                           );
                         })}
@@ -774,35 +782,35 @@ export const BlogBlockEditor: React.FC<BlogBlockEditorProps> = ({
                       type="button"
                       disabled={idx === 0}
                       onClick={() => moveBlock(idx, idx - 1)}
-                      className="p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-white disabled:opacity-30"
+                      className="min-h-[36px] min-w-[36px] sm:min-h-[30px] sm:min-w-[30px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white disabled:opacity-30 cursor-pointer"
                       title="Move Up"
                     >
-                      <ArrowUp size={13} />
+                      <ArrowUp size={14} />
                     </button>
                     <button
                       type="button"
                       disabled={idx === normalizedBlocks.length - 1}
                       onClick={() => moveBlock(idx, idx + 1)}
-                      className="p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-white disabled:opacity-30"
+                      className="min-h-[36px] min-w-[36px] sm:min-h-[30px] sm:min-w-[30px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white disabled:opacity-30 cursor-pointer"
                       title="Move Down"
                     >
-                      <ArrowDown size={13} />
+                      <ArrowDown size={14} />
                     </button>
                     <button
                       type="button"
                       onClick={() => duplicateBlock(idx)}
-                      className="p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                      className="min-h-[36px] min-w-[36px] sm:min-h-[30px] sm:min-w-[30px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
                       title="Duplicate Block"
                     >
-                      <Copy size={13} />
+                      <Copy size={14} />
                     </button>
                     <button
                       type="button"
                       onClick={() => removeBlock(block.id)}
-                      className="p-1 rounded text-slate-400 hover:text-rose-500"
+                      className="min-h-[36px] min-w-[36px] sm:min-h-[30px] sm:min-w-[30px] flex items-center justify-center rounded-lg text-slate-400 hover:text-rose-500 cursor-pointer"
                       title="Delete Block"
                     >
-                      <Trash2 size={13} />
+                      <Trash2 size={14} />
                     </button>
                   </div>
                 </div>
@@ -839,7 +847,7 @@ export const BlogBlockEditor: React.FC<BlogBlockEditorProps> = ({
                       <button
                         type="button"
                         onClick={() => applyInlineWrapper(block.id, '**', '**', 'bold')}
-                        className="px-2 py-1 rounded hover:bg-slate-100 dark:hover:bg-white/10 text-xs font-bold"
+                        className="min-h-[34px] min-w-[34px] px-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 text-xs font-bold cursor-pointer"
                         title="Insert Bold"
                       >
                         B
@@ -847,7 +855,7 @@ export const BlogBlockEditor: React.FC<BlogBlockEditorProps> = ({
                       <button
                         type="button"
                         onClick={() => applyInlineWrapper(block.id, '*', '*', 'italic')}
-                        className="px-2 py-1 rounded hover:bg-slate-100 dark:hover:bg-white/10 text-xs italic"
+                        className="min-h-[34px] min-w-[34px] px-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 text-xs italic cursor-pointer"
                         title="Insert Italic"
                       >
                         I
@@ -855,7 +863,7 @@ export const BlogBlockEditor: React.FC<BlogBlockEditorProps> = ({
                       <button
                         type="button"
                         onClick={() => applyInlineWrapper(block.id, '<u>', '</u>', 'underlined')}
-                        className="px-2 py-1 rounded hover:bg-slate-100 dark:hover:bg-white/10 text-xs underline"
+                        className="min-h-[34px] min-w-[34px] px-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 text-xs underline cursor-pointer"
                         title="Insert Underline"
                       >
                         U
@@ -863,7 +871,7 @@ export const BlogBlockEditor: React.FC<BlogBlockEditorProps> = ({
                       <button
                         type="button"
                         onClick={() => applyInlineWrapper(block.id, '~~', '~~', 'strike')}
-                        className="px-2 py-1 rounded hover:bg-slate-100 dark:hover:bg-white/10 text-xs line-through"
+                        className="min-h-[34px] min-w-[34px] px-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 text-xs line-through cursor-pointer"
                         title="Insert Strikethrough"
                       >
                         S
@@ -871,7 +879,7 @@ export const BlogBlockEditor: React.FC<BlogBlockEditorProps> = ({
                       <button
                         type="button"
                         onClick={() => applyInlineWrapper(block.id, '`', '`', 'code')}
-                        className="px-2 py-1 rounded hover:bg-slate-100 dark:hover:bg-white/10 text-xs font-mono"
+                        className="min-h-[34px] min-w-[34px] px-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 text-xs font-mono cursor-pointer"
                         title="Inline Code"
                       >
                         {`</>`}
@@ -879,7 +887,7 @@ export const BlogBlockEditor: React.FC<BlogBlockEditorProps> = ({
                       <button
                         type="button"
                         onClick={() => applyInlineWrapper(block.id, '[', '](https://)', 'link text')}
-                        className="px-2 py-1 rounded hover:bg-slate-100 dark:hover:bg-white/10 text-xs"
+                        className="min-h-[34px] px-2.5 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 text-xs cursor-pointer"
                         title="Insert Link"
                       >
                         Link
@@ -1085,68 +1093,68 @@ export const BlogBlockEditor: React.FC<BlogBlockEditorProps> = ({
                             {(block.headers || []).map((h, hi) => (
                               <th key={hi} className="p-1">
                                 <div className="flex items-center gap-1">
-                                  <input
-                                    type="text"
-                                    value={h}
-                                    onChange={(e) => {
-                                      const nextH = [...(block.headers || [])];
-                                      nextH[hi] = e.target.value;
-                                      updateBlock(block.id, { headers: nextH });
-                                    }}
-                                    className="w-full px-2 py-1.5 rounded border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#111113] font-semibold"
-                                  />
-                                  {(block.headers?.length || 0) > 1 && (
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        updateBlock(block.id, {
-                                          headers: (block.headers || []).filter((_, x) => x !== hi),
-                                          rows: (block.rows || []).map((r) => r.filter((_, x) => x !== hi)),
-                                        });
+                                    <input
+                                      type="text"
+                                      value={h}
+                                      onChange={(e) => {
+                                        const nextH = [...(block.headers || [])];
+                                        nextH[hi] = e.target.value;
+                                        updateBlock(block.id, { headers: nextH });
                                       }}
-                                      className="text-slate-400 hover:text-rose-500"
-                                      title="Remove Column"
-                                    >
-                                      ×
-                                    </button>
-                                  )}
-                                </div>
-                              </th>
-                            ))}
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {(block.rows || []).map((row, ri) => (
-                            <tr key={ri}>
-                              {(block.headers || []).map((_, ci) => (
-                                <td key={ci} className="p-1">
-                                  <input
-                                    type="text"
-                                    value={row[ci] || ''}
-                                    onChange={(e) => {
-                                      const nextRows = (block.rows || []).map((r, rIdx) =>
-                                        rIdx === ri ? r.map((cell, cIdx) => (cIdx === ci ? e.target.value : cell)) : r
-                                      );
-                                      updateBlock(block.id, { rows: nextRows });
-                                    }}
-                                    className="w-full px-2 py-1 rounded border border-slate-200 dark:border-white/10 bg-white dark:bg-[#111113]"
-                                  />
-                                </td>
+                                      className="w-full min-w-[110px] px-2 py-1.5 rounded border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#111113] font-semibold"
+                                    />
+                                    {(block.headers?.length || 0) > 1 && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          updateBlock(block.id, {
+                                            headers: (block.headers || []).filter((_, x) => x !== hi),
+                                            rows: (block.rows || []).map((r) => r.filter((_, x) => x !== hi)),
+                                          });
+                                        }}
+                                        className="min-h-[28px] min-w-[28px] flex items-center justify-center text-slate-400 hover:text-rose-500"
+                                        title="Remove Column"
+                                      >
+                                        ×
+                                      </button>
+                                    )}
+                                  </div>
+                                </th>
                               ))}
-                              <td className="p-1 w-6">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    updateBlock(block.id, {
-                                      rows: (block.rows || []).filter((_, x) => x !== ri),
-                                    })
-                                  }
-                                  className="text-slate-400 hover:text-rose-500"
-                                  title="Delete Row"
-                                >
-                                  <Trash2 size={12} />
-                                </button>
-                              </td>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {(block.rows || []).map((row, ri) => (
+                              <tr key={ri}>
+                                {(block.headers || []).map((_, ci) => (
+                                  <td key={ci} className="p-1">
+                                    <input
+                                      type="text"
+                                      value={row[ci] || ''}
+                                      onChange={(e) => {
+                                        const nextRows = (block.rows || []).map((r, rIdx) =>
+                                          rIdx === ri ? r.map((cell, cIdx) => (cIdx === ci ? e.target.value : cell)) : r
+                                        );
+                                        updateBlock(block.id, { rows: nextRows });
+                                      }}
+                                      className="w-full min-w-[110px] px-2 py-1.5 rounded border border-slate-200 dark:border-white/10 bg-white dark:bg-[#111113]"
+                                    />
+                                  </td>
+                                ))}
+                                <td className="p-1 w-9">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      updateBlock(block.id, {
+                                        rows: (block.rows || []).filter((_, x) => x !== ri),
+                                      })
+                                    }
+                                    className="min-h-[32px] min-w-[32px] flex items-center justify-center text-slate-400 hover:text-rose-500"
+                                    title="Delete Row"
+                                  >
+                                    <Trash2 size={13} />
+                                  </button>
+                                </td>
                             </tr>
                           ))}
                         </tbody>
@@ -1632,21 +1640,21 @@ export const BlogBlockEditor: React.FC<BlogBlockEditorProps> = ({
 
             {/* Add Block Bar */}
             <div className="pt-2">
-              <div className="flex items-center justify-between gap-2 mb-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
                 <button
                   type="button"
                   onClick={() => setInsertMenuOpen((v) => !v)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors"
+                  className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors cursor-pointer"
                 >
                   <Plus size={14} /> Insert Block ({BLOCK_CATALOG.length} types)
                 </button>
-                <span className="text-[11px] text-slate-400">
+                <span className="hidden sm:inline text-[11px] text-slate-400">
                   Tip: Drag grip handles to reorder or Ctrl/Cmd+V to paste images
                 </span>
               </div>
 
               {insertMenuOpen && (
-                <div className="p-3 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.03] grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+                <div className="p-3 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.03] grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
                   {BLOCK_CATALOG.map((item) => {
                     const Icon = item.Icon;
                     return (
@@ -1654,7 +1662,7 @@ export const BlogBlockEditor: React.FC<BlogBlockEditorProps> = ({
                         key={item.type}
                         type="button"
                         onClick={() => addBlock(item.type)}
-                        className="flex items-center gap-2 px-2.5 py-2 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#16161a] hover:border-blue-500 text-xs font-medium text-slate-700 dark:text-slate-200 text-left transition-colors"
+                        className="min-h-[42px] flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#16161a] hover:border-blue-500 text-xs font-medium text-slate-700 dark:text-slate-200 text-left transition-colors cursor-pointer"
                       >
                         <Icon size={14} className="text-blue-600 dark:text-sky-400 shrink-0" />
                         <span className="truncate">{item.label}</span>

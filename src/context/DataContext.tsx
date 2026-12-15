@@ -2338,6 +2338,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       status: derivedStatus,
       published: derivedPublished,
       previous_slugs: nextPrevSlugs,
+      display_options: post.display_options || existing?.display_options || {},
       updated_at: new Date().toISOString(),
       created_at: post.created_at || new Date().toISOString(),
       published_at: derivedPublished ? post.published_at || new Date().toISOString() : post.published_at,

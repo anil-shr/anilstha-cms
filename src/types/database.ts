@@ -245,6 +245,23 @@ export interface BlogBlock {
   footnoteId?: string;
 }
 
+export interface BlogDisplayOptions {
+  show_read_time?: boolean;
+  show_published_date?: boolean;
+  show_publish_time?: boolean;
+  show_updated_date?: boolean;
+  show_author?: boolean;
+  show_author_bio?: boolean;
+  show_views?: boolean;
+  show_toc?: boolean;
+  show_tags?: boolean;
+  show_share?: boolean;
+  show_bookmark?: boolean;
+  show_excerpt?: boolean;
+  show_cover_image?: boolean;
+  show_related?: boolean;
+}
+
 export interface BlogPost {
   id: string;
   title: string;
@@ -285,6 +302,7 @@ export interface BlogPost {
   comments_enabled?: boolean;
   views_count?: number;
   previous_slugs?: string[];
+  display_options?: BlogDisplayOptions;
   created_at?: string;
   updated_at?: string;
 }

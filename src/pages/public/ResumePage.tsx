@@ -136,7 +136,7 @@ export const ResumePage: React.FC = () => {
             <p className="text-xs font-mono text-zinc-500">Data is still loading...</p>
           ) : (
             <p className="text-sm text-zinc-500 dark:text-zinc-400">
-              Stay tuned — summary information is being updated in the CMS.
+              Professional summary details are currently being updated.
             </p>
           )}
         </section>

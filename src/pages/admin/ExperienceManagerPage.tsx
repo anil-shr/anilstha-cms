@@ -67,7 +67,7 @@ export const ExperienceManagerPage: React.FC = () => {
         <button
           type="button"
           onClick={handleOpenNew}
-          className="px-4 py-2 text-xs font-bold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 rounded-xl shadow-md shadow-blue-600/25 transition-all inline-flex items-center gap-1.5 cursor-pointer"
+          className="min-h-[38px] px-3.5 sm:px-4 py-2 text-xs font-bold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 rounded-xl shadow-md shadow-blue-600/25 transition-all inline-flex items-center gap-1.5 cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>Add Position</span>
@@ -110,10 +110,10 @@ export const ExperienceManagerPage: React.FC = () => {
             experience.map((exp, idx) => (
               <div
                 key={exp.id}
-                className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xs"
+                className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xs"
               >
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
+                <div className="space-y-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <h3 className="text-base font-bold uppercase tracking-tight text-slate-900 dark:text-white">
                       {exp.position}
                     </h3>
@@ -134,29 +134,29 @@ export const ExperienceManagerPage: React.FC = () => {
                   )}
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0 w-full sm:w-auto justify-end border-t sm:border-t-0 border-slate-100 dark:border-white/5 pt-3 sm:pt-0">
                   <button
                     type="button"
                     disabled={idx === 0}
                     onClick={() => handleMove(idx, -1)}
-                    className="p-1.5 text-slate-400 hover:text-slate-900 dark:hover:text-white disabled:opacity-30 cursor-pointer"
+                    className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/5 disabled:opacity-30 cursor-pointer"
                     title="Move earlier"
                   >
-                    <ArrowUp className="w-3.5 h-3.5" />
+                    <ArrowUp className="w-4 h-4" />
                   </button>
                   <button
                     type="button"
                     disabled={idx === experience.length - 1}
                     onClick={() => handleMove(idx, 1)}
-                    className="p-1.5 text-slate-400 hover:text-slate-900 dark:hover:text-white disabled:opacity-30 cursor-pointer"
+                    className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/5 disabled:opacity-30 cursor-pointer"
                     title="Move later"
                   >
-                    <ArrowDown className="w-3.5 h-3.5" />
+                    <ArrowDown className="w-4 h-4" />
                   </button>
                   <button
                     type="button"
                     onClick={() => handleOpenEdit(exp)}
-                    className="p-1.5 text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-sky-400 cursor-pointer"
+                    className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-sky-400 hover:bg-slate-100 dark:hover:bg-white/5 cursor-pointer"
                     title="Edit entry"
                   >
                     <Edit className="w-4 h-4" />
@@ -170,7 +170,7 @@ export const ExperienceManagerPage: React.FC = () => {
                         else showNotice('Failed to delete experience from Supabase.', 'error');
                       }
                     }}
-                    className="p-1.5 text-red-600 hover:text-red-700 cursor-pointer"
+                    className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/30 cursor-pointer"
                     title="Delete entry"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -187,9 +187,9 @@ export const ExperienceManagerPage: React.FC = () => {
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 text-left"
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 text-left"
         >
-          <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl max-w-lg w-full p-6 space-y-5 shadow-2xl">
+          <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl max-w-lg w-full max-h-[92dvh] overflow-y-auto p-4 sm:p-6 space-y-5 shadow-2xl">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/10">
               <h2 className="text-sm font-bold uppercase tracking-tight text-slate-900 dark:text-white">
                 {editingExp.company ? `Edit Position` : 'New Position'}
@@ -197,7 +197,7 @@ export const ExperienceManagerPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -217,7 +217,7 @@ export const ExperienceManagerPage: React.FC = () => {
                       setEditingExp({ ...editingExp, position: e.target.value })
                     }
                     placeholder="e.g. Lead Designer"
-                    className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-[#121212] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-lg focus:border-blue-500 focus:outline-none"
+                    className="w-full min-h-[42px] px-3 py-2 text-xs bg-slate-50 dark:bg-[#121212] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-lg focus:border-blue-500 focus:outline-none"
                   />
                 </div>
 
@@ -233,7 +233,7 @@ export const ExperienceManagerPage: React.FC = () => {
                       setEditingExp({ ...editingExp, company: e.target.value })
                     }
                     placeholder="e.g. Studio Mandap"
-                    className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-[#121212] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-lg focus:border-blue-500 focus:outline-none"
+                    className="w-full min-h-[42px] px-3 py-2 text-xs bg-slate-50 dark:bg-[#121212] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-lg focus:border-blue-500 focus:outline-none"
                   />
                 </div>
               </div>
@@ -251,7 +251,7 @@ export const ExperienceManagerPage: React.FC = () => {
                       setEditingExp({ ...editingExp, start_date: e.target.value })
                     }
                     placeholder="e.g. 2023"
-                    className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-[#121212] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-lg focus:border-blue-500 focus:outline-none font-mono"
+                    className="w-full min-h-[42px] px-3 py-2 text-xs bg-slate-50 dark:bg-[#121212] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-lg focus:border-blue-500 focus:outline-none font-mono"
                   />
                 </div>
 
@@ -267,13 +267,13 @@ export const ExperienceManagerPage: React.FC = () => {
                       setEditingExp({ ...editingExp, end_date: e.target.value })
                     }
                     placeholder="e.g. 2025"
-                    className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-[#121212] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-lg focus:border-blue-500 focus:outline-none font-mono disabled:opacity-40"
+                    className="w-full min-h-[42px] px-3 py-2 text-xs bg-slate-50 dark:bg-[#121212] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-lg focus:border-blue-500 focus:outline-none font-mono disabled:opacity-40"
                   />
                 </div>
               </div>
 
-              <div className="flex items-center justify-between">
-                <label className="flex items-center gap-2 cursor-pointer">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <label className="flex items-center gap-2 cursor-pointer min-h-[38px]">
                   <input
                     type="checkbox"
                     checked={editingExp.current}
@@ -298,7 +298,7 @@ export const ExperienceManagerPage: React.FC = () => {
                     setEditingExp({ ...editingExp, location: e.target.value })
                   }
                   placeholder="Location (e.g. Kathmandu)"
-                  className="px-2.5 py-1 text-xs bg-slate-50 dark:bg-[#121212] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-lg focus:outline-none"
+                  className="w-full sm:w-auto min-h-[40px] px-3 py-2 text-xs bg-slate-50 dark:bg-[#121212] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-lg focus:border-blue-500 focus:outline-none"
                 />
               </div>
 
@@ -313,21 +313,21 @@ export const ExperienceManagerPage: React.FC = () => {
                     setEditingExp({ ...editingExp, description: e.target.value })
                   }
                   placeholder="Brief summary of projects handled..."
-                  className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-[#121212] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-lg focus:border-blue-500 focus:outline-none resize-y"
+                  className="w-full px-3 py-2.5 text-xs bg-slate-50 dark:bg-[#121212] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-lg focus:border-blue-500 focus:outline-none resize-y"
                 />
               </div>
 
-              <div className="pt-4 border-t border-slate-100 dark:border-white/10 flex items-center justify-end gap-3">
+              <div className="pt-4 border-t border-slate-100 dark:border-white/10 flex flex-wrap items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white rounded-lg cursor-pointer"
+                  className="min-h-[40px] px-4 py-2 text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/5 hover:text-slate-900 dark:hover:text-white rounded-lg cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 text-xs font-bold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 rounded-lg shadow-sm transition-colors cursor-pointer"
+                  className="min-h-[40px] px-5 py-2 text-xs font-bold uppercase tracking-wider text-white bg-blue-600 hover:bg-blue-500 rounded-lg shadow-sm transition-colors cursor-pointer"
                 >
                   Save Entry
                 </button>

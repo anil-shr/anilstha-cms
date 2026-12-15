@@ -73,6 +73,7 @@ ALTER TABLE public.blog_posts ADD COLUMN IF NOT EXISTS comments_enabled BOOLEAN 
 ALTER TABLE public.blog_posts ADD COLUMN IF NOT EXISTS views_count INT NOT NULL DEFAULT 0;
 ALTER TABLE public.blog_posts ADD COLUMN IF NOT EXISTS word_count INT NOT NULL DEFAULT 0;
 ALTER TABLE public.blog_posts ADD COLUMN IF NOT EXISTS previous_slugs TEXT[] DEFAULT '{}';
+ALTER TABLE public.blog_posts ADD COLUMN IF NOT EXISTS display_options JSONB NOT NULL DEFAULT '{}'::jsonb;
 
 -- Backfill status coherently for any pre-existing rows without overwriting custom statuses
 UPDATE public.blog_posts

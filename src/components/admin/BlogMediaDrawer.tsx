@@ -53,6 +53,7 @@ export const BlogMediaDrawer: React.FC<BlogMediaDrawerProps> = ({
   const [isDragging, setIsDragging] = useState(false);
   const [aspectPreview, setAspectPreview] = useState<'auto' | '16/9' | '4/3' | '1/1' | '3/2'>('16/9');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [mobilePane, setMobilePane] = useState<'assets' | 'inspector'>('assets');
 
   // Merge dedicated blogMedia with general portfolio media as read-compatible items
   const combinedItems = useMemo<BlogMediaItem[]>(() => {
@@ -208,28 +209,28 @@ export const BlogMediaDrawer: React.FC<BlogMediaDrawerProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[110] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6"
+      className="fixed inset-0 z-[110] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-2 sm:p-6"
       onPaste={handlePaste}
       role="dialog"
       aria-modal="true"
       aria-label="Blog Media Library"
     >
-      <div className="w-full max-w-6xl h-[88vh] rounded-2xl bg-white dark:bg-[#111113] border border-slate-200 dark:border-white/10 shadow-2xl flex flex-col overflow-hidden">
+      <div className="w-full max-w-6xl h-[92dvh] sm:h-[88vh] rounded-2xl bg-white dark:bg-[#111113] border border-slate-200 dark:border-white/10 shadow-2xl flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between gap-4 px-5 py-4 border-b border-slate-200 dark:border-white/10">
-          <div>
-            <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <ImageIcon size={18} className="text-blue-600 dark:text-sky-400" />
-              <span>Blog Media Library</span>
-              <span className="text-xs font-normal text-slate-500 dark:text-slate-400">
-                (JPG, PNG, WebP, AVIF, GIF, Sanitized SVG, PDF)
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3 sm:py-4 border-b border-slate-200 dark:border-white/10 shrink-0">
+          <div className="min-w-0">
+            <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-2 truncate">
+              <ImageIcon size={18} className="text-blue-600 dark:text-sky-400 shrink-0" />
+              <span className="truncate">Media Library</span>
+              <span className="hidden sm:inline text-xs font-normal text-slate-500 dark:text-slate-400">
+                (JPG, PNG, WebP, AVIF, GIF, SVG, PDF)
               </span>
             </h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 text-slate-500 dark:text-slate-400"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-white/10 text-slate-500 dark:text-slate-400 cursor-pointer"
             aria-label="Close Media Library"
           >
             <X size={18} />
@@ -237,7 +238,7 @@ export const BlogMediaDrawer: React.FC<BlogMediaDrawerProps> = ({
         </div>
 
         {/* Upload Dropzone & Filter Bar */}
-        <div className="px-5 py-3 border-b border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.02] space-y-3">
+        <div className="px-4 sm:px-5 py-3 border-b border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.02] space-y-2.5 shrink-0">
           <div
             onDragOver={(e) => {
               e.preventDefault();
@@ -249,19 +250,20 @@ export const BlogMediaDrawer: React.FC<BlogMediaDrawerProps> = ({
               setIsDragging(false);
               void handleFilesUpload(e.dataTransfer.files);
             }}
-            className={`rounded-xl border border-dashed px-4 py-3 flex flex-wrap items-center justify-between gap-3 transition-colors ${
+            className={`rounded-xl border border-dashed px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 transition-colors ${
               isDragging
                 ? 'border-blue-500 bg-blue-50/70 dark:bg-sky-500/10'
                 : 'border-slate-300 dark:border-white/15 bg-white dark:bg-[#16161a]'
             }`}
           >
-            <div className="text-xs text-slate-600 dark:text-slate-300 flex items-center gap-2">
-              <Upload size={15} className="text-blue-600 dark:text-sky-400" />
-              <span>
-                Drag &amp; drop multiple files, <strong>Ctrl/Cmd+V</strong> to paste clipboard images, or browse. SVGs are automatically sanitized.
+            <div className="text-xs text-slate-600 dark:text-slate-300 flex items-center gap-2 min-w-0">
+              <Upload size={15} className="text-blue-600 dark:text-sky-400 shrink-0" />
+              <span className="hidden sm:inline">
+                Drag &amp; drop multiple files, <strong>Ctrl/Cmd+V</strong> to paste clipboard images, or browse. SVGs are sanitized automatically.
               </span>
+              <span className="sm:hidden">Upload images, SVGs, or PDFs</span>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 shrink-0">
               <input
                 ref={fileInputRef}
                 type="file"
@@ -277,7 +279,7 @@ export const BlogMediaDrawer: React.FC<BlogMediaDrawerProps> = ({
                 type="button"
                 disabled={isUploading}
                 onClick={() => fileInputRef.current?.click()}
-                className="px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold transition-colors"
+                className="min-h-[40px] px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold transition-colors cursor-pointer"
               >
                 {isUploading ? 'Uploading...' : 'Upload Files'}
               </button>
@@ -288,14 +290,14 @@ export const BlogMediaDrawer: React.FC<BlogMediaDrawerProps> = ({
             <p className="text-xs text-rose-600 dark:text-rose-400 font-medium">{uploadError}</p>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
               {FOLDERS.map((f) => (
                 <button
                   key={f}
                   type="button"
                   onClick={() => setFolder(f)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium capitalize transition-colors ${
+                  className={`shrink-0 min-h-[36px] inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium capitalize transition-colors cursor-pointer ${
                     folder === f
                       ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-950'
                       : 'bg-white dark:bg-white/[0.04] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-white/10'
@@ -308,34 +310,64 @@ export const BlogMediaDrawer: React.FC<BlogMediaDrawerProps> = ({
             </div>
 
             <div className="flex items-center gap-2">
-              <div className="relative">
+              <div className="relative flex-1 md:flex-none">
                 <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search alt, caption, filename..."
-                  className="pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#16161a] text-xs text-slate-900 dark:text-white w-52 focus:outline-none focus:border-blue-500"
+                  placeholder="Search alt, caption, file..."
+                  className="w-full md:w-52 min-h-[38px] pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#16161a] text-xs text-slate-900 dark:text-white focus:outline-none focus:border-blue-500"
                 />
               </div>
               <select
                 value={mimeFilter}
                 onChange={(e) => setMimeFilter(e.target.value as any)}
-                className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#16161a] text-xs text-slate-700 dark:text-slate-200"
+                className="min-h-[38px] px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#16161a] text-xs text-slate-700 dark:text-slate-200"
               >
                 <option value="all">All Types</option>
-                <option value="image">Images Only</option>
-                <option value="svg">Sanitized SVG</option>
-                <option value="pdf">PDF Downloads</option>
+                <option value="image">Images</option>
+                <option value="svg">SVG</option>
+                <option value="pdf">PDF</option>
               </select>
             </div>
+          </div>
+
+          {/* Mobile Pane Switcher */}
+          <div className="grid grid-cols-2 gap-1.5 lg:hidden pt-0.5">
+            <button
+              type="button"
+              onClick={() => setMobilePane('assets')}
+              className={`min-h-[38px] rounded-xl text-xs font-semibold tabular-nums cursor-pointer transition-colors ${
+                mobilePane === 'assets'
+                  ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-950'
+                  : 'bg-white dark:bg-[#16161a] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-white/10'
+              }`}
+            >
+              Assets ({filteredItems.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobilePane('inspector')}
+              className={`min-h-[38px] rounded-xl text-xs font-semibold cursor-pointer transition-colors ${
+                mobilePane === 'inspector'
+                  ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-950'
+                  : 'bg-white dark:bg-[#16161a] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-white/10'
+              }`}
+            >
+              {inspectedItem ? 'Edit & Focal Point' : 'Inspector'}
+            </button>
           </div>
         </div>
 
         {/* Body Split: Grid + Inspector */}
         <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12">
           {/* Asset Grid */}
-          <div className="lg:col-span-8 overflow-y-auto p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 content-start">
+          <div
+            className={`${
+              mobilePane === 'assets' ? 'grid' : 'hidden lg:grid'
+            } lg:col-span-8 overflow-y-auto p-3 sm:p-4 grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 content-start`}
+          >
             {filteredItems.length === 0 ? (
               <div className="col-span-full py-16 text-center text-sm text-slate-500 dark:text-slate-400">
                 No media assets match this filter. Upload or paste an image above.
@@ -350,7 +382,7 @@ export const BlogMediaDrawer: React.FC<BlogMediaDrawerProps> = ({
                     key={item.id}
                     type="button"
                     onClick={() => toggleSelect(item)}
-                    className={`group relative rounded-xl overflow-hidden border text-left transition-all ${
+                    className={`group relative rounded-xl overflow-hidden border text-left transition-all cursor-pointer ${
                       isSelected
                         ? 'border-blue-600 ring-2 ring-blue-500/30'
                         : isInspected
@@ -381,7 +413,7 @@ export const BlogMediaDrawer: React.FC<BlogMediaDrawerProps> = ({
                       <p className="text-[11px] font-medium text-slate-900 dark:text-white truncate">
                         {item.original_name}
                       </p>
-                      <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400 flex items-center justify-between">
+                      <p className="text-[10px] font-mono tabular-nums text-slate-500 dark:text-slate-400 flex items-center justify-between">
                         <span>{item.folder || 'general'}</span>
                         {usedCount > 0 && <span>{usedCount} post{usedCount > 1 ? 's' : ''}</span>}
                       </p>
@@ -393,7 +425,11 @@ export const BlogMediaDrawer: React.FC<BlogMediaDrawerProps> = ({
           </div>
 
           {/* Inspector Panel */}
-          <div className="lg:col-span-4 border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-white/10 overflow-y-auto p-4 bg-slate-50/70 dark:bg-white/[0.02] space-y-4">
+          <div
+            className={`${
+              mobilePane === 'inspector' ? 'block' : 'hidden lg:block'
+            } lg:col-span-4 border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-white/10 overflow-y-auto p-4 bg-slate-50/70 dark:bg-white/[0.02] space-y-4`}
+          >
             {!inspectedItem ? (
               <div className="h-full flex flex-col items-center justify-center text-center text-xs text-slate-500 dark:text-slate-400 py-10">
                 <Crosshair size={24} className="mb-2 opacity-60" />
@@ -409,7 +445,7 @@ export const BlogMediaDrawer: React.FC<BlogMediaDrawerProps> = ({
                     <select
                       value={aspectPreview}
                       onChange={(e) => setAspectPreview(e.target.value as any)}
-                      className="text-[11px] px-2 py-1 rounded border border-slate-200 dark:border-white/10 bg-white dark:bg-[#16161a]"
+                      className="min-h-[34px] text-[11px] px-2 py-1 rounded border border-slate-200 dark:border-white/10 bg-white dark:bg-[#16161a]"
                     >
                       <option value="16/9">16:9 Crop</option>
                       <option value="4/3">4:3 Crop</option>
@@ -448,10 +484,10 @@ export const BlogMediaDrawer: React.FC<BlogMediaDrawerProps> = ({
                       />
                     </div>
                   )}
-                  <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                  <p className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
                     Focal: {inspectedItem.focal_point || '50% 50%'}
                     {inspectedItem.width && inspectedItem.height
-                      ? ` • ${inspectedItem.width}×${inspectedItem.height}px`
+                      ? ` · ${inspectedItem.width}×${inspectedItem.height}px`
                       : ''}
                   </p>
                 </div>
@@ -464,7 +500,7 @@ export const BlogMediaDrawer: React.FC<BlogMediaDrawerProps> = ({
                     <select
                       value={inspectedItem.folder || 'general'}
                       onChange={(e) => setInspectedItem({ ...inspectedItem, folder: e.target.value })}
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#16161a]"
+                      className="w-full min-h-[38px] px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#16161a]"
                     >
                       {FOLDERS.filter((f) => f !== 'all').map((f) => (
                         <option key={f} value={f}>
@@ -481,7 +517,7 @@ export const BlogMediaDrawer: React.FC<BlogMediaDrawerProps> = ({
                       type="text"
                       value={inspectedItem.alt_text || ''}
                       onChange={(e) => setInspectedItem({ ...inspectedItem, alt_text: e.target.value })}
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#16161a]"
+                      className="w-full min-h-[38px] px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#16161a]"
                     />
                   </div>
                   <div>
@@ -492,7 +528,7 @@ export const BlogMediaDrawer: React.FC<BlogMediaDrawerProps> = ({
                       type="text"
                       value={inspectedItem.caption || ''}
                       onChange={(e) => setInspectedItem({ ...inspectedItem, caption: e.target.value })}
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#16161a]"
+                      className="w-full min-h-[38px] px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#16161a]"
                     />
                   </div>
                   <div>
@@ -503,7 +539,7 @@ export const BlogMediaDrawer: React.FC<BlogMediaDrawerProps> = ({
                       type="text"
                       value={inspectedItem.credit || ''}
                       onChange={(e) => setInspectedItem({ ...inspectedItem, credit: e.target.value })}
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#16161a]"
+                      className="w-full min-h-[38px] px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#16161a]"
                     />
                   </div>
                 </div>
@@ -531,7 +567,7 @@ export const BlogMediaDrawer: React.FC<BlogMediaDrawerProps> = ({
                   <button
                     type="button"
                     onClick={() => void saveBlogMediaItem(inspectedItem)}
-                    className="flex-1 px-3 py-2 rounded-lg border border-slate-300 dark:border-white/15 bg-white dark:bg-[#16161a] text-xs font-semibold hover:bg-slate-100 dark:hover:bg-white/10"
+                    className="flex-1 min-h-[40px] px-3 py-2 rounded-lg border border-slate-300 dark:border-white/15 bg-white dark:bg-[#16161a] text-xs font-semibold hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
                   >
                     Save Metadata
                   </button>
@@ -542,7 +578,7 @@ export const BlogMediaDrawer: React.FC<BlogMediaDrawerProps> = ({
                       setCopiedId(inspectedItem.id);
                       setTimeout(() => setCopiedId(null), 1500);
                     }}
-                    className="p-2 rounded-lg border border-slate-300 dark:border-white/15 bg-white dark:bg-[#16161a] text-slate-600 dark:text-slate-300"
+                    className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg border border-slate-300 dark:border-white/15 bg-white dark:bg-[#16161a] text-slate-600 dark:text-slate-300 cursor-pointer"
                     title="Copy Asset URL"
                   >
                     {copiedId === inspectedItem.id ? <Check size={14} className="text-emerald-500" /> : <Copy size={14} />}
@@ -554,7 +590,7 @@ export const BlogMediaDrawer: React.FC<BlogMediaDrawerProps> = ({
                       setInspectedItem(null);
                       setSelectedIds((prev) => prev.filter((id) => id !== inspectedItem.id));
                     }}
-                    className="p-2 rounded-lg border border-rose-200 dark:border-rose-500/20 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10"
+                    className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg border border-rose-200 dark:border-rose-500/20 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10 cursor-pointer"
                     title="Delete Asset"
                   >
                     <Trash2 size={14} />
@@ -566,15 +602,26 @@ export const BlogMediaDrawer: React.FC<BlogMediaDrawerProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3.5 border-t border-slate-200 dark:border-white/10 flex items-center justify-between bg-white dark:bg-[#111113]">
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            {selectedIds.length} asset{selectedIds.length === 1 ? '' : 's'} selected
-          </p>
+        <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-[#111113] shrink-0">
+          <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+            <span>
+              {selectedIds.length} asset{selectedIds.length === 1 ? '' : 's'} selected
+            </span>
+            {inspectedItem && mobilePane === 'assets' && (
+              <button
+                type="button"
+                onClick={() => setMobilePane('inspector')}
+                className="lg:hidden text-blue-600 dark:text-sky-400 font-semibold underline cursor-pointer"
+              >
+                Edit details
+              </button>
+            )}
+          </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-lg border border-slate-200 dark:border-white/10 text-xs font-semibold text-slate-700 dark:text-slate-300"
+              className="min-h-[40px] px-4 py-2 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer"
             >
               Cancel
             </button>
@@ -582,9 +629,9 @@ export const BlogMediaDrawer: React.FC<BlogMediaDrawerProps> = ({
               type="button"
               disabled={selectedIds.length === 0 && !inspectedItem}
               onClick={handleConfirmSelection}
-              className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white text-xs font-semibold"
+              className="min-h-[40px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white text-xs font-semibold cursor-pointer"
             >
-              {multiple ? 'Insert Selected Assets' : 'Insert Asset'}
+              {multiple ? 'Insert Selected' : 'Insert Asset'}
             </button>
           </div>
         </div>

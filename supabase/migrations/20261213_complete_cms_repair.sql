@@ -404,6 +404,7 @@ ALTER TABLE public.blog_posts ADD COLUMN IF NOT EXISTS sort_order INT NOT NULL D
 ALTER TABLE public.blog_posts ADD COLUMN IF NOT EXISTS seo_title TEXT;
 ALTER TABLE public.blog_posts ADD COLUMN IF NOT EXISTS seo_description TEXT;
 ALTER TABLE public.blog_posts ADD COLUMN IF NOT EXISTS og_image_url TEXT;
+ALTER TABLE public.blog_posts ADD COLUMN IF NOT EXISTS display_options JSONB NOT NULL DEFAULT '{}'::jsonb;
 ALTER TABLE public.blog_posts ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
 ALTER TABLE public.blog_posts ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
 
