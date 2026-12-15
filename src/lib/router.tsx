@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 
 interface RouterContextType {
   path: string;
@@ -68,7 +68,7 @@ export const RouterProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  const navigate = (to: string) => {
+  const navigate = useCallback((to: string) => {
     const targetUrl = to || '/';
     const normalizedTo = normalizePath(targetUrl);
     const qIdx = targetUrl.indexOf('?');
@@ -82,7 +82,8 @@ export const RouterProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const currentFull = `${window.location.pathname}${window.location.search}${window.location.hash}`;
       const normalizedTargetFull =
         targetUrl.startsWith('/') ? targetUrl : `/${targetUrl}`;
-      if (normalizedTargetFull === currentFull && normalizedTo === path && nextSearch === search) return;
+      const currentNorm = normalizePath(window.location.pathname);
+      if (normalizedTargetFull === currentFull && normalizedTo === currentNorm) return;
       const hashChanged = targetUrl.includes('#');
       window.history.pushState({}, '', normalizedTargetFull);
       setPath(normalizedTo);
@@ -93,11 +94,10 @@ export const RouterProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
     } else {
-      if (normalizedTo === path && nextSearch === search) return;
       setPath(normalizedTo);
       setSearch(nextSearch);
     }
-  };
+  }, []);
 
   // Helper to extract route parameters
   const getParams = (): Record<string, string> => {

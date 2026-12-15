@@ -61,6 +61,8 @@ interface DataContextType {
   isCloudConnected: boolean;
   lastSyncError: string | null;
   clearSyncError: () => void;
+  authError: string | null;
+  clearAuthError: () => void;
   user: AuthUser | null;
   isAdmin: boolean;
   login: (email: string, pass: string) => Promise<{ success: boolean; error?: string }>;
@@ -337,13 +339,33 @@ function readSafeObject<T>(key: string, fallback: T): T {
   }
 }
 
+let inFlightRefreshPromise: Promise<string | null> | null = null;
+
+async function refreshAccessTokenSingleFlight(
+  client: NonNullable<ReturnType<typeof getSupabaseClient>>
+): Promise<string | null> {
+  if (inFlightRefreshPromise) return inFlightRefreshPromise;
+  inFlightRefreshPromise = (async () => {
+    try {
+      const { data } = await client.auth.refreshSession();
+      if (data?.session?.access_token) return data.session.access_token;
+      const { data: fallbackData } = await client.auth.getSession();
+      return fallbackData?.session?.access_token || null;
+    } catch {
+      return null;
+    } finally {
+      inFlightRefreshPromise = null;
+    }
+  })();
+  return inFlightRefreshPromise;
+}
+
 async function getAuthToken(forceRefresh = false): Promise<string | null> {
   try {
     const client = getSupabaseClient();
     if (!client) return null;
     if (forceRefresh) {
-      const { data } = await client.auth.refreshSession();
-      if (data?.session?.access_token) return data.session.access_token;
+      return await refreshAccessTokenSingleFlight(client);
     }
     const { data: { session } } = await client.auth.getSession();
     return session?.access_token || null;
@@ -360,9 +382,10 @@ async function ensureDirectSupabaseSession(
     let { data: { session } } = await client.auth.getSession();
     const nowSec = Math.floor(Date.now() / 1000);
     if (!session || (typeof session.expires_at === 'number' && session.expires_at <= nowSec + 30)) {
-      const refreshed = await client.auth.refreshSession();
-      if (refreshed.data?.session) {
-        session = refreshed.data.session;
+      await refreshAccessTokenSingleFlight(client);
+      const latest = await client.auth.getSession();
+      if (latest.data?.session) {
+        session = latest.data.session;
       }
     }
     if (!session?.access_token || !session.user) {
@@ -489,8 +512,8 @@ async function apiPost(endpoint: string, body: any): Promise<any> {
   return await res.json();
 }
 
-async function apiFetch(endpoint: string, init?: RequestInit): Promise<any> {
-  let token = await getAuthToken(false);
+async function apiFetch(endpoint: string, init?: RequestInit, explicitToken?: string | null): Promise<any> {
+  let token = explicitToken || (await getAuthToken(false));
   const doFetch = async (bearer: string | null) => {
     const headers: Record<string, string> = {
       ...((init?.headers as Record<string, string>) || {}),
@@ -505,7 +528,7 @@ async function apiFetch(endpoint: string, init?: RequestInit): Promise<any> {
   };
 
   let res = await doFetch(token);
-  if (res.status === 401) {
+  if (res.status === 401 && !explicitToken) {
     token = await getAuthToken(true);
     if (token) res = await doFetch(token);
   }
@@ -620,7 +643,10 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isAuthChecking, setIsAuthChecking] = useState<boolean>(true);
   const [isCloudConnected, setIsCloudConnected] = useState<boolean>(true);
   const [lastSyncError, setLastSyncError] = useState<string | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
   const isAdminRef = useRef<boolean>(user?.role === 'admin');
+  const isLoggingInRef = useRef<boolean>(false);
+  const authEpochRef = useRef<number>(0);
   const lastFocusSyncRef = useRef<number>(0);
 
   useEffect(() => {
@@ -628,6 +654,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [user]);
 
   const clearSyncError = () => setLastSyncError(null);
+  const clearAuthError = () => setAuthError(null);
 
   // Sync to localStorage as offline cache
   useEffect(() => {
@@ -745,13 +772,13 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (Array.isArray(apiData.blogComments)) setBlogComments(apiData.blogComments);
   };
 
-  const loadAdminBootstrap = async (): Promise<{
+  const loadAdminBootstrap = async (explicitToken?: string | null): Promise<{
     ok: boolean;
     status?: number;
     error?: string;
   }> => {
     try {
-      const adminData = await apiFetch('/api/admin/bootstrap', { cache: 'no-store' });
+      const adminData = await apiFetch('/api/admin/bootstrap', { cache: 'no-store' }, explicitToken);
       applyApiPayload(adminData);
       setIsCloudConnected(true);
       setLastSyncError(null);
@@ -1240,36 +1267,47 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
 
-    // Verify existing session on initial load
+    const startEpoch = authEpochRef.current;
+
+    const clearStoredUser = () => {
+      setUser(null);
+      try {
+        localStorage.removeItem(STORAGE_KEYS.AUTH);
+        localStorage.removeItem('as_admin_auth');
+      } catch {}
+    };
+
+    // Verify existing session on initial load without blocking UI on network bootstrap
     client.auth
       .getSession()
-      .then(async ({ data: { session } }) => {
+      .then(({ data: { session } }) => {
+        if (isLoggingInRef.current || authEpochRef.current !== startEpoch) {
+          return;
+        }
         if (session?.user) {
           const authUser: AuthUser = {
             id: session.user.id,
             email: session.user.email || '',
             role: 'admin',
           };
-          const boot = await loadAdminBootstrap();
-          if (!boot.ok && boot.status === 403) {
-            await client.auth.signOut().catch(() => {});
-            setUser(null);
-            try {
-              localStorage.removeItem(STORAGE_KEYS.AUTH);
-              localStorage.removeItem('as_admin_auth');
-            } catch {}
-            return;
-          }
           setUser(authUser);
+          setAuthError(null);
           try {
             localStorage.setItem(STORAGE_KEYS.AUTH, JSON.stringify(authUser));
           } catch {}
+          loadAdminBootstrap(session.access_token)
+            .then((boot) => {
+              if (!boot.ok && boot.status === 403 && !isLoggingInRef.current) {
+                client.auth.signOut().catch(() => {});
+                clearStoredUser();
+                setAuthError(
+                  `Access denied for "${session.user.email || 'this account'}": administrative permissions required.`
+                );
+              }
+            })
+            .catch(() => {});
         } else {
-          setUser(null);
-          try {
-            localStorage.removeItem(STORAGE_KEYS.AUTH);
-            localStorage.removeItem('as_admin_auth');
-          } catch {}
+          clearStoredUser();
         }
       })
       .finally(() => {
@@ -1277,7 +1315,13 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
 
     // Listen to real-time auth events (token refresh, logout, session expiration)
-    const { data: authListener } = client.auth.onAuthStateChange((_event, session) => {
+    const { data: authListener } = client.auth.onAuthStateChange((event, session) => {
+      // While login() is running, let login() complete its admin authorization check first
+      // so AdminLoginPage does not unmount prematurely on unverified accounts.
+      if (isLoggingInRef.current) {
+        return;
+      }
+
       if (session?.user) {
         const authUser: AuthUser = {
           id: session.user.id,
@@ -1285,25 +1329,28 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
           role: 'admin',
         };
         setUser(authUser);
+        setAuthError(null);
+        setIsAuthChecking(false);
         try {
           localStorage.setItem(STORAGE_KEYS.AUTH, JSON.stringify(authUser));
         } catch {}
-        loadAdminBootstrap().then((boot) => {
-          if (!boot.ok && boot.status === 403) {
-            client.auth.signOut().catch(() => {});
-            setUser(null);
-            try {
-              localStorage.removeItem(STORAGE_KEYS.AUTH);
-              localStorage.removeItem('as_admin_auth');
-            } catch {}
-          }
-        }).catch(() => {});
-      } else {
-        setUser(null);
-        try {
-          localStorage.removeItem(STORAGE_KEYS.AUTH);
-          localStorage.removeItem('as_admin_auth');
-        } catch {}
+
+        if (event === 'SIGNED_IN' || event === 'USER_UPDATED') {
+          loadAdminBootstrap(session.access_token)
+            .then((boot) => {
+              if (!boot.ok && boot.status === 403 && !isLoggingInRef.current) {
+                client.auth.signOut().catch(() => {});
+                clearStoredUser();
+                setAuthError(
+                  `Access denied for "${session.user.email || 'this account'}": administrative permissions required.`
+                );
+              }
+            })
+            .catch(() => {});
+        }
+      } else if (event === 'SIGNED_OUT' || (event === 'INITIAL_SESSION' && authEpochRef.current === startEpoch)) {
+        clearStoredUser();
+        setIsAuthChecking(false);
       }
     });
 
@@ -1325,6 +1372,13 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       };
     }
 
+    if (!normalizedEmail.includes('@')) {
+      return {
+        success: false,
+        error: 'Please enter your full admin email address (e.g. anya.24x7@gmail.com).',
+      };
+    }
+
     const client = getSupabaseClient();
     if (!client) {
       return {
@@ -1333,6 +1387,10 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       };
     }
 
+    isLoggingInRef.current = true;
+    authEpochRef.current += 1;
+    setAuthError(null);
+
     try {
       const { data, error } = await client.auth.signInWithPassword({
         email: normalizedEmail,
@@ -1340,20 +1398,28 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
 
       if (error || !data?.user || !data?.session) {
+        const msg = error?.message || 'Invalid email or password. Please verify your credentials.';
         return {
           success: false,
-          error: 'Invalid email or password. Please verify your credentials.',
+          error: /invalid login credentials/i.test(msg)
+            ? 'Invalid email or password. Please verify your credentials.'
+            : msg,
         };
       }
 
-      const boot = await loadAdminBootstrap();
+      const boot = await loadAdminBootstrap(data.session.access_token);
       if (!boot.ok && boot.status === 403) {
         await client.auth.signOut().catch(() => {});
-        localStorage.removeItem(STORAGE_KEYS.AUTH);
+        try {
+          localStorage.removeItem(STORAGE_KEYS.AUTH);
+          localStorage.removeItem('as_admin_auth');
+        } catch {}
         setUser(null);
+        const deniedMsg = `Access denied for "${data.user.email || normalizedEmail}": this account does not have administrative permissions.`;
+        setAuthError(deniedMsg);
         return {
           success: false,
-          error: 'Access denied: this account does not have administrative permissions.',
+          error: deniedMsg,
         };
       }
 
@@ -1362,26 +1428,36 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         email: data.user.email || normalizedEmail,
         role: 'admin',
       };
-      localStorage.setItem(STORAGE_KEYS.AUTH, JSON.stringify(authUser));
+      try {
+        localStorage.setItem(STORAGE_KEYS.AUTH, JSON.stringify(authUser));
+      } catch {}
+      setIsAuthChecking(false);
+      setAuthError(null);
       setUser(authUser);
       return { success: true };
-    } catch {
+    } catch (err: any) {
       return {
         success: false,
-        error: 'Invalid email or password. Please verify your credentials.',
+        error: err?.message || 'Invalid email or password. Please verify your credentials.',
       };
+    } finally {
+      isLoggingInRef.current = false;
     }
   };
 
   const logout = async () => {
+    authEpochRef.current += 1;
     const client = getSupabaseClient();
     if (client) {
       try {
         await client.auth.signOut();
       } catch {}
     }
-    localStorage.removeItem(STORAGE_KEYS.AUTH);
-    localStorage.removeItem('as_admin_auth');
+    try {
+      localStorage.removeItem(STORAGE_KEYS.AUTH);
+      localStorage.removeItem('as_admin_auth');
+    } catch {}
+    setAuthError(null);
     setUser(null);
   };
 
@@ -4075,6 +4151,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isCloudConnected,
         lastSyncError,
         clearSyncError,
+        authError,
+        clearAuthError,
         user,
         isAdmin: user?.role === 'admin',
         login,

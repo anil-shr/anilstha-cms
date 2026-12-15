@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 
 export const AdminLoginPage: React.FC = () => {
-  const { login, isAdmin, isCloudConnected } = useData();
+  const { login, isAdmin, isAuthChecking, isCloudConnected, authError, clearAuthError } = useData();
   const { theme, toggleTheme } = useTheme();
   const { navigate } = useRouter();
 
@@ -31,14 +31,15 @@ export const AdminLoginPage: React.FC = () => {
       description: 'Secure administrative entry point.',
       noindex: true,
     });
-    if (isAdmin) {
+    if (!isAuthChecking && isAdmin) {
       navigate('/admin/dashboard');
     }
-  }, [isAdmin, navigate]);
+  }, [isAuthChecking, isAdmin, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    clearAuthError();
     setLoading(true);
 
     try {
@@ -54,6 +55,19 @@ export const AdminLoginPage: React.FC = () => {
       setLoading(false);
     }
   };
+
+  const displayedError = errorMsg || authError;
+
+  if (isAuthChecking && isAdmin) {
+    return (
+      <div className="min-h-screen bg-[#f8fafc] dark:bg-[#121212] flex items-center justify-center p-6 text-slate-900 dark:text-slate-100">
+        <div className="flex items-center gap-2.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
+          <ShieldCheck className="w-4 h-4 animate-pulse text-blue-600" />
+          <span>Restoring admin session...</span>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#f8fafc] dark:bg-[#121212] flex flex-col items-center justify-center p-4 sm:p-6 text-slate-900 dark:text-slate-100 relative transition-colors duration-200">
@@ -89,28 +103,28 @@ export const AdminLoginPage: React.FC = () => {
           </p>
         </div>
 
-        {errorMsg && (
+        {displayedError && (
           <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/40 text-red-700 dark:text-red-300 text-xs flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0 text-red-500" />
-            <span>{errorMsg}</span>
+            <span>{displayedError}</span>
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
             <label htmlFor="admin-email" className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-              Admin Account
+              Admin Email
             </label>
             <div className="relative">
               <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 id="admin-email"
-                type="text"
+                type="email"
                 required
                 autoComplete="username"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="Enter admin email or username"
+                placeholder="Enter your admin email"
                 className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-50 dark:bg-[#121212] text-xs text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 focus:outline-none focus:border-blue-500"
               />
             </div>
