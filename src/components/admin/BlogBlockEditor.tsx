@@ -219,13 +219,17 @@ export const BlogBlockEditor: React.FC<BlogBlockEditorProps> = ({
   const markdownRef = useRef<HTMLTextAreaElement>(null);
 
   const normalizedBlocks = useMemo(() => {
+    if (editorMode === 'markdown') {
+      const parsed = markdownToBlocks(markdown || '');
+      return parsed.length > 0 ? parsed : [createDefaultBlock('paragraph')];
+    }
     if (Array.isArray(blocks) && blocks.length > 0) return blocks;
     const parsed = markdownToBlocks(markdown || '');
     return parsed.length > 0 ? parsed : [createDefaultBlock('paragraph')];
-  }, [blocks, markdown]);
+  }, [blocks, markdown, editorMode]);
 
   const metrics = useMemo(
-    () => calculateBlogMetrics(markdown, editorMode === 'visual' ? normalizedBlocks : undefined),
+    () => calculateBlogMetrics(markdown, editorMode === 'visual' ? normalizedBlocks : undefined, editorMode),
     [markdown, normalizedBlocks, editorMode]
   );
 
@@ -242,7 +246,12 @@ export const BlogBlockEditor: React.FC<BlogBlockEditorProps> = ({
 
   const commitMarkdown = (nextMarkdown: string, recordHistory = false) => {
     if (recordHistory) pushUndoSnapshot();
-    onChange({ blocks, markdown: nextMarkdown, editorMode });
+    const parsed = markdownToBlocks(nextMarkdown);
+    onChange({
+      blocks: parsed.length > 0 ? parsed : [createDefaultBlock('paragraph')],
+      markdown: nextMarkdown,
+      editorMode,
+    });
   };
 
   const switchMode = (targetMode: 'visual' | 'markdown') => {
@@ -611,6 +620,7 @@ export const BlogBlockEditor: React.FC<BlogBlockEditorProps> = ({
             <MarkdownArticleRenderer
               content={editorMode === 'markdown' ? markdown : blocksToMarkdown(normalizedBlocks)}
               blocks={editorMode === 'visual' ? normalizedBlocks : undefined}
+              editorMode={editorMode}
             />
           </div>
         ) : editorMode === 'markdown' ? (

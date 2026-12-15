@@ -367,7 +367,8 @@ export const BlogManagerPage: React.FC = () => {
   }) => {
     const metrics = calculateBlogMetrics(
       next.markdown,
-      next.editorMode === 'visual' ? next.blocks : undefined
+      next.editorMode === 'visual' ? next.blocks : undefined,
+      next.editorMode
     );
     updateForm((prev) => ({
       ...prev,
@@ -414,9 +415,14 @@ export const BlogManagerPage: React.FC = () => {
       const matchedCat = availableCategories.find(
         (c) => c.name.toLowerCase() === (formData.category || '').toLowerCase()
       );
+      const syncedBlocks =
+        formData.editor_mode === 'markdown'
+          ? markdownToBlocks(formData.content || '')
+          : formData.content_blocks;
       const metrics = calculateBlogMetrics(
         formData.content,
-        formData.editor_mode === 'visual' ? formData.content_blocks : undefined
+        formData.editor_mode === 'visual' ? syncedBlocks : undefined,
+        formData.editor_mode
       );
 
       const existingPost = blogPosts.find((p) => p.id === formData.id);
@@ -427,6 +433,7 @@ export const BlogManagerPage: React.FC = () => {
 
       const payload: BlogPost = {
         ...formData,
+        content_blocks: syncedBlocks,
         slug: cleanSlug,
         category_slug: matchedCat?.slug || slugifyBlogText(formData.category, 'general'),
         author_slug: slugifyBlogText(formData.author_slug || formData.author_name || 'anil-shrestha', 'author'),
@@ -603,7 +610,8 @@ export const BlogManagerPage: React.FC = () => {
     const resolvedDisplay = resolveBlogDisplayOptions(formData);
     const computedMetrics = calculateBlogMetrics(
       formData.content,
-      formData.editor_mode === 'visual' ? formData.content_blocks : undefined
+      formData.editor_mode === 'visual' ? formData.content_blocks : undefined,
+      formData.editor_mode
     );
 
     const updateDisplayOption = (key: keyof BlogDisplayOptions, value: boolean) => {

@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { motion, useScroll, useSpring } from 'motion/react';
 import { useData } from '../../context/DataContext';
 import { Link, useRouter } from '../../lib/router';
 import { SITE_DOMAIN, updateSEO } from '../../lib/seo';
@@ -85,24 +84,18 @@ export const BlogPostDetailPage: React.FC = () => {
     message: string;
   } | null>(null);
 
-  const articleRef = useRef<HTMLElement | null>(null);
   const trackedViewSlugRef = useRef<string>('');
-
-  const { scrollYProgress } = useScroll({
-    target: articleRef,
-    offset: ['start start', 'end end'],
-  });
-  const scaleX = useSpring(scrollYProgress, {
-    stiffness: 180,
-    damping: 30,
-    restDelta: 0.001,
-  });
 
   const slug = (params.slug || '').trim().toLowerCase();
   const isPreviewMode = useMemo(() => {
     const sp = new URLSearchParams(search || '');
     return isAdmin && sp.get('preview') === '1';
   }, [search, isAdmin]);
+
+  useEffect(() => {
+    setMobileTocOpen(false);
+    setActiveHeadingId('');
+  }, [slug]);
 
   const livePosts = useMemo(
     () =>
@@ -144,7 +137,7 @@ export const BlogPostDetailPage: React.FC = () => {
   }, [post, trackBlogPostView]);
 
   const headings = useMemo(
-    () => (post ? extractArticleHeadings(post.content, post.content_blocks) : []),
+    () => (post ? extractArticleHeadings(post.content, post.content_blocks, post.editor_mode) : []),
     [post]
   );
 
@@ -369,14 +362,8 @@ export const BlogPostDetailPage: React.FC = () => {
 
   return (
     <article
-      ref={articleRef}
-      className="min-h-screen py-10 sm:py-16 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto text-left text-zinc-950 dark:text-zinc-100"
+      className="min-h-screen py-10 sm:py-16 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto text-left text-zinc-950 dark:text-zinc-100 min-w-0"
     >
-      {/* Top Reading Progress Indicator */}
-      <motion.div
-        style={{ scaleX }}
-        className="fixed top-0 left-0 right-0 h-[3px] bg-gradient-to-r from-blue-600 via-sky-500 to-cyan-400 origin-left z-50 pointer-events-none"
-      />
 
       {/* Admin Draft/Scheduled Preview Banner */}
       {isPreviewMode && !isBlogPostPubliclyLive(post) && (
@@ -604,8 +591,12 @@ export const BlogPostDetailPage: React.FC = () => {
 
         {/* Article Body Column */}
         <div className={showTocBlock ? 'lg:col-span-8 min-w-0 space-y-8' : 'lg:col-span-10 lg:col-start-2 min-w-0 space-y-8'}>
-          <div className="bg-white dark:bg-[#18181b] border border-zinc-200/90 dark:border-white/10 rounded-2xl p-5 sm:p-8 lg:p-10 shadow-xs">
-            <MarkdownArticleRenderer content={post.content} blocks={post.content_blocks} />
+          <div className="bg-white dark:bg-[#18181b] border border-zinc-200/90 dark:border-white/10 rounded-2xl p-5 sm:p-8 lg:p-10 shadow-xs min-w-0">
+            <MarkdownArticleRenderer
+              content={post.content}
+              blocks={post.content_blocks}
+              editorMode={post.editor_mode}
+            />
 
             {/* Clickable Tags + Social Share Row */}
             {((displayOpts.show_tags && post.tags && post.tags.length > 0) || displayOpts.show_share) && (

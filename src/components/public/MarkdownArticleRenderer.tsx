@@ -33,8 +33,46 @@ export function slugifyHeading(text: string): string {
 
 export { sanitizeSafeArticleUrl };
 
-export function extractArticleHeadings(markdown: string, blocks?: BlogBlock[]): TocHeading[] {
-  const sourceBlocks = Array.isArray(blocks) && blocks.length > 0 ? blocks : markdownToBlocks(markdown || '');
+function hasMeaningfulBlocks(blocks?: BlogBlock[]): boolean {
+  if (!Array.isArray(blocks) || blocks.length === 0) return false;
+  return blocks.some((b) => {
+    if (b.type === 'divider') return true;
+    if (b.type === 'image') return Boolean((b.url || '').trim());
+    if (b.type === 'gallery') return Array.isArray(b.images) && b.images.length > 0;
+    if (b.type === 'comparison') return Boolean(b.beforeUrl && b.afterUrl);
+    if (b.type === 'video') return Boolean((b.videoUrl || b.url || '').trim());
+    if (b.type === 'table') return Array.isArray(b.headers) && b.headers.length > 0;
+    if (b.type === 'list') return Array.isArray(b.items) && b.items.length > 0;
+    if (b.type === 'accordion' || b.type === 'tabs') {
+      return Array.isArray(b.sections) && b.sections.length > 0;
+    }
+    if (b.type === 'code') return Boolean(b.code);
+    if (b.type === 'cta') return Boolean((b.title || b.text || b.buttonLabel || '').trim());
+    if (b.type === 'file_download') return Boolean((b.url || '').trim());
+    return Boolean((b.text || b.title || '').trim());
+  });
+}
+
+export function resolveArticleBlocks(
+  markdown: string,
+  blocks?: BlogBlock[],
+  editorMode?: 'visual' | 'markdown'
+): BlogBlock[] {
+  if (editorMode === 'markdown' && (markdown || '').trim()) {
+    return markdownToBlocks(markdown || '');
+  }
+  if (hasMeaningfulBlocks(blocks)) {
+    return blocks!;
+  }
+  return markdownToBlocks(markdown || '');
+}
+
+export function extractArticleHeadings(
+  markdown: string,
+  blocks?: BlogBlock[],
+  editorMode?: 'visual' | 'markdown'
+): TocHeading[] {
+  const sourceBlocks = resolveArticleBlocks(markdown, blocks, editorMode);
   const headings: TocHeading[] = [];
   const seen = new Map<string, number>();
 
@@ -54,10 +92,17 @@ export function extractArticleHeadings(markdown: string, blocks?: BlogBlock[]): 
   return headings;
 }
 
-export function renderInlineNodes(text: string, keyPrefix: string): React.ReactNode[] {
+export function renderInlineNodes(
+  text: string,
+  keyPrefix: string,
+  depth = 0
+): React.ReactNode[] {
+  if (!text) return [];
+  if (depth > 4) return [text];
+
   const nodes: React.ReactNode[] = [];
   const tokenRegex =
-    /(\*\*[^*]+\*\*|\*[^*]+\*|~~[^~]+~~|<u>[^<]+<\/u>|`[^`]+`|\[\^[^\]]+\]|\[[^\]]+\]\([^)]+\))/g;
+    /(`[^`]+`|!\[[^\]]*\]\([^)]+\)|\[[^\]]+\]\([^)]+\)|\[\^[^\]]+\]|<u>[\s\S]+?<\/u>|\*\*\*[^\n]+?\*\*\*|\*\*[^\n]+?\*\*|~~[^\n]+?~~|(?<!\S)\*(?!\s)[^\n*]+?(?<!\s)\*(?!\*))/gi;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
   let tokenIdx = 0;
@@ -69,39 +114,32 @@ export function renderInlineNodes(text: string, keyPrefix: string): React.ReactN
     const token = match[0];
     const k = `${keyPrefix}-${tokenIdx++}`;
 
-    if (token.startsWith('**') && token.endsWith('**')) {
-      nodes.push(
-        <strong key={k} className="font-semibold text-slate-950 dark:text-white">
-          {token.slice(2, -2)}
-        </strong>
-      );
-    } else if (token.startsWith('*') && token.endsWith('*')) {
-      nodes.push(
-        <em key={k} className="italic">
-          {token.slice(1, -1)}
-        </em>
-      );
-    } else if (token.startsWith('~~') && token.endsWith('~~')) {
-      nodes.push(
-        <del key={k} className="line-through text-slate-400 dark:text-slate-500">
-          {token.slice(2, -2)}
-        </del>
-      );
-    } else if (token.toLowerCase().startsWith('<u>') && token.toLowerCase().endsWith('</u>')) {
-      nodes.push(
-        <span key={k} className="underline underline-offset-4 decoration-slate-400 dark:decoration-slate-500">
-          {token.slice(3, -4)}
-        </span>
-      );
-    } else if (token.startsWith('`') && token.endsWith('`')) {
+    if (token.startsWith('`') && token.endsWith('`')) {
       nodes.push(
         <code
           key={k}
-          className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-white/10 text-blue-700 dark:text-sky-300 font-mono text-[0.875em]"
+          className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-white/10 text-blue-700 dark:text-sky-300 font-mono text-[0.875em] break-words"
         >
           {token.slice(1, -1)}
         </code>
       );
+    } else if (token.startsWith('![')) {
+      const imgMatch = token.match(/^!\[([^\]]*)\]\((?:<([^>]+)>|([^\s)]+))(?:\s+"([^"]*)")?\)$/);
+      const safeSrc = imgMatch ? sanitizeSafeArticleUrl(imgMatch[2] || imgMatch[3]) : null;
+      if (safeSrc) {
+        nodes.push(
+          <img
+            key={k}
+            src={safeSrc}
+            alt={imgMatch?.[1] || imgMatch?.[4] || 'Inline visual'}
+            loading="lazy"
+            referrerPolicy="no-referrer"
+            className="inline-block max-h-96 rounded-xl border border-slate-200 dark:border-white/10 my-2"
+          />
+        );
+      } else {
+        nodes.push(token);
+      }
     } else if (token.startsWith('[^') && token.endsWith(']')) {
       const fnId = token.slice(2, -1);
       nodes.push(
@@ -115,28 +153,61 @@ export function renderInlineNodes(text: string, keyPrefix: string): React.ReactN
         </a>
       );
     } else if (token.startsWith('[')) {
-      const linkMatch = token.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
+      const linkMatch = token.match(/^\[([^\]]+)\]\((?:<([^>]+)>|([^\s)]+))(?:\s+"([^"]*)")?\)$/);
       if (linkMatch) {
-        const safeHref = sanitizeSafeArticleUrl(linkMatch[2]);
+        const safeHref = sanitizeSafeArticleUrl(linkMatch[2] || linkMatch[3]);
         if (safeHref) {
           const isExternal = safeHref.startsWith('http');
           nodes.push(
             <a
               key={k}
               href={safeHref}
+              title={linkMatch[4] || undefined}
               target={isExternal ? '_blank' : undefined}
               rel={isExternal ? 'noopener noreferrer' : undefined}
-              className="text-blue-600 dark:text-sky-400 underline underline-offset-4 decoration-blue-500/40 hover:decoration-blue-500 font-medium"
+              className="text-blue-600 dark:text-sky-400 underline underline-offset-4 decoration-blue-500/40 hover:decoration-blue-500 font-medium break-words"
             >
-              {linkMatch[1]}
+              {renderInlineNodes(linkMatch[1], k, depth + 1)}
             </a>
           );
         } else {
-          nodes.push(linkMatch[1]);
+          nodes.push(...renderInlineNodes(linkMatch[1], k, depth + 1));
         }
       } else {
         nodes.push(token);
       }
+    } else if (token.toLowerCase().startsWith('<u>') && token.toLowerCase().endsWith('</u>')) {
+      nodes.push(
+        <span key={k} className="underline underline-offset-4 decoration-slate-400 dark:decoration-slate-500">
+          {renderInlineNodes(token.slice(3, -4), k, depth + 1)}
+        </span>
+      );
+    } else if (token.startsWith('***') && token.endsWith('***') && token.length > 6) {
+      nodes.push(
+        <strong key={k} className="font-semibold italic text-slate-950 dark:text-white">
+          {renderInlineNodes(token.slice(3, -3), k, depth + 1)}
+        </strong>
+      );
+    } else if (token.startsWith('**') && token.endsWith('**') && token.length > 4) {
+      nodes.push(
+        <strong key={k} className="font-semibold text-slate-950 dark:text-white">
+          {renderInlineNodes(token.slice(2, -2), k, depth + 1)}
+        </strong>
+      );
+    } else if (token.startsWith('*') && token.endsWith('*') && token.length > 2) {
+      nodes.push(
+        <em key={k} className="italic">
+          {renderInlineNodes(token.slice(1, -1), k, depth + 1)}
+        </em>
+      );
+    } else if (token.startsWith('~~') && token.endsWith('~~') && token.length > 4) {
+      nodes.push(
+        <del key={k} className="line-through text-slate-400 dark:text-slate-500">
+          {renderInlineNodes(token.slice(2, -2), k, depth + 1)}
+        </del>
+      );
+    } else {
+      nodes.push(token);
     }
 
     lastIndex = tokenRegex.lastIndex;
@@ -162,16 +233,17 @@ const aspectClass = (ratio?: BlogBlock['aspectRatio']) => {
 export const MarkdownArticleRenderer: React.FC<{
   content?: string;
   blocks?: BlogBlock[];
-}> = ({ content = '', blocks }) => {
+  editorMode?: 'visual' | 'markdown';
+}> = ({ content = '', blocks, editorMode }) => {
   const [lightboxState, setLightboxState] = useState<{
     items: LightboxImageItem[];
     index: number;
   } | null>(null);
 
-  const resolvedBlocks = useMemo(() => {
-    if (Array.isArray(blocks) && blocks.length > 0) return blocks;
-    return markdownToBlocks(content || '');
-  }, [blocks, content]);
+  const resolvedBlocks = useMemo(
+    () => resolveArticleBlocks(content, blocks, editorMode),
+    [blocks, content, editorMode]
+  );
 
   const headingSeen = new Map<string, number>();
   const footnotes: BlogBlock[] = [];
@@ -214,7 +286,7 @@ export const MarkdownArticleRenderer: React.FC<{
             blk.align
           )}`}
         >
-          <a href={`#${id}`} className="inline-flex items-center gap-2 hover:text-blue-600 dark:hover:text-sky-400 transition-colors">
+          <a href={`#${id}`} className="inline-flex items-baseline gap-2 hover:text-blue-600 dark:hover:text-sky-400 transition-colors">
             <span>{renderInlineNodes(rawText, k)}</span>
             <Link2 size={14} className="opacity-0 group-hover:opacity-60 transition-opacity shrink-0" />
           </a>
@@ -512,7 +584,7 @@ export const MarkdownArticleRenderer: React.FC<{
   });
 
   return (
-    <div className="space-y-1">
+    <div className="space-y-1 min-w-0 break-words">
       {rendered}
 
       {footnotes.length > 0 && (

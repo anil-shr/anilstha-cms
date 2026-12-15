@@ -33,6 +33,7 @@ import {
   DEFAULT_BLOG_CATEGORIES,
   calculateBlogMetrics,
   isBlogPostPubliclyLive,
+  markdownToBlocks,
   sanitizeSvgMarkup,
   slugifyBlogText,
 } from '../lib/blogContent';
@@ -2317,7 +2318,11 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const prevBlogPosts = [...blogPosts];
     const existing = blogPosts.find((b) => b.id === post.id);
     const isNew = !existing;
-    const metrics = calculateBlogMetrics(post.content || '', post.content_blocks);
+    const syncedBlocks =
+      post.editor_mode === 'markdown'
+        ? markdownToBlocks(post.content || '')
+        : post.content_blocks;
+    const metrics = calculateBlogMetrics(post.content || '', syncedBlocks, post.editor_mode);
     const derivedStatus = post.status || (post.published === false ? 'draft' : 'published');
     const derivedPublished = derivedStatus === 'published';
     const nextPrevSlugs = Array.from(
@@ -2330,6 +2335,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const updated: BlogPost = {
       ...post,
+      content_blocks: syncedBlocks,
       slug: slugifyBlogText(post.slug || post.title),
       category_slug: slugifyBlogText(post.category_slug || post.category, 'category'),
       author_slug: slugifyBlogText(post.author_slug || post.author_name || 'Anil Shrestha', 'author'),

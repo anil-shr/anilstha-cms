@@ -218,12 +218,18 @@ export function extractPlainTextFromBlocks(blocks?: BlogBlock[]): string {
 
 export function calculateBlogMetrics(
   markdownContent: string,
-  blocks?: BlogBlock[]
+  blocks?: BlogBlock[],
+  editorMode?: 'visual' | 'markdown'
 ): { wordCount: number; charCount: number; readingTime: number } {
-  const source =
-    Array.isArray(blocks) && blocks.length > 0
-      ? extractPlainTextFromBlocks(blocks)
-      : markdownContent || '';
+  const useMarkdownSource =
+    editorMode === 'markdown'
+      ? Boolean((markdownContent || '').trim())
+      : !(Array.isArray(blocks) && blocks.length > 0);
+  const source = useMarkdownSource
+    ? markdownContent || ''
+    : Array.isArray(blocks) && blocks.length > 0
+    ? extractPlainTextFromBlocks(blocks)
+    : markdownContent || '';
   const stripped = source
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/:::[\s\S]*?:::/g, ' ')
@@ -424,6 +430,64 @@ export function blocksToMarkdown(blocks: BlogBlock[]): string {
     .join('\n\n');
 }
 
+const KNOWN_DIRECTIVE_KINDS = new Set([
+  'image',
+  'gallery',
+  'video',
+  'compare',
+  'cta',
+  'accordion',
+  'tabs',
+  'download',
+  'callout',
+  'tip',
+  'note',
+  'warning',
+  'info',
+  'important',
+]);
+
+const STANDALONE_IMG_REGEX = /^!\[([^\]]*)\]\((?:<([^>]+)>|([^\s)]+))(?:\s+"([^"]*)")?\)$/;
+const HEADING_LINE_REGEX = /^(#{1,6})\s+(.+?)(?:\s+<!--\s*align:(left|center|right)\s*-->)?$/;
+const DIVIDER_LINE_REGEX = /^(-{3,}|\*{3,}|_{3,})$/;
+const FOOTNOTE_LINE_REGEX = /^\[\^([^\]]+)\]:\s*(.+)$/;
+const LIST_LINE_REGEX = /^(\s*)([-*+]|\d+\.)\s+/;
+const TABLE_SEP_REGEX = /^\|?[\s:-]+\|[\s|:-]*$/;
+
+function findClosingFence(lines: string[], startIdx: number, matcher: (trimmed: string) => boolean): number {
+  for (let k = startIdx; k < lines.length; k++) {
+    if (matcher(lines[k].trim())) return k;
+  }
+  return -1;
+}
+
+function isBlockStarterAt(lines: string[], idx: number): boolean {
+  const raw = lines[idx];
+  const t = raw.trim();
+  if (!t) return true;
+  if (HEADING_LINE_REGEX.test(t)) return true;
+  if (DIVIDER_LINE_REGEX.test(t)) return true;
+  if (FOOTNOTE_LINE_REGEX.test(t)) return true;
+  if (STANDALONE_IMG_REGEX.test(t)) return true;
+  if (LIST_LINE_REGEX.test(raw)) return true;
+  if (t.startsWith('>')) return true;
+  if (t.startsWith('|') && idx + 1 < lines.length && TABLE_SEP_REGEX.test(lines[idx + 1].trim())) {
+    return true;
+  }
+  if (t.startsWith('```') && findClosingFence(lines, idx + 1, (s) => s.startsWith('```')) !== -1) {
+    return true;
+  }
+  if (t.startsWith(':::')) {
+    const header = t.slice(3).trim();
+    const spaceIdx = header.indexOf(' ');
+    const kind = (spaceIdx >= 0 ? header.slice(0, spaceIdx) : header).toLowerCase();
+    if (KNOWN_DIRECTIVE_KINDS.has(kind) && findClosingFence(lines, idx + 1, (s) => s === ':::') !== -1) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function markdownToBlocks(markdown: string): BlogBlock[] {
   if (!markdown || !markdown.trim()) return [];
   const lines = markdown.replace(/\r\n/g, '\n').split('\n');
@@ -439,156 +503,165 @@ export function markdownToBlocks(markdown: string): BlogBlock[] {
       continue;
     }
 
-    // 1. Custom directive blocks :::type ... :::
+    // 1. Custom directive blocks :::type ... ::: (only consume when properly closed)
     if (trimmed.startsWith(':::')) {
       const header = trimmed.slice(3).trim();
       const spaceIdx = header.indexOf(' ');
       const kind = (spaceIdx >= 0 ? header.slice(0, spaceIdx) : header).toLowerCase();
-      const attrStr = spaceIdx >= 0 ? header.slice(spaceIdx + 1) : '';
-      const attrs = parseDirectiveAttrs(attrStr);
-      const innerLines: string[] = [];
-      i++;
-      while (i < lines.length && lines[i].trim() !== ':::') {
-        innerLines.push(lines[i]);
-        i++;
-      }
-      i++; // skip closing :::
+      const closingIdx = KNOWN_DIRECTIVE_KINDS.has(kind)
+        ? findClosingFence(lines, i + 1, (s) => s === ':::')
+        : -1;
 
-      if (kind === 'image') {
-        blocks.push({
-          id: createBlogBlockId('img'),
-          type: 'image',
-          url: attrs.url || '',
-          alt: attrs.alt || '',
-          caption: attrs.caption || '',
-          credit: attrs.credit || '',
-          width: (attrs.width as any) || 'standard',
-          aspectRatio: (attrs.aspectRatio as any) || 'auto',
-          focalPoint: attrs.focalPoint || '50% 50%',
-          align: (attrs.align as any) || 'left',
-        });
-      } else if (kind === 'gallery') {
-        const images: BlogGalleryImage[] = innerLines
-          .map((l) => l.trim())
-          .filter((l) => l.startsWith('-'))
-          .map((l) => {
-            const p = parseDirectiveAttrs(l.replace(/^-+\s*/, ''));
-            return {
-              url: p.url || '',
-              alt: p.alt || '',
-              caption: p.caption || '',
-              credit: p.credit || '',
-              focalPoint: p.focalPoint || '50% 50%',
-            };
-          })
-          .filter((img) => img.url);
-        blocks.push({
-          id: createBlogBlockId('gal'),
-          type: 'gallery',
-          galleryLayout: attrs.layout === 'masonry' ? 'masonry' : 'grid',
-          columns: attrs.columns === '3' ? 3 : 2,
-          caption: attrs.caption || '',
-          images,
-        });
-      } else if (kind === 'video') {
-        blocks.push({
-          id: createBlogBlockId('vid'),
-          type: 'video',
-          videoUrl: attrs.url || '',
-          caption: attrs.caption || '',
-        });
-      } else if (kind === 'compare') {
-        blocks.push({
-          id: createBlogBlockId('cmp'),
-          type: 'comparison',
-          beforeUrl: attrs.before || '',
-          afterUrl: attrs.after || '',
-          beforeLabel: attrs.beforeLabel || 'Before',
-          afterLabel: attrs.afterLabel || 'After',
-          caption: attrs.caption || '',
-        });
-      } else if (kind === 'cta') {
-        blocks.push({
-          id: createBlogBlockId('cta'),
-          type: 'cta',
-          title: attrs.title || '',
-          buttonLabel: attrs.label || 'Get Started',
-          buttonUrl: attrs.url || '/contact',
-          ctaStyle: attrs.style === 'outline' ? 'outline' : 'primary',
-          text: innerLines.join('\n').trim(),
-        });
-      } else if (kind === 'accordion' || kind === 'tabs') {
-        const sections: { title: string; body: string }[] = [];
-        let curTitle = '';
-        let curBody: string[] = [];
-        for (const l of innerLines) {
-          if (l.trim().startsWith('#### ')) {
-            if (curTitle) sections.push({ title: curTitle, body: curBody.join('\n').trim() });
-            curTitle = l.trim().slice(5).trim();
-            curBody = [];
-          } else {
-            curBody.push(l);
+      if (closingIdx !== -1) {
+        const attrStr = spaceIdx >= 0 ? header.slice(spaceIdx + 1) : '';
+        const attrs = parseDirectiveAttrs(attrStr);
+        const innerLines = lines.slice(i + 1, closingIdx);
+        i = closingIdx + 1;
+
+        if (kind === 'image') {
+          blocks.push({
+            id: createBlogBlockId('img'),
+            type: 'image',
+            url: attrs.url || '',
+            alt: attrs.alt || '',
+            caption: attrs.caption || '',
+            credit: attrs.credit || '',
+            width: (attrs.width as any) || 'standard',
+            aspectRatio: (attrs.aspectRatio as any) || 'auto',
+            focalPoint: attrs.focalPoint || '50% 50%',
+            align: (attrs.align as any) || 'left',
+          });
+        } else if (kind === 'gallery') {
+          const images: BlogGalleryImage[] = innerLines
+            .map((l) => l.trim())
+            .filter((l) => l.startsWith('-'))
+            .map((l) => {
+              const p = parseDirectiveAttrs(l.replace(/^-+\s*/, ''));
+              return {
+                url: p.url || '',
+                alt: p.alt || '',
+                caption: p.caption || '',
+                credit: p.credit || '',
+                focalPoint: p.focalPoint || '50% 50%',
+              };
+            })
+            .filter((img) => img.url);
+          blocks.push({
+            id: createBlogBlockId('gal'),
+            type: 'gallery',
+            galleryLayout: attrs.layout === 'masonry' ? 'masonry' : 'grid',
+            columns: attrs.columns === '3' ? 3 : 2,
+            caption: attrs.caption || '',
+            images,
+          });
+        } else if (kind === 'video') {
+          blocks.push({
+            id: createBlogBlockId('vid'),
+            type: 'video',
+            videoUrl: attrs.url || '',
+            caption: attrs.caption || '',
+          });
+        } else if (kind === 'compare') {
+          blocks.push({
+            id: createBlogBlockId('cmp'),
+            type: 'comparison',
+            beforeUrl: attrs.before || '',
+            afterUrl: attrs.after || '',
+            beforeLabel: attrs.beforeLabel || 'Before',
+            afterLabel: attrs.afterLabel || 'After',
+            caption: attrs.caption || '',
+          });
+        } else if (kind === 'cta') {
+          blocks.push({
+            id: createBlogBlockId('cta'),
+            type: 'cta',
+            title: attrs.title || '',
+            buttonLabel: attrs.label || 'Get Started',
+            buttonUrl: attrs.url || '/contact',
+            ctaStyle: attrs.style === 'outline' ? 'outline' : 'primary',
+            text: innerLines.join('\n').trim(),
+          });
+        } else if (kind === 'accordion' || kind === 'tabs') {
+          const sections: { title: string; body: string }[] = [];
+          let curTitle = '';
+          let curBody: string[] = [];
+          for (const l of innerLines) {
+            if (l.trim().startsWith('#### ')) {
+              if (curTitle) sections.push({ title: curTitle, body: curBody.join('\n').trim() });
+              curTitle = l.trim().slice(5).trim();
+              curBody = [];
+            } else {
+              curBody.push(l);
+            }
           }
+          if (curTitle) sections.push({ title: curTitle, body: curBody.join('\n').trim() });
+          blocks.push({
+            id: createBlogBlockId(kind === 'accordion' ? 'acc' : 'tab'),
+            type: kind === 'accordion' ? 'accordion' : 'tabs',
+            sections: sections.length > 0 ? sections : [{ title: 'Item 1', body: innerLines.join('\n').trim() }],
+          });
+        } else if (kind === 'download') {
+          blocks.push({
+            id: createBlogBlockId('dl'),
+            type: 'file_download',
+            title: attrs.title || 'Download File',
+            url: attrs.url || '',
+            fileSize: attrs.size || '',
+            fileDescription: attrs.description || '',
+          });
+        } else if (
+          kind === 'callout' ||
+          kind === 'tip' ||
+          kind === 'note' ||
+          kind === 'warning' ||
+          kind === 'info' ||
+          kind === 'important'
+        ) {
+          const variant = (kind === 'callout' ? attrs.variant || 'info' : kind) as BlogCalloutVariant;
+          const plainTitle =
+            attrs.title || (attrStr && !attrStr.includes('=') ? attrStr.trim() : '');
+          blocks.push({
+            id: createBlogBlockId('cal'),
+            type: 'callout',
+            variant,
+            title: plainTitle,
+            text: innerLines.join('\n').trim(),
+          });
         }
-        if (curTitle) sections.push({ title: curTitle, body: curBody.join('\n').trim() });
-        blocks.push({
-          id: createBlogBlockId(kind === 'accordion' ? 'acc' : 'tab'),
-          type: kind === 'accordion' ? 'accordion' : 'tabs',
-          sections: sections.length > 0 ? sections : [{ title: 'Item 1', body: innerLines.join('\n').trim() }],
-        });
-      } else if (kind === 'download') {
-        blocks.push({
-          id: createBlogBlockId('dl'),
-          type: 'file_download',
-          title: attrs.title || 'Download File',
-          url: attrs.url || '',
-          fileSize: attrs.size || '',
-          fileDescription: attrs.description || '',
-        });
-      } else if (kind === 'callout') {
-        blocks.push({
-          id: createBlogBlockId('cal'),
-          type: 'callout',
-          variant: (attrs.variant as BlogCalloutVariant) || 'info',
-          title: attrs.title || '',
-          text: innerLines.join('\n').trim(),
-        });
+        continue;
       }
-      continue;
     }
 
-    // 2. Code blocks ```lang
+    // 2. Code blocks ```lang (only consume as fenced block when closed)
     if (trimmed.startsWith('```')) {
-      const meta = trimmed.slice(3).trim();
-      const langMatch = meta.match(/^([^\s]+)/);
-      const language = langMatch ? langMatch[1] : 'text';
-      const attrs = parseDirectiveAttrs(meta);
-      const codeLines: string[] = [];
-      i++;
-      while (i < lines.length && !lines[i].trim().startsWith('```')) {
-        codeLines.push(lines[i]);
-        i++;
+      const closingFenceIdx = findClosingFence(lines, i + 1, (s) => s.startsWith('```'));
+      if (closingFenceIdx !== -1) {
+        const meta = trimmed.slice(3).trim();
+        const langMatch = meta.match(/^([^\s]+)/);
+        const language = langMatch ? langMatch[1] : 'text';
+        const attrs = parseDirectiveAttrs(meta);
+        const codeLines = lines.slice(i + 1, closingFenceIdx);
+        i = closingFenceIdx + 1;
+        blocks.push({
+          id: createBlogBlockId('code'),
+          type: 'code',
+          language,
+          filename: attrs.filename || '',
+          code: codeLines.join('\n'),
+        });
+        continue;
       }
-      i++;
-      blocks.push({
-        id: createBlogBlockId('code'),
-        type: 'code',
-        language,
-        filename: attrs.filename || '',
-        code: codeLines.join('\n'),
-      });
-      continue;
     }
 
     // 3. Divider
-    if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
+    if (DIVIDER_LINE_REGEX.test(trimmed)) {
       blocks.push({ id: createBlogBlockId('div'), type: 'divider' });
       i++;
       continue;
     }
 
     // 4. Footnote [^id]: text
-    const fnMatch = trimmed.match(/^\[\^([^\]]+)\]:\s*(.+)$/);
+    const fnMatch = trimmed.match(FOOTNOTE_LINE_REGEX);
     if (fnMatch) {
       blocks.push({
         id: createBlogBlockId('fn'),
@@ -601,27 +674,29 @@ export function markdownToBlocks(markdown: string): BlogBlock[] {
     }
 
     // 5. Headings H1-H6
-    const hMatch = trimmed.match(/^(#{1,6})\s+(.+?)(?:\s+<!--\s*align:(left|center|right)\s*-->)?$/);
+    const hMatch = trimmed.match(HEADING_LINE_REGEX);
     if (hMatch) {
+      const headingText = hMatch[2].replace(/\s+#+\s*$/, '').trim();
       blocks.push({
         id: createBlogBlockId('hd'),
         type: 'heading',
         level: hMatch[1].length as 1 | 2 | 3 | 4 | 5 | 6,
-        text: hMatch[2].trim(),
+        text: headingText,
         align: (hMatch[3] as any) || 'left',
       });
       i++;
       continue;
     }
 
-    // 6. Standalone Markdown image
-    const imgMatch = trimmed.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
+    // 6. Standalone Markdown image (supports optional caption title)
+    const imgMatch = trimmed.match(STANDALONE_IMG_REGEX);
     if (imgMatch) {
       blocks.push({
         id: createBlogBlockId('img'),
         type: 'image',
         alt: imgMatch[1],
-        url: imgMatch[2],
+        url: imgMatch[2] || imgMatch[3] || '',
+        caption: imgMatch[4] || '',
         width: 'standard',
         aspectRatio: 'auto',
         focalPoint: '50% 50%',
@@ -638,12 +713,14 @@ export function markdownToBlocks(markdown: string): BlogBlock[] {
         i++;
       }
       const firstLine = quoteLines[0] || '';
-      const calloutMatch = firstLine.match(/^\[!(TIP|NOTE|WARNING|INFO|IMPORTANT)\]\s*(.*)$/i);
+      const calloutMatch = firstLine.match(/^\[!(TIP|NOTE|WARNING|CAUTION|INFO|IMPORTANT)\]\s*(.*)$/i);
       if (calloutMatch) {
+        const rawVar = calloutMatch[1].toLowerCase();
+        const normalizedVariant = (rawVar === 'caution' ? 'warning' : rawVar) as BlogCalloutVariant;
         blocks.push({
           id: createBlogBlockId('cal'),
           type: 'callout',
-          variant: calloutMatch[1].toLowerCase() as BlogCalloutVariant,
+          variant: normalizedVariant,
           title: calloutMatch[2]?.trim() || '',
           text: quoteLines.slice(1).join('\n').trim(),
         });
@@ -668,15 +745,15 @@ export function markdownToBlocks(markdown: string): BlogBlock[] {
     if (
       trimmed.startsWith('|') &&
       i + 1 < lines.length &&
-      /^\|?[\s:-]+\|/.test(lines[i + 1].trim())
+      TABLE_SEP_REGEX.test(lines[i + 1].trim())
     ) {
       const parseRow = (rowStr: string) =>
         rowStr
           .trim()
           .replace(/^\|/, '')
           .replace(/\|$/, '')
-          .split('|')
-          .map((c) => c.trim());
+          .split(/(?<!\\)\|/)
+          .map((c) => c.replace(/\\\|/g, '|').trim());
       const headers = parseRow(lines[i]);
       i += 2; // skip header & divider row
       const rows: string[][] = [];
@@ -694,11 +771,11 @@ export function markdownToBlocks(markdown: string): BlogBlock[] {
     }
 
     // 9. Lists (checklist, unordered, ordered)
-    if (/^(\s*)([-*+]|\d+\.)\s+/.test(rawLine)) {
+    if (LIST_LINE_REGEX.test(rawLine)) {
       const isOrdered = /^\s*\d+\.\s+/.test(rawLine);
       const isChecklist = /^\s*[-*+]\s+\[[ xX]\]\s+/.test(rawLine);
       const items: string[] = [];
-      while (i < lines.length && /^(\s*)([-*+]|\d+\.)\s+/.test(lines[i])) {
+      while (i < lines.length && LIST_LINE_REGEX.test(lines[i])) {
         const cur = lines[i];
         const indent = (cur.match(/^(\s*)/)?.[1].length || 0) >= 2 ? '  ' : '';
         const cleaned = cur.trim().replace(/^([-*+]|\d+\.)\s+/, '');
@@ -714,7 +791,7 @@ export function markdownToBlocks(markdown: string): BlogBlock[] {
       continue;
     }
 
-    // 10. Alignment hint + paragraph
+    // 10. Alignment hint + paragraph (never drop non-empty lines)
     let align: 'left' | 'center' | 'right' = 'left';
     const alignHint = trimmed.match(/^<!--\s*align:(left|center|right)\s*-->$/);
     if (alignHint) {
@@ -723,21 +800,11 @@ export function markdownToBlocks(markdown: string): BlogBlock[] {
     }
 
     const paraLines: string[] = [];
-    while (
-      i < lines.length &&
-      lines[i].trim() &&
-      !lines[i].trim().startsWith('#') &&
-      !lines[i].trim().startsWith('```') &&
-      !lines[i].trim().startsWith(':::') &&
-      !lines[i].trim().startsWith('>') &&
-      !lines[i].trim().startsWith('|') &&
-      !/^(-{3,}|\*{3,}|_{3,})$/.test(lines[i].trim()) &&
-      !/^(\s*)([-*+]|\d+\.)\s+/.test(lines[i]) &&
-      !/^!\[([^\]]*)\]\(([^)]+)\)$/.test(lines[i].trim()) &&
-      !/^\[\^([^\]]+)\]:\s*(.+)$/.test(lines[i].trim())
-    ) {
+    while (i < lines.length && lines[i].trim()) {
+      if (paraLines.length > 0 && isBlockStarterAt(lines, i)) break;
       paraLines.push(lines[i]);
       i++;
+      if (i < lines.length && isBlockStarterAt(lines, i)) break;
     }
     if (paraLines.length > 0) {
       blocks.push({
@@ -746,7 +813,13 @@ export function markdownToBlocks(markdown: string): BlogBlock[] {
         text: paraLines.join('\n'),
         align,
       });
-    } else {
+    } else if (i < lines.length) {
+      blocks.push({
+        id: createBlogBlockId('p'),
+        type: 'paragraph',
+        text: lines[i],
+        align,
+      });
       i++;
     }
   }
