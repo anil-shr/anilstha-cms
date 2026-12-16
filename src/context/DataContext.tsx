@@ -3716,6 +3716,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       const resData = await res.json().catch(() => ({}));
       if (!res.ok) {
+        if (res.status >= 400 && res.status < 500 && res.status !== 404) {
+          return { success: false, error: resData.error || `Submission failed with status ${res.status}` };
+        }
         throw new Error(resData.error || `Submission failed with status ${res.status}`);
       }
 
