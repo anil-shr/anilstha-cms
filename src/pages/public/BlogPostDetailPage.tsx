@@ -51,6 +51,9 @@ interface ReaderPrefs {
   fontMode: 'sans' | 'serif' | 'dyslexic';
   justifyText: boolean;
   surface: 'default' | 'sepia' | 'contrast';
+  ttsVoiceURI: string;
+  ttsRate: number;
+  ttsPitch: number;
 }
 
 const DEFAULT_READER_PREFS: ReaderPrefs = {
@@ -58,9 +61,70 @@ const DEFAULT_READER_PREFS: ReaderPrefs = {
   fontMode: 'sans',
   justifyText: false,
   surface: 'default',
+  ttsVoiceURI: '',
+  ttsRate: 1,
+  ttsPitch: 1,
 };
 
 const READER_FONT_SIZES = ['text-[15px]', 'text-[17px]', 'text-[19px]', 'text-[21px]'] as const;
+
+const TTS_SPEED_OPTIONS = [
+  { value: 0.75, label: '0.75x' },
+  { value: 0.9, label: '0.9x' },
+  { value: 1, label: '1.0x' },
+  { value: 1.15, label: '1.15x' },
+  { value: 1.25, label: '1.25x' },
+  { value: 1.5, label: '1.5x' },
+] as const;
+
+const TTS_PITCH_OPTIONS = [
+  { value: 0.85, label: 'Deep Tone' },
+  { value: 0.94, label: 'Warm Low' },
+  { value: 1, label: 'Natural Tone' },
+  { value: 1.12, label: 'Bright Tone' },
+  { value: 1.22, label: 'Crisp High' },
+] as const;
+
+const splitIntoSpeechChunks = (text: string, maxLen = 220): string[] => {
+  const normalized = text.replace(/\s+/g, ' ').trim();
+  if (!normalized) return [];
+  const sentences = normalized.split(/(?<=[.!?])\s+/);
+  const chunks: string[] = [];
+  let current = '';
+
+  const pushWrapped = (segment: string) => {
+    const words = segment.split(' ');
+    let line = '';
+    for (const word of words) {
+      if ((line + ' ' + word).trim().length > maxLen && line) {
+        chunks.push(line.trim());
+        line = word;
+      } else {
+        line = line ? `${line} ${word}` : word;
+      }
+    }
+    if (line.trim()) chunks.push(line.trim());
+  };
+
+  for (const sentence of sentences) {
+    if (sentence.length > maxLen) {
+      if (current.trim()) {
+        chunks.push(current.trim());
+        current = '';
+      }
+      pushWrapped(sentence);
+      continue;
+    }
+    if ((current + ' ' + sentence).trim().length > maxLen && current) {
+      chunks.push(current.trim());
+      current = sentence;
+    } else {
+      current = current ? `${current} ${sentence}` : sentence;
+    }
+  }
+  if (current.trim()) chunks.push(current.trim());
+  return chunks;
+};
 
 const formatFullDate = (raw?: string, includeTime = false): string => {
   if (!raw) return 'Recently published';
@@ -108,7 +172,11 @@ export const BlogPostDetailPage: React.FC = () => {
     return DEFAULT_READER_PREFS;
   });
   const [ttsStatus, setTtsStatus] = useState<'idle' | 'playing' | 'paused'>('idle');
-  const [ttsRate, setTtsRate] = useState<number>(1);
+  const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [ttsProgress, setTtsProgress] = useState<{ current: number; total: number }>({
+    current: 0,
+    total: 0,
+  });
   const [a11yAnnouncement, setA11yAnnouncement] = useState('');
   const [showBackToTop, setShowBackToTop] = useState(false);
 
@@ -125,6 +193,10 @@ export const BlogPostDetailPage: React.FC = () => {
 
   const trackedViewSlugRef = useRef<string>('');
   const hydratedAttemptRef = useRef<Set<string>>(new Set());
+  const ttsSessionRef = useRef<number>(0);
+  const ttsChunksRef = useRef<string[]>([]);
+  const ttsChunkIndexRef = useRef<number>(0);
+  const ttsDirtyWhilePausedRef = useRef<boolean>(false);
 
   const slug = (params.slug || '').trim().toLowerCase();
   const isPreviewMode = useMemo(() => {
@@ -135,6 +207,11 @@ export const BlogPostDetailPage: React.FC = () => {
   useEffect(() => {
     setMobileTocOpen(false);
     setActiveHeadingId('');
+    ttsSessionRef.current += 1;
+    ttsChunksRef.current = [];
+    ttsChunkIndexRef.current = 0;
+    ttsDirtyWhilePausedRef.current = false;
+    setTtsProgress({ current: 0, total: 0 });
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
@@ -148,12 +225,44 @@ export const BlogPostDetailPage: React.FC = () => {
   }, [readerPrefs]);
 
   useEffect(() => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    const synth = window.speechSynthesis;
+
+    const refreshVoices = () => {
+      const raw = synth.getVoices() || [];
+      const seen = new Set<string>();
+      const unique = raw.filter((v) => {
+        if (!v.voiceURI || seen.has(v.voiceURI)) return false;
+        seen.add(v.voiceURI);
+        return true;
+      });
+      unique.sort((a, b) => {
+        const aEn = a.lang.toLowerCase().startsWith('en') ? 0 : 1;
+        const bEn = b.lang.toLowerCase().startsWith('en') ? 0 : 1;
+        if (aEn !== bEn) return aEn - bEn;
+        const aNatural = /(natural|neural|google|microsoft|samantha|daniel|aria|jenny)/i.test(a.name) ? 0 : 1;
+        const bNatural = /(natural|neural|google|microsoft|samantha|daniel|aria|jenny)/i.test(b.name) ? 0 : 1;
+        if (aNatural !== bNatural) return aNatural - bNatural;
+        return a.name.localeCompare(b.name);
+      });
+      setAvailableVoices(unique);
+    };
+
+    refreshVoices();
+    synth.addEventListener?.('voiceschanged', refreshVoices);
+    return () => {
+      synth.removeEventListener?.('voiceschanged', refreshVoices);
+    };
+  }, []);
+
+  useEffect(() => {
     const onScroll = () => {
       setShowBackToTop(window.scrollY > 520);
     };
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => {
       window.removeEventListener('scroll', onScroll);
+      ttsSessionRef.current += 1;
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
         window.speechSynthesis.cancel();
       }
@@ -438,6 +547,54 @@ export const BlogPostDetailPage: React.FC = () => {
   const showTocBlock = displayOpts.show_toc && headings.length > 1;
   const speechSupported = typeof window !== 'undefined' && 'speechSynthesis' in window;
 
+  const speakChunkAt = (
+    index: number,
+    sessionId: number,
+    overrides?: Partial<Pick<ReaderPrefs, 'ttsRate' | 'ttsPitch' | 'ttsVoiceURI'>>
+  ) => {
+    if (!speechSupported) return;
+    const synth = window.speechSynthesis;
+    const chunks = ttsChunksRef.current;
+    if (index >= chunks.length) {
+      if (ttsSessionRef.current === sessionId) {
+        setTtsStatus('idle');
+        ttsChunkIndexRef.current = 0;
+        setTtsProgress({ current: 0, total: chunks.length });
+        setA11yAnnouncement('Finished reading article.');
+      }
+      return;
+    }
+
+    ttsChunkIndexRef.current = index;
+    setTtsProgress({ current: index + 1, total: chunks.length });
+
+    const utterance = new SpeechSynthesisUtterance(chunks[index]);
+    utterance.rate = overrides?.ttsRate ?? readerPrefs.ttsRate;
+    utterance.pitch = overrides?.ttsPitch ?? readerPrefs.ttsPitch;
+
+    const desiredVoiceURI = overrides?.ttsVoiceURI ?? readerPrefs.ttsVoiceURI;
+    if (desiredVoiceURI) {
+      const voicePool = availableVoices.length > 0 ? availableVoices : synth.getVoices();
+      const matchedVoice = voicePool.find((v) => v.voiceURI === desiredVoiceURI);
+      if (matchedVoice) {
+        utterance.voice = matchedVoice;
+        utterance.lang = matchedVoice.lang;
+      }
+    }
+
+    utterance.onend = () => {
+      if (ttsSessionRef.current !== sessionId) return;
+      speakChunkAt(index + 1, sessionId, overrides);
+    };
+    utterance.onerror = (ev) => {
+      if (ttsSessionRef.current !== sessionId) return;
+      if (ev.error === 'interrupted' || ev.error === 'canceled') return;
+      setTtsStatus('idle');
+    };
+
+    synth.speak(utterance);
+  };
+
   const handleToggleTts = () => {
     if (!speechSupported) return;
     const synth = window.speechSynthesis;
@@ -448,34 +605,69 @@ export const BlogPostDetailPage: React.FC = () => {
       return;
     }
     if (ttsStatus === 'paused') {
+      if (ttsDirtyWhilePausedRef.current && ttsChunksRef.current.length > 0) {
+        ttsDirtyWhilePausedRef.current = false;
+        const sessionId = ++ttsSessionRef.current;
+        synth.cancel();
+        setTtsStatus('playing');
+        speakChunkAt(ttsChunkIndexRef.current, sessionId);
+        setA11yAnnouncement('Article audio resumed with updated voice.');
+        return;
+      }
       synth.resume();
       setTtsStatus('playing');
       setA11yAnnouncement('Article audio resumed.');
       return;
     }
+
+    const sessionId = ++ttsSessionRef.current;
     synth.cancel();
     const resolved = resolveArticleBlocks(post.content || '', post.content_blocks, post.editor_mode);
     const bodyText = extractPlainTextFromBlocks(resolved) || post.content || '';
-    const spokenText = `${post.title}. ${post.subtitle || ''}. ${bodyText}`.replace(/\s+/g, ' ').trim();
-    if (!spokenText) return;
-    const utterance = new SpeechSynthesisUtterance(spokenText);
-    utterance.rate = ttsRate;
-    utterance.onend = () => {
-      setTtsStatus('idle');
-      setA11yAnnouncement('Finished reading article.');
-    };
-    utterance.onerror = () => {
-      setTtsStatus('idle');
-    };
-    synth.speak(utterance);
+    const spokenText = `${post.title}. ${post.subtitle ? post.subtitle + '. ' : ''}${bodyText}`
+      .replace(/\s+/g, ' ')
+      .trim();
+    const chunks = splitIntoSpeechChunks(spokenText);
+    if (chunks.length === 0) return;
+
+    ttsChunksRef.current = chunks;
+    ttsChunkIndexRef.current = 0;
+    ttsDirtyWhilePausedRef.current = false;
     setTtsStatus('playing');
     setA11yAnnouncement('Reading article aloud.');
+    speakChunkAt(0, sessionId);
+  };
+
+  const updateTtsOption = (
+    patch: Partial<Pick<ReaderPrefs, 'ttsRate' | 'ttsPitch' | 'ttsVoiceURI'>>,
+    announcement: string
+  ) => {
+    const nextPrefs = {
+      ttsRate: patch.ttsRate ?? readerPrefs.ttsRate,
+      ttsPitch: patch.ttsPitch ?? readerPrefs.ttsPitch,
+      ttsVoiceURI: patch.ttsVoiceURI ?? readerPrefs.ttsVoiceURI,
+    };
+    setReaderPrefs((p) => ({ ...p, ...patch }));
+    setA11yAnnouncement(announcement);
+
+    if (!speechSupported) return;
+    if (ttsStatus === 'playing' && ttsChunksRef.current.length > 0) {
+      const sessionId = ++ttsSessionRef.current;
+      window.speechSynthesis.cancel();
+      speakChunkAt(ttsChunkIndexRef.current, sessionId, nextPrefs);
+    } else if (ttsStatus === 'paused') {
+      ttsDirtyWhilePausedRef.current = true;
+    }
   };
 
   const handleStopTts = () => {
     if (!speechSupported) return;
+    ttsSessionRef.current += 1;
+    ttsChunkIndexRef.current = 0;
+    ttsDirtyWhilePausedRef.current = false;
     window.speechSynthesis.cancel();
     setTtsStatus('idle');
+    setTtsProgress({ current: 0, total: 0 });
     setA11yAnnouncement('Stopped article audio.');
   };
 
@@ -741,7 +933,7 @@ export const BlogPostDetailPage: React.FC = () => {
           >
             <div className="flex flex-wrap items-center gap-1.5">
               {speechSupported && (
-                <div className="inline-flex items-center gap-1 pr-2 mr-1 border-r border-zinc-200 dark:border-white/10">
+                <div className="flex flex-wrap items-center gap-1.5 pr-2 mr-1 border-r border-zinc-200 dark:border-white/10">
                   <button
                     type="button"
                     onClick={() => {
@@ -769,15 +961,64 @@ export const BlogPostDetailPage: React.FC = () => {
                     </button>
                   )}
                   <select
-                    aria-label="Audio playback speed"
-                    value={ttsRate}
-                    onChange={(e) => setTtsRate(Number(e.target.value))}
-                    className="min-h-[34px] px-1.5 py-1 rounded-lg bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 text-[11px] font-mono text-zinc-700 dark:text-zinc-300"
+                    aria-label="Reading voice"
+                    title="Choose reading voice"
+                    value={readerPrefs.ttsVoiceURI}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      const picked = availableVoices.find((v) => v.voiceURI === val);
+                      updateTtsOption(
+                        { ttsVoiceURI: val },
+                        picked ? `Voice changed to ${picked.name}.` : 'Switched to default voice.'
+                      );
+                    }}
+                    className="min-h-[34px] max-w-[165px] px-2 py-1 rounded-lg bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 text-[11px] font-medium text-zinc-800 dark:text-zinc-200 truncate cursor-pointer"
                   >
-                    <option value={0.9}>0.9x</option>
-                    <option value={1}>1.0x</option>
-                    <option value={1.25}>1.25x</option>
+                    <option value="">Default Voice</option>
+                    {availableVoices.map((voice) => (
+                      <option key={voice.voiceURI} value={voice.voiceURI}>
+                        {voice.name} ({voice.lang})
+                      </option>
+                    ))}
                   </select>
+                  <select
+                    aria-label="Voice tone"
+                    title="Choose vocal tone"
+                    value={readerPrefs.ttsPitch}
+                    onChange={(e) => {
+                      const pitchVal = Number(e.target.value);
+                      const label = TTS_PITCH_OPTIONS.find((o) => o.value === pitchVal)?.label || 'Natural Tone';
+                      updateTtsOption({ ttsPitch: pitchVal }, `Voice tone set to ${label}.`);
+                    }}
+                    className="min-h-[34px] px-1.5 py-1 rounded-lg bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 text-[11px] font-medium text-zinc-700 dark:text-zinc-300 cursor-pointer"
+                  >
+                    {TTS_PITCH_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Audio playback speed"
+                    title="Playback speed"
+                    value={readerPrefs.ttsRate}
+                    onChange={(e) => {
+                      const nextRate = Number(e.target.value);
+                      updateTtsOption({ ttsRate: nextRate }, `Playback speed set to ${nextRate}x.`);
+                    }}
+                    className="min-h-[34px] px-1.5 py-1 rounded-lg bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 text-[11px] font-mono text-zinc-700 dark:text-zinc-300 cursor-pointer"
+                  >
+                    {TTS_SPEED_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                  {ttsStatus !== 'idle' && ttsProgress.total > 1 && (
+                    <span className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 tabular-nums px-1">
+                      {ttsProgress.current}/{ttsProgress.total}
+                    </span>
+                  )}
                 </div>
               )}
 

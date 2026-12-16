@@ -12,6 +12,7 @@ import {
   Check,
   AlertCircle,
   Mail,
+  Phone,
   MapPin,
   Clock,
   ArrowUpRight,
@@ -33,6 +34,7 @@ export const ContactPage: React.FC = () => {
   const [formData, setFormData] = useState({
     name: '',
     email: '',
+    phone: '',
     service: serviceOptions[0] || 'Brand Identity & Logo Design',
     subject: '',
     timeline: timelineOptions[timelineOptions.length - 1] || 'Flexible',
@@ -85,7 +87,8 @@ export const ContactPage: React.FC = () => {
     return (
       `*New Design Project Inquiry*\n\n` +
       `*Client:* ${data.name}\n` +
-      `*Email:* ${data.email}\n` +
+      (data.email.trim() ? `*Email:* ${data.email.trim()}\n` : '') +
+      (data.phone.trim() ? `*Phone:* ${data.phone.trim()}\n` : '') +
       `*Service:* ${data.service}\n` +
       `*Timeline:* ${data.timeline}\n` +
       (data.subject.trim() ? `*Subject:* ${data.subject}\n` : '') +
@@ -103,9 +106,32 @@ export const ContactPage: React.FC = () => {
       return;
     }
 
-    if (!formData.name.trim() || !formData.email.trim() || !formData.message.trim()) {
-      setErrorMsg('Please fill in your name, email, and project details.');
+    const cleanName = formData.name.trim();
+    const cleanEmail = formData.email.trim();
+    const cleanPhone = formData.phone.trim();
+    const cleanMessage = formData.message.trim();
+
+    if (!cleanName || !cleanMessage) {
+      setErrorMsg('Please fill in your name and project details.');
       return;
+    }
+
+    if (!cleanEmail && !cleanPhone) {
+      setErrorMsg('Please provide either an email address or a phone number (or both).');
+      return;
+    }
+
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setErrorMsg('Please enter a valid email address.');
+      return;
+    }
+
+    if (cleanPhone) {
+      const digitsOnly = cleanPhone.replace(/\D/g, '');
+      if (!/^[+\d\s().-]{6,32}$/.test(cleanPhone) || digitsOnly.length < 6 || digitsOnly.length > 20) {
+        setErrorMsg('Please enter a valid phone number (at least 6 digits).');
+        return;
+      }
     }
 
     setSubmitting(true);
@@ -114,12 +140,13 @@ export const ContactPage: React.FC = () => {
 
     try {
       const result = await submitContactMessage({
-        name: submittedData.name,
-        email: submittedData.email,
+        name: cleanName,
+        email: cleanEmail,
+        phone: cleanPhone || undefined,
         subject:
           submittedData.subject ||
-          `Inquiry from ${submittedData.name} [${submittedData.service}]`,
-        message: `Service: ${submittedData.service}\nTimeline: ${submittedData.timeline}\n\n${submittedData.message}`,
+          `Inquiry from ${cleanName} [${submittedData.service}]`,
+        message: `Service: ${submittedData.service}\nTimeline: ${submittedData.timeline}\n\n${cleanMessage}`,
       });
 
       if (!result.success) {
@@ -147,6 +174,7 @@ export const ContactPage: React.FC = () => {
       setFormData({
         name: '',
         email: '',
+        phone: '',
         service: serviceOptions[0] || 'Brand Identity & Logo Design',
         subject: '',
         timeline: timelineOptions[timelineOptions.length - 1] || 'Flexible',
@@ -265,44 +293,85 @@ export const ContactPage: React.FC = () => {
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="contact-name"
-                      className="text-xs font-semibold text-zinc-700 dark:text-zinc-300"
-                    >
-                      Your Name *
-                    </label>
-                    <input
-                      id="contact-name"
-                      type="text"
-                      name="name"
-                      required
-                      placeholder="e.g. Jane Doe"
-                      value={formData.name}
-                      onChange={handleChange}
-                      className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#111113] text-sm text-zinc-950 dark:text-white border border-zinc-200 dark:border-white/10 placeholder:text-zinc-400"
-                    />
-                  </div>
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="contact-name"
+                    className="text-xs font-semibold text-zinc-700 dark:text-zinc-300"
+                  >
+                    Your Name *
+                  </label>
+                  <input
+                    id="contact-name"
+                    type="text"
+                    name="name"
+                    required
+                    placeholder="e.g. Jane Doe"
+                    value={formData.name}
+                    onChange={handleChange}
+                    className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#111113] text-sm text-zinc-950 dark:text-white border border-zinc-200 dark:border-white/10 placeholder:text-zinc-400"
+                  />
+                </div>
 
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="contact-email"
-                      className="text-xs font-semibold text-zinc-700 dark:text-zinc-300"
-                    >
-                      Your Email *
-                    </label>
-                    <input
-                      id="contact-email"
-                      type="email"
-                      name="email"
-                      required
-                      placeholder="jane@company.com"
-                      value={formData.email}
-                      onChange={handleChange}
-                      className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#111113] text-sm text-zinc-950 dark:text-white border border-zinc-200 dark:border-white/10 placeholder:text-zinc-400"
-                    />
+                <div className="space-y-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="contact-email"
+                        className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 flex items-center justify-between gap-2"
+                      >
+                        <span className="inline-flex items-center gap-1.5">
+                          <Mail className="w-3.5 h-3.5 text-zinc-400" />
+                          <span>Email Address</span>
+                        </span>
+                        <span className="text-[10px] font-normal text-zinc-400">
+                          {formData.phone.trim() ? 'Optional' : 'Required if no phone'}
+                        </span>
+                      </label>
+                      <input
+                        id="contact-email"
+                        type="email"
+                        name="email"
+                        placeholder="jane@company.com"
+                        value={formData.email}
+                        onChange={handleChange}
+                        className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#111113] text-sm text-zinc-950 dark:text-white border border-zinc-200 dark:border-white/10 placeholder:text-zinc-400"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="contact-phone"
+                        className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 flex items-center justify-between gap-2"
+                      >
+                        <span className="inline-flex items-center gap-1.5">
+                          <Phone className="w-3.5 h-3.5 text-zinc-400" />
+                          <span>Phone Number</span>
+                        </span>
+                        <span className="text-[10px] font-normal text-zinc-400">
+                          {formData.email.trim() ? 'Optional' : 'Required if no email'}
+                        </span>
+                      </label>
+                      <input
+                        id="contact-phone"
+                        type="tel"
+                        name="phone"
+                        placeholder="+977 98XXXXXXXX"
+                        value={formData.phone}
+                        onChange={handleChange}
+                        className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#111113] text-sm text-zinc-950 dark:text-white border border-zinc-200 dark:border-white/10 placeholder:text-zinc-400"
+                      />
+                    </div>
                   </div>
+                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5">
+                    {formData.email.trim() || formData.phone.trim() ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                    ) : (
+                      <AlertCircle className="w-3.5 h-3.5 text-blue-500 dark:text-sky-400 shrink-0" />
+                    )}
+                    <span>
+                      Provide either your Email or Phone Number — or both if applicable.
+                    </span>
+                  </p>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

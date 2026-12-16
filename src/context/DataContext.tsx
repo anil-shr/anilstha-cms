@@ -3730,16 +3730,31 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const client = getSupabaseClient();
       if (client) {
         try {
-          const { error } = await client
-            .from('contact_messages')
-            .insert({
+          const payload: Record<string, any> = {
+            name: msg.name,
+            email: msg.email || '',
+            phone: msg.phone || null,
+            subject: msg.subject,
+            message: msg.message,
+            services: msg.services || null,
+            status: 'unread',
+          };
+          let { error } = await client.from('contact_messages').insert(payload);
+          if (error) {
+            const msgWithPhone = msg.phone
+              ? `Phone: ${msg.phone}\n${msg.message}`
+              : msg.message;
+            const retryPayload = {
               name: msg.name,
-              email: msg.email,
+              email: msg.email || (msg.phone ? `phone:${msg.phone}` : ''),
               subject: msg.subject,
-              message: msg.message,
+              message: msgWithPhone,
               services: msg.services || null,
               status: 'unread',
-            });
+            };
+            const retry = await client.from('contact_messages').insert(retryPayload);
+            error = retry.error;
+          }
 
           if (error) throw error;
           if (user?.role === 'admin') {

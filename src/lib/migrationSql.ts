@@ -294,7 +294,8 @@ ALTER TABLE public.site_settings ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ
 CREATE TABLE IF NOT EXISTS public.contact_messages (
   id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
   name TEXT NOT NULL,
-  email TEXT NOT NULL,
+  email TEXT NOT NULL DEFAULT '',
+  phone TEXT,
   subject TEXT NOT NULL,
   message TEXT NOT NULL,
   services TEXT,
@@ -302,6 +303,7 @@ CREATE TABLE IF NOT EXISTS public.contact_messages (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+ALTER TABLE public.contact_messages ADD COLUMN IF NOT EXISTS phone TEXT;
 ALTER TABLE public.contact_messages ADD COLUMN IF NOT EXISTS services TEXT;
 ALTER TABLE public.contact_messages ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'unread';
 ALTER TABLE public.contact_messages ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
@@ -458,7 +460,11 @@ CREATE POLICY "Public Read Published Blog Posts" ON public.blog_posts FOR SELECT
 
 CREATE POLICY "Public Submit Contact Inquiries" ON public.contact_messages
   FOR INSERT TO anon, authenticated
-  WITH CHECK (length(trim(name)) >= 2 AND length(trim(email)) >= 5 AND length(trim(message)) >= 5);
+  WITH CHECK (
+    length(trim(name)) >= 2 AND
+    (length(trim(COALESCE(email, ''))) >= 5 OR length(trim(COALESCE(phone, ''))) >= 6) AND
+    length(trim(message)) >= 5
+  );
 
 CREATE OR REPLACE FUNCTION public.is_admin()
 RETURNS BOOLEAN

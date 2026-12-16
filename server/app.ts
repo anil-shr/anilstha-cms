@@ -3074,6 +3074,7 @@ export function createApiApp(): express.Express {
 
       const rawName = typeof req.body.name === 'string' ? req.body.name.trim() : '';
       const rawEmail = typeof req.body.email === 'string' ? req.body.email.trim() : '';
+      const rawPhone = typeof req.body.phone === 'string' ? req.body.phone.trim() : '';
       const rawSubject = typeof req.body.subject === 'string' ? req.body.subject.trim() : '';
       const rawMessage = typeof req.body.message === 'string' ? req.body.message.trim() : '';
       const rawServices = typeof req.body.services === 'string' ? req.body.services.trim() : '';
@@ -3083,19 +3084,38 @@ export function createApiApp(): express.Express {
         return res.status(400).json({ success: false, error: 'Please provide a valid name (2-100 characters).' });
       }
 
+      if (!rawEmail && !rawPhone) {
+        return res.status(400).json({
+          success: false,
+          error: 'Please provide either an email address or a phone number (or both).',
+        });
+      }
+
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      if (!rawEmail || !emailRegex.test(rawEmail) || rawEmail.length > 120) {
+      if (rawEmail && (!emailRegex.test(rawEmail) || rawEmail.length > 120)) {
         return res.status(400).json({ success: false, error: 'Please provide a valid email address.' });
+      }
+
+      if (rawPhone) {
+        const digitCount = rawPhone.replace(/\D/g, '').length;
+        if (!/^[+\d\s().-]{6,32}$/.test(rawPhone) || digitCount < 6 || digitCount > 20) {
+          return res.status(400).json({
+            success: false,
+            error: 'Please provide a valid phone number (at least 6 digits).',
+          });
+        }
       }
 
       if (!rawMessage || rawMessage.length < 5 || rawMessage.length > 4000) {
         return res.status(400).json({ success: false, error: 'Please provide a message between 5 and 4000 characters.' });
       }
 
+      const cleanPhone = rawPhone ? rawPhone.slice(0, 40).replace(/<[^>]*>?/gm, '') : null;
       const clean = {
         id: crypto.randomUUID(),
         name: rawName.replace(/<[^>]*>?/gm, ''),
         email: rawEmail,
+        phone: cleanPhone,
         subject: (rawSubject || 'Portfolio Inquiry').slice(0, 150).replace(/<[^>]*>?/gm, ''),
         message: rawMessage.replace(/<[^>]*>?/gm, ''),
         services: rawServices ? rawServices.slice(0, 200).replace(/<[^>]*>?/gm, '') : null,
@@ -3104,14 +3124,36 @@ export function createApiApp(): express.Express {
       };
 
       if (supabase) {
-        const { error } = await supabase.from('contact_messages').insert(clean);
+        let { error } = await supabase.from('contact_messages').insert(clean);
+        if (error) {
+          await maybeAutoHealSchemaFromError('contact_messages', error, clean);
+          const healedRetry = await supabase.from('contact_messages').insert(clean);
+          error = healedRetry.error;
+        }
+        if (error) {
+          // Compatibility fallback for older contact_messages schemas lacking `phone` column or requiring non-empty email
+          const legacyPayload = {
+            id: clean.id,
+            name: clean.name,
+            email: clean.email || (cleanPhone ? `phone:${cleanPhone}` : ''),
+            subject: clean.subject,
+            message: cleanPhone ? `Phone: ${cleanPhone}\n${clean.message}` : clean.message,
+            services: clean.services,
+            status: clean.status,
+            created_at: clean.created_at,
+          };
+          const fallback = await supabase.from('contact_messages').insert(legacyPayload);
+          error = fallback.error;
+        }
         if (error) {
           console.warn('[Server] Supabase insert contact notice:', error.message);
           return res.status(500).json({ success: false, error: 'Unable to save inquiry. Please try again or reach out directly.' });
         }
       }
 
-      console.log(`[Server] Valid contact message received from ${clean.name} (${clean.email})`);
+      console.log(
+        `[Server] Valid contact message received from ${clean.name} (${clean.email || clean.phone || 'contact'})`
+      );
       return res.json({ success: true, message: 'Thank you! Your message has been sent successfully.' });
     } catch (err: any) {
       console.error('[Server] Contact submit exception:', err);
