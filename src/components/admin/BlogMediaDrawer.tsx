@@ -11,6 +11,7 @@ import {
   Copy,
   FileText,
   Sparkles,
+  Link2,
 } from 'lucide-react';
 import type { BlogMediaItem } from '../../types/database';
 import { useData } from '../../context/DataContext';
@@ -54,6 +55,11 @@ export const BlogMediaDrawer: React.FC<BlogMediaDrawerProps> = ({
   const [aspectPreview, setAspectPreview] = useState<'auto' | '16/9' | '4/3' | '1/1' | '3/2'>('16/9');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [mobilePane, setMobilePane] = useState<'assets' | 'inspector'>('assets');
+  const [showLinkInput, setShowLinkInput] = useState(false);
+  const [externalUrl, setExternalUrl] = useState('');
+  const [externalAlt, setExternalAlt] = useState('');
+  const [externalCaption, setExternalCaption] = useState('');
+  const [externalUrlError, setExternalUrlError] = useState<string | null>(null);
 
   // Merge dedicated blogMedia with general portfolio media as read-compatible items
   const combinedItems = useMemo<BlogMediaItem[]>(() => {
@@ -277,6 +283,17 @@ export const BlogMediaDrawer: React.FC<BlogMediaDrawerProps> = ({
               />
               <button
                 type="button"
+                onClick={() => {
+                  setShowLinkInput((v) => !v);
+                  setExternalUrlError(null);
+                }}
+                className="min-h-[40px] px-3 py-2 rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#1e1e24] hover:bg-slate-100 dark:hover:bg-white/10 text-slate-800 dark:text-slate-100 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Link2 size={14} className="text-blue-600 dark:text-sky-400" />
+                <span>Add Image Link</span>
+              </button>
+              <button
+                type="button"
                 disabled={isUploading}
                 onClick={() => fileInputRef.current?.click()}
                 className="min-h-[40px] px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold transition-colors cursor-pointer"
@@ -285,6 +302,134 @@ export const BlogMediaDrawer: React.FC<BlogMediaDrawerProps> = ({
               </button>
             </div>
           </div>
+
+          {showLinkInput && (
+            <div className="p-3 rounded-xl border border-blue-200 dark:border-sky-500/30 bg-white dark:bg-[#16161a] space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                  <Link2 size={14} className="text-blue-600 dark:text-sky-400" />
+                  <span>Insert External Image by URL (no upload needed)</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowLinkInput(false)}
+                  className="text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
+                  aria-label="Close external image link form"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 text-xs">
+                <input
+                  type="url"
+                  value={externalUrl}
+                  onChange={(e) => {
+                    setExternalUrl(e.target.value);
+                    setExternalUrlError(null);
+                  }}
+                  placeholder="https://images.unsplash.com/..."
+                  className="sm:col-span-6 min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#111113] text-slate-900 dark:text-white font-mono"
+                />
+                <input
+                  type="text"
+                  value={externalAlt}
+                  onChange={(e) => setExternalAlt(e.target.value)}
+                  placeholder="Alt text (accessibility)"
+                  className="sm:col-span-3 min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#111113] text-slate-900 dark:text-white"
+                />
+                <input
+                  type="text"
+                  value={externalCaption}
+                  onChange={(e) => setExternalCaption(e.target.value)}
+                  placeholder="Optional caption"
+                  className="sm:col-span-3 min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#111113] text-slate-900 dark:text-white"
+                />
+              </div>
+              {externalUrlError && (
+                <p className="text-xs text-rose-600 dark:text-rose-400">{externalUrlError}</p>
+              )}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                {externalUrl.trim() && (
+                  <div className="flex items-center gap-2 text-[11px] text-slate-500">
+                    <img
+                      src={externalUrl.trim()}
+                      alt={externalAlt || 'Preview'}
+                      referrerPolicy="no-referrer"
+                      className="w-10 h-10 rounded-lg object-cover border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-black/40"
+                    />
+                    <span>Live URL preview</span>
+                  </div>
+                )}
+                <div className="flex items-center gap-2 ml-auto">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const clean = externalUrl.trim();
+                      if (!clean || !(clean.startsWith('https://') || clean.startsWith('http://') || clean.startsWith('/'))) {
+                        setExternalUrlError('Please enter a valid https://, http://, or / image URL.');
+                        return;
+                      }
+                      const synthItem: BlogMediaItem = {
+                        id: 'ext-' + Date.now(),
+                        filename: clean.split('/').pop()?.split('?')[0] || 'linked-image',
+                        original_name: externalAlt.trim() || 'Linked Image',
+                        url: clean,
+                        file_size: 0,
+                        mime_type: 'image/jpeg',
+                        focal_point: '50% 50%',
+                        alt_text: externalAlt.trim() || undefined,
+                        caption: externalCaption.trim() || undefined,
+                        folder: folder === 'all' ? defaultFolder : folder,
+                        created_at: new Date().toISOString(),
+                      };
+                      await saveBlogMediaItem(synthItem).catch(() => {});
+                      onSelect([synthItem]);
+                      setExternalUrl('');
+                      setExternalAlt('');
+                      setExternalCaption('');
+                      setShowLinkInput(false);
+                      onClose();
+                    }}
+                    className="min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 text-xs font-semibold text-slate-800 dark:text-slate-100 cursor-pointer"
+                  >
+                    Save to Library &amp; Insert
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const clean = externalUrl.trim();
+                      if (!clean || !(clean.startsWith('https://') || clean.startsWith('http://') || clean.startsWith('/'))) {
+                        setExternalUrlError('Please enter a valid https://, http://, or / image URL.');
+                        return;
+                      }
+                      const synthItem: BlogMediaItem = {
+                        id: 'ext-' + Date.now(),
+                        filename: clean.split('/').pop()?.split('?')[0] || 'linked-image',
+                        original_name: externalAlt.trim() || 'Linked Image',
+                        url: clean,
+                        file_size: 0,
+                        mime_type: 'image/jpeg',
+                        focal_point: '50% 50%',
+                        alt_text: externalAlt.trim() || undefined,
+                        caption: externalCaption.trim() || undefined,
+                        folder: folder === 'all' ? defaultFolder : folder,
+                        created_at: new Date().toISOString(),
+                      };
+                      onSelect([synthItem]);
+                      setExternalUrl('');
+                      setExternalAlt('');
+                      setExternalCaption('');
+                      setShowLinkInput(false);
+                      onClose();
+                    }}
+                    className="min-h-[36px] px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    Insert Image Link
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {uploadError && (
             <p className="text-xs text-rose-600 dark:text-rose-400 font-medium">{uploadError}</p>

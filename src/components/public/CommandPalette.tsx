@@ -30,7 +30,7 @@ import {
   Globe,
   ExternalLink,
 } from 'lucide-react';
-import { getArcadeTools } from '../../lib/siteDefaults';
+import { getArcadeToolSlug, getArcadeTools } from '../../lib/siteDefaults';
 import { isBlogPostPubliclyLive } from '../../lib/blogContent';
 
 interface PaletteItem {
@@ -180,7 +180,7 @@ export const CommandPalette: React.FC<{
     id: `arcade-${tool.id}`,
     label: tool.label,
     subtitle: tool.subtitle || tool.description || `${tool.category || 'Tool'} on /arcade`,
-    path: `/arcade#${encodeURIComponent(tool.id)}`,
+    path: `/arcade/${getArcadeToolSlug(tool, enabledArcadeTools)}`,
     icon: mapArcadeIcon(tool.icon),
     category: tool.category === 'Game' ? 'Games' : 'Tools',
     keywords: [

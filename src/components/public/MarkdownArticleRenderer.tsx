@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Link2, CheckSquare, Square, Quote } from 'lucide-react';
+import { Link2, CheckSquare, Square, Quote, ImageOff } from 'lucide-react';
 import type { BlogBlock } from '../../types/database';
 import { markdownToBlocks, sanitizeSafeArticleUrl } from '../../lib/blogContent';
 import {
@@ -128,13 +128,11 @@ export function renderInlineNodes(
       const safeSrc = imgMatch ? sanitizeSafeArticleUrl(imgMatch[2] || imgMatch[3]) : null;
       if (safeSrc) {
         nodes.push(
-          <img
+          <ResilientInlineImg
             key={k}
             src={safeSrc}
             alt={imgMatch?.[1] || imgMatch?.[4] || 'Inline visual'}
-            loading="lazy"
-            referrerPolicy="no-referrer"
-            className="inline-block max-h-96 rounded-xl border border-slate-200 dark:border-white/10 my-2"
+            caption={imgMatch?.[4]}
           />
         );
       } else {
@@ -219,8 +217,76 @@ export function renderInlineNodes(
   return nodes;
 }
 
-const alignClass = (align?: 'left' | 'center' | 'right') =>
-  align === 'center' ? 'text-center' : align === 'right' ? 'text-right' : 'text-left';
+const ResilientInlineImg: React.FC<{
+  src: string;
+  alt: string;
+  caption?: string;
+}> = ({ src, alt, caption }) => {
+  const [failed, setFailed] = useState(false);
+  if (failed) {
+    return (
+      <span className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 text-xs text-slate-500 my-1">
+        <ImageOff size={14} />
+        <span>Image unavailable ({alt})</span>
+      </span>
+    );
+  }
+  return (
+    <img
+      src={src}
+      alt={alt}
+      title={caption || alt}
+      loading="lazy"
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+      className="inline-block max-h-96 rounded-xl border border-slate-200 dark:border-white/10 my-2"
+    />
+  );
+};
+
+const ArticleBlockImage: React.FC<{
+  src: string;
+  alt: string;
+  focalPoint?: string;
+  ratioCls: string;
+  onOpen: () => void;
+}> = ({ src, alt, focalPoint, ratioCls, onOpen }) => {
+  const [failed, setFailed] = useState(false);
+  if (failed) {
+    return (
+      <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#18181b] p-6 text-center text-xs text-slate-500 dark:text-slate-400 flex flex-col items-center gap-2">
+        <ImageOff size={20} className="text-slate-400" />
+        <span>External image could not be loaded: {alt}</span>
+      </div>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className={`group block w-full rounded-2xl overflow-hidden border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-[#18181b] cursor-zoom-in ${ratioCls}`}
+    >
+      <img
+        src={src}
+        alt={alt}
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(true)}
+        style={{ objectPosition: focalPoint || '50% 50%' }}
+        className={`w-full ${ratioCls ? 'h-full object-cover' : 'h-auto max-h-[640px] object-cover'} transition-transform duration-300 group-hover:scale-[1.01]`}
+      />
+    </button>
+  );
+};
+
+const alignClass = (align?: 'left' | 'center' | 'right' | 'justify') =>
+  align === 'center'
+    ? 'text-center'
+    : align === 'right'
+    ? 'text-right'
+    : align === 'justify'
+    ? 'text-justify [hyphens:auto]'
+    : 'text-left';
 
 const aspectClass = (ratio?: BlogBlock['aspectRatio']) => {
   if (ratio === '16/9') return 'aspect-video';
@@ -234,7 +300,8 @@ export const MarkdownArticleRenderer: React.FC<{
   content?: string;
   blocks?: BlogBlock[];
   editorMode?: 'visual' | 'markdown';
-}> = ({ content = '', blocks, editorMode }) => {
+  justifyParagraphs?: boolean;
+}> = ({ content = '', blocks, editorMode, justifyParagraphs = false }) => {
   const [lightboxState, setLightboxState] = useState<{
     items: LightboxImageItem[];
     index: number;
@@ -296,11 +363,13 @@ export const MarkdownArticleRenderer: React.FC<{
     }
 
     if (blk.type === 'paragraph') {
+      const effectiveAlign =
+        justifyParagraphs && (!blk.align || blk.align === 'left') ? 'justify' : blk.align;
       rendered.push(
         <p
           key={k}
-          className={`my-4 text-slate-700 dark:text-slate-300 text-[16px] leading-[1.8] whitespace-pre-line ${alignClass(
-            blk.align
+          className={`my-4 text-slate-700 dark:text-slate-300 leading-[1.82] whitespace-pre-line ${alignClass(
+            effectiveAlign
           )}`}
         >
           {renderInlineNodes(blk.text || '', k)}
@@ -474,20 +543,13 @@ export const MarkdownArticleRenderer: React.FC<{
       };
       rendered.push(
         <figure key={k} className={`my-8 space-y-2.5 ${widthCls} ${alignClass(blk.align)}`}>
-          <button
-            type="button"
-            onClick={() => setLightboxState({ items: [lbItem], index: 0 })}
-            className={`group block w-full rounded-2xl overflow-hidden border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-[#18181b] cursor-zoom-in ${ratioCls}`}
-          >
-            <img
-              src={safeSrc}
-              alt={blk.alt || blk.caption || 'Article visual'}
-              loading="lazy"
-              referrerPolicy="no-referrer"
-              style={{ objectPosition: blk.focalPoint || '50% 50%' }}
-              className={`w-full ${ratioCls ? 'h-full object-cover' : 'h-auto max-h-[640px] object-cover'} transition-transform duration-300 group-hover:scale-[1.01]`}
-            />
-          </button>
+          <ArticleBlockImage
+            src={safeSrc}
+            alt={blk.alt || blk.caption || 'Article visual'}
+            focalPoint={blk.focalPoint}
+            ratioCls={ratioCls}
+            onOpen={() => setLightboxState({ items: [lbItem], index: 0 })}
+          />
           {(blk.caption || blk.credit) && (
             <figcaption className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center justify-between gap-2 px-1">
               <span>{blk.caption}</span>

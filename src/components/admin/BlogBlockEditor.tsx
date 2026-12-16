@@ -34,6 +34,7 @@ import {
   AlignLeft,
   AlignCenter,
   AlignRight,
+  AlignJustify,
   Bold,
   Italic,
   Underline,
@@ -41,6 +42,8 @@ import {
   Link as LinkIcon,
   Upload,
   Crosshair,
+  Sparkles,
+  Check,
 } from 'lucide-react';
 import type {
   BlogBlock,
@@ -624,111 +627,25 @@ export const BlogBlockEditor: React.FC<BlogBlockEditorProps> = ({
             />
           </div>
         ) : editorMode === 'markdown' ? (
-          <div className="space-y-3">
-            {/* Markdown Toolbar */}
-            <div className="flex items-center gap-1 p-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.02] overflow-x-auto no-scrollbar">
-              <button
-                type="button"
-                onClick={() => applyMarkdownInsert('**bold**')}
-                className="min-h-[36px] min-w-[36px] shrink-0 flex items-center justify-center rounded-lg hover:bg-white dark:hover:bg-white/10 cursor-pointer"
-                title="Bold"
-              >
-                <Bold size={14} />
-              </button>
-              <button
-                type="button"
-                onClick={() => applyMarkdownInsert('*italic*')}
-                className="min-h-[36px] min-w-[36px] shrink-0 flex items-center justify-center rounded-lg hover:bg-white dark:hover:bg-white/10 cursor-pointer"
-                title="Italic"
-              >
-                <Italic size={14} />
-              </button>
-              <button
-                type="button"
-                onClick={() => applyMarkdownInsert('<u>underline</u>')}
-                className="min-h-[36px] min-w-[36px] shrink-0 flex items-center justify-center rounded-lg hover:bg-white dark:hover:bg-white/10 cursor-pointer"
-                title="Underline"
-              >
-                <Underline size={14} />
-              </button>
-              <button
-                type="button"
-                onClick={() => applyMarkdownInsert('~~strikethrough~~')}
-                className="min-h-[36px] min-w-[36px] shrink-0 flex items-center justify-center rounded-lg hover:bg-white dark:hover:bg-white/10 cursor-pointer"
-                title="Strikethrough"
-              >
-                <Strikethrough size={14} />
-              </button>
-              <button
-                type="button"
-                onClick={() => applyMarkdownInsert('`code`')}
-                className="min-h-[36px] min-w-[36px] shrink-0 flex items-center justify-center rounded-lg hover:bg-white dark:hover:bg-white/10 cursor-pointer"
-                title="Inline Code"
-              >
-                <Code2 size={14} />
-              </button>
-              <button
-                type="button"
-                onClick={() => applyMarkdownInsert('[Link label](https://)')}
-                className="min-h-[36px] min-w-[36px] shrink-0 flex items-center justify-center rounded-lg hover:bg-white dark:hover:bg-white/10 cursor-pointer"
-                title="Link"
-              >
-                <LinkIcon size={14} />
-              </button>
-              <span className="w-px h-5 bg-slate-200 dark:bg-white/10 mx-1 shrink-0" />
-              <button
-                type="button"
-                onClick={() => applyMarkdownInsert('\n## Heading\n')}
-                className="min-h-[36px] shrink-0 px-2.5 py-1 rounded-lg text-xs font-mono hover:bg-white dark:hover:bg-white/10 cursor-pointer"
-              >
-                H2
-              </button>
-              <button
-                type="button"
-                onClick={() => applyMarkdownInsert('\n> [!TIP] Studio Tip\n> Helpful detail here.\n')}
-                className="min-h-[36px] shrink-0 px-2.5 py-1 rounded-lg text-xs font-mono hover:bg-white dark:hover:bg-white/10 cursor-pointer"
-              >
-                + Callout
-              </button>
-              <button
-                type="button"
-                onClick={() => applyMarkdownInsert('\n| Column 1 | Column 2 |\n| --- | --- |\n| Value A | Value B |\n')}
-                className="min-h-[36px] shrink-0 px-2.5 py-1 rounded-lg text-xs font-mono hover:bg-white dark:hover:bg-white/10 cursor-pointer"
-              >
-                + Table
-              </button>
-              <button
-                type="button"
-                onClick={() => setMediaDrawerTarget({ blockId: 'markdown', field: 'markdown' })}
-                className="ml-auto min-h-[36px] shrink-0 inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-blue-600 text-white text-xs font-semibold cursor-pointer"
-              >
-                <ImageIcon size={13} /> Insert Media
-              </button>
-            </div>
-
-            <textarea
-              ref={markdownRef}
-              value={markdown}
-              onChange={(e) => commitMarkdown(e.target.value)}
-              onPaste={(e) => void handlePasteUpload(e)}
-              onDrop={async (e) => {
-                if (e.dataTransfer.files?.length > 0) {
-                  e.preventDefault();
-                  setIsUploadingInline(true);
-                  for (const f of Array.from(e.dataTransfer.files)) {
-                    const res = await uploadBlogMediaFile(f, { folder: 'inline' });
-                    if (res.success && res.item) {
-                      applyMarkdownInsert(`\n![${res.item.alt_text || 'Image'}](${res.item.url})\n`);
-                    }
-                  }
-                  setIsUploadingInline(false);
+          <MarkdownEditorWithImageLinks
+            markdown={markdown}
+            markdownRef={markdownRef}
+            isFullscreen={isFullscreen}
+            onChange={commitMarkdown}
+            onApplyInsert={applyMarkdownInsert}
+            onPasteUpload={handlePasteUpload}
+            onDropUpload={async (files) => {
+              setIsUploadingInline(true);
+              for (const f of Array.from(files)) {
+                const res = await uploadBlogMediaFile(f, { folder: 'inline' });
+                if (res.success && res.item) {
+                  applyMarkdownInsert(`\n![${res.item.alt_text || 'Image'}](${res.item.url})\n`);
                 }
-              }}
-              rows={isFullscreen ? 28 : 20}
-              placeholder="Write in Markdown or paste clipboard images directly (Ctrl/Cmd+V)..."
-              className="w-full p-4 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0d0d0f] font-mono text-sm leading-relaxed text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
-            />
-          </div>
+              }
+              setIsUploadingInline(false);
+            }}
+            onOpenMediaDrawer={() => setMediaDrawerTarget({ blockId: 'markdown', field: 'markdown' })}
+          />
         ) : (
           <div className="space-y-3">
             {normalizedBlocks.map((block, idx) => (
@@ -767,8 +684,15 @@ export const BlogBlockEditor: React.FC<BlogBlockEditorProps> = ({
                   <div className="flex flex-wrap items-center gap-1">
                     {(block.type === 'heading' || block.type === 'paragraph') && (
                       <div className="flex items-center border-r border-slate-200 dark:border-white/10 pr-1.5 mr-0.5 gap-0.5">
-                        {(['left', 'center', 'right'] as const).map((al) => {
-                          const Icon = al === 'center' ? AlignCenter : al === 'right' ? AlignRight : AlignLeft;
+                        {(['left', 'center', 'right', 'justify'] as const).map((al) => {
+                          const Icon =
+                            al === 'center'
+                              ? AlignCenter
+                              : al === 'right'
+                              ? AlignRight
+                              : al === 'justify'
+                              ? AlignJustify
+                              : AlignLeft;
                           return (
                             <button
                               key={al}
@@ -1326,7 +1250,14 @@ export const BlogBlockEditor: React.FC<BlogBlockEditorProps> = ({
                           <option value={3}>3 Columns</option>
                         </select>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <GalleryUrlAdder
+                          onAdd={(url, alt) =>
+                            updateBlock(block.id, {
+                              images: [...(block.images || []), { url, alt }],
+                            })
+                          }
+                        />
                         <label className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 cursor-pointer hover:bg-slate-50 dark:hover:bg-white/5 font-semibold">
                           Multi-Upload
                           <input
@@ -1342,7 +1273,7 @@ export const BlogBlockEditor: React.FC<BlogBlockEditorProps> = ({
                         <button
                           type="button"
                           onClick={() => setMediaDrawerTarget({ blockId: block.id, field: 'gallery' })}
-                          className="px-3 py-1.5 rounded-lg bg-blue-600 text-white font-semibold"
+                          className="px-3 py-1.5 rounded-lg bg-blue-600 text-white font-semibold cursor-pointer"
                         >
                           + From Library
                         </button>
@@ -1697,3 +1628,320 @@ export const BlogBlockEditor: React.FC<BlogBlockEditorProps> = ({
     </div>
   );
 };
+
+const AI_BLOG_PROMPT_TEMPLATE = `Write a comprehensive, well-structured blog article in Markdown for a design & technology portfolio.
+
+Formatting guidelines you MUST follow:
+1. Use clean H2 (##) and H3 (###) headings for clear navigation.
+2. For formal editorial paragraphs, optionally place <!-- align:justify --> on the line immediately before a paragraph.
+3. Include relevant external image links using standard Markdown with descriptive alt text and optional captions:
+   ![Descriptive alt text](https://images.unsplash.com/photo-example "Optional image caption")
+4. Use callouts for key insights:
+   > [!TIP] Studio Tip
+   > Actionable advice here.
+5. Include bullet lists, numbered steps, or Markdown comparison tables where helpful.
+6. Write in clear, scannable paragraphs with natural spacing.`;
+
+const MarkdownEditorWithImageLinks: React.FC<{
+  markdown: string;
+  markdownRef: React.RefObject<HTMLTextAreaElement | null>;
+  isFullscreen: boolean;
+  onChange: (next: string) => void;
+  onApplyInsert: (snippet: string) => void;
+  onPasteUpload: (e: React.ClipboardEvent) => Promise<void>;
+  onDropUpload: (files: FileList) => Promise<void>;
+  onOpenMediaDrawer: () => void;
+}> = ({
+  markdown,
+  markdownRef,
+  isFullscreen,
+  onChange,
+  onApplyInsert,
+  onPasteUpload,
+  onDropUpload,
+  onOpenMediaDrawer,
+}) => {
+  const [showImageLinkForm, setShowImageLinkForm] = useState(false);
+  const [imgUrl, setImgUrl] = useState('');
+  const [imgAlt, setImgAlt] = useState('');
+  const [imgCaption, setImgCaption] = useState('');
+  const [showAiGuide, setShowAiGuide] = useState(false);
+  const [copiedPrompt, setCopiedPrompt] = useState(false);
+
+  const handleInsertImageLink = () => {
+    const clean = imgUrl.trim();
+    if (!clean) return;
+    const alt = imgAlt.trim() || 'Article image';
+    const cap = imgCaption.trim();
+    const md = cap ? `\n![${alt}](${clean} "${cap.replace(/"/g, "'")}")\n` : `\n![${alt}](${clean})\n`;
+    onApplyInsert(md);
+    setImgUrl('');
+    setImgAlt('');
+    setImgCaption('');
+    setShowImageLinkForm(false);
+  };
+
+  return (
+    <div className="space-y-3">
+      {/* Markdown Toolbar */}
+      <div className="flex items-center gap-1 p-2 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.02] overflow-x-auto no-scrollbar">
+        <button
+          type="button"
+          onClick={() => onApplyInsert('**bold**')}
+          className="min-h-[36px] min-w-[36px] shrink-0 flex items-center justify-center rounded-lg hover:bg-white dark:hover:bg-white/10 cursor-pointer"
+          title="Bold"
+        >
+          <Bold size={14} />
+        </button>
+        <button
+          type="button"
+          onClick={() => onApplyInsert('*italic*')}
+          className="min-h-[36px] min-w-[36px] shrink-0 flex items-center justify-center rounded-lg hover:bg-white dark:hover:bg-white/10 cursor-pointer"
+          title="Italic"
+        >
+          <Italic size={14} />
+        </button>
+        <button
+          type="button"
+          onClick={() => onApplyInsert('<u>underline</u>')}
+          className="min-h-[36px] min-w-[36px] shrink-0 flex items-center justify-center rounded-lg hover:bg-white dark:hover:bg-white/10 cursor-pointer"
+          title="Underline"
+        >
+          <Underline size={14} />
+        </button>
+        <button
+          type="button"
+          onClick={() => onApplyInsert('~~strikethrough~~')}
+          className="min-h-[36px] min-w-[36px] shrink-0 flex items-center justify-center rounded-lg hover:bg-white dark:hover:bg-white/10 cursor-pointer"
+          title="Strikethrough"
+        >
+          <Strikethrough size={14} />
+        </button>
+        <button
+          type="button"
+          onClick={() => onApplyInsert('`code`')}
+          className="min-h-[36px] min-w-[36px] shrink-0 flex items-center justify-center rounded-lg hover:bg-white dark:hover:bg-white/10 cursor-pointer"
+          title="Inline Code"
+        >
+          <Code2 size={14} />
+        </button>
+        <button
+          type="button"
+          onClick={() => onApplyInsert('[Link label](https://)')}
+          className="min-h-[36px] min-w-[36px] shrink-0 flex items-center justify-center rounded-lg hover:bg-white dark:hover:bg-white/10 cursor-pointer"
+          title="Hyperlink"
+        >
+          <LinkIcon size={14} />
+        </button>
+        <button
+          type="button"
+          onClick={() => onApplyInsert('\n<!-- align:justify -->\n')}
+          className="min-h-[36px] shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium hover:bg-white dark:hover:bg-white/10 cursor-pointer"
+          title="Justify Next Paragraph"
+        >
+          <AlignJustify size={14} />
+          <span className="hidden md:inline">Justify</span>
+        </button>
+        <span className="w-px h-5 bg-slate-200 dark:bg-white/10 mx-1 shrink-0" />
+        <button
+          type="button"
+          onClick={() => onApplyInsert('\n## Heading\n')}
+          className="min-h-[36px] shrink-0 px-2.5 py-1 rounded-lg text-xs font-mono hover:bg-white dark:hover:bg-white/10 cursor-pointer"
+        >
+          H2
+        </button>
+        <button
+          type="button"
+          onClick={() => onApplyInsert('\n> [!TIP] Studio Tip\n> Helpful detail here.\n')}
+          className="min-h-[36px] shrink-0 px-2.5 py-1 rounded-lg text-xs font-mono hover:bg-white dark:hover:bg-white/10 cursor-pointer"
+        >
+          + Callout
+        </button>
+        <button
+          type="button"
+          onClick={() => onApplyInsert('\n| Column 1 | Column 2 |\n| --- | --- |\n| Value A | Value B |\n')}
+          className="min-h-[36px] shrink-0 px-2.5 py-1 rounded-lg text-xs font-mono hover:bg-white dark:hover:bg-white/10 cursor-pointer"
+        >
+          + Table
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowAiGuide((v) => !v)}
+          className={`min-h-[36px] shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer ${
+            showAiGuide
+              ? 'bg-blue-50 dark:bg-sky-500/15 text-blue-600 dark:text-sky-400'
+              : 'hover:bg-white dark:hover:bg-white/10 text-slate-600 dark:text-slate-300'
+          }`}
+          title="AI Markdown Guide & Prompt"
+        >
+          <Sparkles size={13} />
+          <span className="hidden sm:inline">AI Guide</span>
+        </button>
+        <div className="ml-auto flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowImageLinkForm((v) => !v)}
+            className={`min-h-[36px] inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-semibold cursor-pointer ${
+              showImageLinkForm
+                ? 'border-blue-500 bg-blue-50 dark:bg-sky-500/10 text-blue-600 dark:text-sky-400'
+                : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#16161a] text-slate-700 dark:text-slate-200'
+            }`}
+          >
+            <LinkIcon size={13} />
+            <span>Image Link</span>
+          </button>
+          <button
+            type="button"
+            onClick={onOpenMediaDrawer}
+            className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-blue-600 text-white text-xs font-semibold cursor-pointer"
+          >
+            <ImageIcon size={13} />
+            <span>Media</span>
+          </button>
+        </div>
+      </div>
+
+      {showImageLinkForm && (
+        <div className="p-3 rounded-xl border border-blue-200 dark:border-sky-500/30 bg-blue-50/40 dark:bg-sky-950/20 space-y-2 text-xs">
+          <div className="flex items-center justify-between">
+            <span className="font-semibold text-slate-800 dark:text-slate-100">
+              Insert Image by External Link (Markdown)
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowImageLinkForm(false)}
+              className="text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
+            >
+              ×
+            </button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+            <input
+              type="url"
+              value={imgUrl}
+              onChange={(e) => setImgUrl(e.target.value)}
+              placeholder="https://images.unsplash.com/photo-..."
+              className="sm:col-span-5 min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#111113] font-mono"
+            />
+            <input
+              type="text"
+              value={imgAlt}
+              onChange={(e) => setImgAlt(e.target.value)}
+              placeholder="Alt description"
+              className="sm:col-span-3 min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#111113]"
+            />
+            <input
+              type="text"
+              value={imgCaption}
+              onChange={(e) => setImgCaption(e.target.value)}
+              placeholder="Optional caption"
+              className="sm:col-span-2 min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#111113]"
+            />
+            <button
+              type="button"
+              onClick={handleInsertImageLink}
+              className="sm:col-span-2 min-h-[38px] px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold cursor-pointer"
+            >
+              Insert
+            </button>
+          </div>
+        </div>
+      )}
+
+      {showAiGuide && (
+        <div className="p-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.03] space-y-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-bold text-slate-800 dark:text-slate-100">
+              AI Blog Prompt &amp; Markdown Cheatsheet (Includes Image Links &amp; Justify)
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard.writeText(AI_BLOG_PROMPT_TEMPLATE);
+                setCopiedPrompt(true);
+                setTimeout(() => setCopiedPrompt(false), 2000);
+              }}
+              className="min-h-[30px] px-2.5 py-1 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-950 font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              {copiedPrompt ? <Check size={12} /> : <Copy size={12} />}
+              <span>{copiedPrompt ? 'Copied Prompt!' : 'Copy AI Prompt'}</span>
+            </button>
+          </div>
+          <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+            Supported Markdown: <code className="px-1 rounded bg-slate-200/70 dark:bg-white/10">![Alt](https://... "Caption")</code> for images by link,{' '}
+            <code className="px-1 rounded bg-slate-200/70 dark:bg-white/10">&lt;!-- align:justify --&gt;</code> before paragraphs,{' '}
+            <code className="px-1 rounded bg-slate-200/70 dark:bg-white/10">&gt; [!TIP] Title</code> callouts, tables, and fenced code blocks.
+          </p>
+        </div>
+      )}
+
+      <textarea
+        ref={markdownRef}
+        value={markdown}
+        onChange={(e) => onChange(e.target.value)}
+        onPaste={(e) => void onPasteUpload(e)}
+        onDrop={async (e) => {
+          if (e.dataTransfer.files?.length > 0) {
+            e.preventDefault();
+            await onDropUpload(e.dataTransfer.files);
+          }
+        }}
+        rows={isFullscreen ? 28 : 20}
+        placeholder="Write in Markdown, insert external image URLs, or paste clipboard images directly (Ctrl/Cmd+V)..."
+        className="w-full p-4 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0d0d0f] font-mono text-sm leading-relaxed text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+      />
+    </div>
+  );
+};
+
+const GalleryUrlAdder: React.FC<{ onAdd: (url: string, alt?: string) => void }> = ({ onAdd }) => {
+  const [open, setOpen] = useState(false);
+  const [url, setUrl] = useState('');
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/5 font-semibold inline-flex items-center gap-1 cursor-pointer"
+      >
+        <LinkIcon size={12} />
+        <span>+ Image Link</span>
+      </button>
+    );
+  }
+
+  return (
+    <div className="flex items-center gap-1.5">
+      <input
+        type="url"
+        value={url}
+        onChange={(e) => setUrl(e.target.value)}
+        placeholder="https://..."
+        className="w-44 px-2.5 py-1 rounded-lg border border-blue-400 bg-white dark:bg-[#111113] text-xs font-mono"
+      />
+      <button
+        type="button"
+        onClick={() => {
+          const clean = url.trim();
+          if (clean) {
+            onAdd(clean, '');
+            setUrl('');
+            setOpen(false);
+          }
+        }}
+        className="px-2.5 py-1 rounded-lg bg-blue-600 text-white font-semibold cursor-pointer"
+      >
+        Add
+      </button>
+      <button
+        type="button"
+        onClick={() => setOpen(false)}
+        className="px-2 py-1 rounded-lg text-slate-500 hover:text-slate-800 dark:hover:text-white cursor-pointer"
+      >
+        ×
+      </button>
+    </div>
+  );
+};
+

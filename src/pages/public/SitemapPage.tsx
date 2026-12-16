@@ -2,9 +2,10 @@ import React from 'react';
 import { useData } from '../../context/DataContext';
 import { SITE_DOMAIN } from '../../lib/seo';
 import { isBlogPostPubliclyLive, slugifyBlogText } from '../../lib/blogContent';
+import { getArcadeToolSlug, getArcadeTools } from '../../lib/siteDefaults';
 
 export const SitemapPage: React.FC = () => {
-  const { projects, blogPosts } = useData();
+  const { projects, blogPosts, siteSettings } = useData();
   const baseUrl = SITE_DOMAIN;
   const todayDate = new Date().toISOString().split('T')[0];
 
@@ -77,7 +78,15 @@ export const SitemapPage: React.FC = () => {
     })),
   ];
 
-  const dynamicRoutes = [...projectRoutes, ...blogRoutes, ...taxonomyRoutes];
+  const enabledArcadeTools = getArcadeTools(siteSettings).filter((t) => t.enabled);
+  const arcadeToolRoutes = enabledArcadeTools.map((tool) => ({
+    url: `${baseUrl}/arcade/${getArcadeToolSlug(tool, enabledArcadeTools)}`,
+    priority: '0.65',
+    changefreq: 'weekly',
+    lastmod: todayDate,
+  }));
+
+  const dynamicRoutes = [...projectRoutes, ...blogRoutes, ...taxonomyRoutes, ...arcadeToolRoutes];
 
   const xmlContent = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">

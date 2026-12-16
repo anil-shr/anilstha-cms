@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React from 'react';
+import { DynamicIcon } from '../common/DynamicIcon';
 
 export interface SocialIconProps {
   platform: string;
@@ -10,7 +11,7 @@ export interface SocialIconProps {
 /**
  * High-definition, pixel-aligned vector icons for all social networks and creative portfolios.
  * Features standard 24x24 viewBox, evenodd fill rules to eliminate black box glitching,
- * and support for custom upload URLs with error fallback.
+ * and support for custom upload URLs and Iconify icons with error fallback.
  */
 export const SocialIcon: React.FC<SocialIconProps> = ({
   platform,
@@ -18,16 +19,14 @@ export const SocialIcon: React.FC<SocialIconProps> = ({
   className = 'w-4 h-4',
   useBrandColor = false,
 }) => {
-  const [imgError, setImgError] = useState(false);
-
-  // If a valid custom icon URL is provided and has not errored, render it
-  if (customIconUrl && !imgError && customIconUrl.trim() !== '') {
+  // If a valid custom icon URL or Iconify reference is provided, render via DynamicIcon
+  if (customIconUrl && customIconUrl.trim() !== '') {
     return (
-      <img
-        src={customIconUrl}
+      <DynamicIcon
+        customIconUrl={customIconUrl}
+        fallback="globe"
         alt={platform}
-        onError={() => setImgError(true)}
-        className={`${className} object-contain shrink-0`}
+        className={className}
       />
     );
   }

@@ -448,7 +448,8 @@ const KNOWN_DIRECTIVE_KINDS = new Set([
 ]);
 
 const STANDALONE_IMG_REGEX = /^!\[([^\]]*)\]\((?:<([^>]+)>|([^\s)]+))(?:\s+"([^"]*)")?\)$/;
-const HEADING_LINE_REGEX = /^(#{1,6})\s+(.+?)(?:\s+<!--\s*align:(left|center|right)\s*-->)?$/;
+const HEADING_LINE_REGEX = /^(#{1,6})\s+(.+?)(?:\s+<!--\s*align:(left|center|right|justify)\s*-->)?$/;
+const ALIGN_HINT_REGEX = /^<!--\s*align:(left|center|right|justify)\s*-->$/;
 const DIVIDER_LINE_REGEX = /^(-{3,}|\*{3,}|_{3,})$/;
 const FOOTNOTE_LINE_REGEX = /^\[\^([^\]]+)\]:\s*(.+)$/;
 const LIST_LINE_REGEX = /^(\s*)([-*+]|\d+\.)\s+/;
@@ -466,6 +467,7 @@ function isBlockStarterAt(lines: string[], idx: number): boolean {
   const t = raw.trim();
   if (!t) return true;
   if (HEADING_LINE_REGEX.test(t)) return true;
+  if (ALIGN_HINT_REGEX.test(t)) return true;
   if (DIVIDER_LINE_REGEX.test(t)) return true;
   if (FOOTNOTE_LINE_REGEX.test(t)) return true;
   if (STANDALONE_IMG_REGEX.test(t)) return true;
@@ -791,12 +793,26 @@ export function markdownToBlocks(markdown: string): BlogBlock[] {
       continue;
     }
 
-    // 10. Alignment hint + paragraph (never drop non-empty lines)
-    let align: 'left' | 'center' | 'right' = 'left';
-    const alignHint = trimmed.match(/^<!--\s*align:(left|center|right)\s*-->$/);
+    // 10. Alignment hint + heading/paragraph (never drop non-empty lines)
+    let align: 'left' | 'center' | 'right' | 'justify' = 'left';
+    const alignHint = trimmed.match(ALIGN_HINT_REGEX);
     if (alignHint) {
       align = alignHint[1] as any;
       i++;
+      if (i < lines.length) {
+        const nextHeadingMatch = lines[i].trim().match(HEADING_LINE_REGEX);
+        if (nextHeadingMatch) {
+          blocks.push({
+            id: createBlogBlockId('hd'),
+            type: 'heading',
+            level: nextHeadingMatch[1].length as 1 | 2 | 3 | 4 | 5 | 6,
+            text: nextHeadingMatch[2].replace(/\s+#+\s*$/, '').trim(),
+            align: (nextHeadingMatch[3] as any) || align,
+          });
+          i++;
+          continue;
+        }
+      }
     }
 
     const paraLines: string[] = [];

@@ -1,7 +1,13 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { updateSEO } from '../../lib/seo';
+import { SITE_DOMAIN, updateSEO } from '../../lib/seo';
+import { useRouter } from '../../lib/router';
 import { useData } from '../../context/DataContext';
-import { getArcadeTools, getSiteCopy } from '../../lib/siteDefaults';
+import {
+  findArcadeToolByIdentifier,
+  getArcadeToolSlug,
+  getArcadeTools,
+  getSiteCopy,
+} from '../../lib/siteDefaults';
 import { ArcadeToolItem } from '../../types/database';
 import { playClick, playToggle } from '../../lib/soundEffects';
 import { NepaliDateConverter } from '../../components/public/NepaliDateConverter';
@@ -9,16 +15,15 @@ import { ReactionRushGame } from '../../components/public/arcade/ReactionRushGam
 import { PixelArtCreator } from '../../components/public/arcade/PixelArtCreator';
 import { TicTacToeGame } from '../../components/public/arcade/TicTacToeGame';
 import { FlexboxChallenge } from '../../components/public/arcade/FlexboxChallenge';
+import { DynamicIcon } from '../../components/common/DynamicIcon';
 import {
   Gamepad2,
-  Palette,
   Play,
   Sparkles,
   Volume2,
   VolumeX,
   Copy,
   Check,
-  Calendar,
   ChevronUp,
   ChevronDown,
   ChevronLeft,
@@ -27,45 +32,139 @@ import {
   Lock,
   Unlock,
   Eye,
-  Code,
-  Cpu,
   Monitor,
   Zap,
-  Grid,
-  Swords,
-  Wrench,
-  Globe,
   ExternalLink,
+  RefreshCw,
+  Maximize2,
+  Minimize2,
+  ShieldCheck,
+  Code,
+  Cpu,
+  Link2,
 } from 'lucide-react';
 
-const getArcadeToolIcon = (iconName?: string): React.ComponentType<{ className?: string }> => {
-  switch ((iconName || '').toLowerCase()) {
-    case 'palette':
-      return Palette;
-    case 'zap':
-      return Zap;
-    case 'grid':
-      return Grid;
-    case 'swords':
-      return Swords;
-    case 'code':
-      return Code;
-    case 'trophy':
-      return Trophy;
-    case 'gamepad':
-      return Gamepad2;
-    case 'calendar':
-      return Calendar;
-    case 'wrench':
-      return Wrench;
-    case 'globe':
-      return Globe;
-    case 'external':
-      return ExternalLink;
-    case 'sparkles':
-    default:
-      return Sparkles;
-  }
+const ArcadeEmbedFrame: React.FC<{ item: ArcadeToolItem; safeUrl: string }> = ({ item, safeUrl }) => {
+  const isExternalHttp = safeUrl.startsWith('https://') || safeUrl.startsWith('http://');
+  const defaultMode: 'proxy' | 'direct' =
+    isExternalHttp && item.embedMode !== 'direct' ? 'proxy' : 'direct';
+  const [mode, setMode] = useState<'proxy' | 'direct'>(defaultMode);
+  const [reloadNonce, setReloadNonce] = useState(0);
+  const [expanded, setExpanded] = useState(false);
+
+  useEffect(() => {
+    setMode(isExternalHttp && item.embedMode !== 'direct' ? 'proxy' : 'direct');
+    setReloadNonce(0);
+  }, [item.id, item.embedMode, isExternalHttp]);
+
+  const frameSrc =
+    mode === 'proxy' && isExternalHttp
+      ? `/api/arcade/proxy?url=${encodeURIComponent(safeUrl)}&_v=${reloadNonce}`
+      : safeUrl;
+
+  return (
+    <div className="bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 sm:p-6 shadow-xs space-y-4">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 border-b border-zinc-200 dark:border-zinc-800">
+        <div className="flex items-start gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-sky-400 flex items-center justify-center shrink-0 p-1.5">
+            <DynamicIcon
+              icon={item.icon}
+              customIconUrl={item.customIconUrl}
+              fallback="globe"
+              alt={item.label}
+              className="w-5 h-5"
+            />
+          </div>
+          <div className="min-w-0">
+            <span className="text-[11px] font-mono uppercase tracking-widest text-blue-600 dark:text-sky-400 font-semibold block">
+              {item.category || 'Tool'} {item.badgeText ? `• ${item.badgeText}` : ''}
+            </span>
+            <h2 className="text-lg sm:text-xl font-bold text-zinc-900 dark:text-white truncate">
+              {item.label}
+            </h2>
+            {(item.subtitle || item.description) && (
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 line-clamp-2">
+                {item.description || item.subtitle}
+              </p>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+          {isExternalHttp && (
+            <button
+              type="button"
+              onClick={() => {
+                playClick();
+                setMode((prev) => (prev === 'proxy' ? 'direct' : 'proxy'));
+              }}
+              className={`min-h-[36px] px-2.5 py-1.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1.5 border cursor-pointer transition-colors ${
+                mode === 'proxy'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/40'
+                  : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700'
+              }`}
+              title="Switch between Seamless Proxy (bypasses iframe blocks) and Direct iframe"
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>{mode === 'proxy' ? 'Seamless Mode' : 'Direct Mode'}</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              playClick();
+              setReloadNonce((n) => n + 1);
+            }}
+            className="min-h-[36px] min-w-[36px] px-2.5 py-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-200 inline-flex items-center justify-center gap-1 cursor-pointer"
+            title="Reload embedded app"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              playClick();
+              setExpanded((v) => !v);
+            }}
+            className="min-h-[36px] min-w-[36px] px-2.5 py-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-200 inline-flex items-center justify-center gap-1 cursor-pointer"
+            title={expanded ? 'Compact Height' : 'Expand Frame Height'}
+          >
+            {expanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+          </button>
+
+          <a
+            href={safeUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => playClick()}
+            className="min-h-[36px] px-3 py-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-xs font-semibold text-zinc-800 dark:text-zinc-100 inline-flex items-center gap-1.5"
+          >
+            <span>Open Original</span>
+            <ExternalLink className="w-3.5 h-3.5" />
+          </a>
+        </div>
+      </div>
+
+      <div className="rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-black/40">
+        <iframe
+          key={`${item.id}-${mode}-${reloadNonce}`}
+          src={frameSrc}
+          title={item.label}
+          sandbox={
+            mode === 'proxy'
+              ? 'allow-scripts allow-forms allow-popups allow-downloads allow-pointer-lock allow-modals'
+              : 'allow-scripts allow-same-origin allow-forms allow-popups allow-downloads'
+          }
+          loading="lazy"
+          className={`w-full border-0 transition-all ${
+            expanded ? 'h-[76vh] min-h-[620px]' : 'h-[540px] sm:h-[640px]'
+          }`}
+        />
+      </div>
+    </div>
+  );
 };
 
 const sanitizeToolUrl = (raw?: string): string | null => {
@@ -81,98 +180,85 @@ const sanitizeToolUrl = (raw?: string): string | null => {
   return null;
 };
 
-const matchInitialToolId = (tools: ArcadeToolItem[]): string => {
-  if (tools.length === 0) return '';
-  if (typeof window !== 'undefined') {
-    const hash = window.location.hash.replace('#', '').toLowerCase();
-    const search = window.location.search.toLowerCase();
-    const pathname = window.location.pathname.toLowerCase();
-
-    const byId = tools.find((t) => t.id.toLowerCase() === hash);
-    if (byId) return byId.id;
-
-    const matchBuiltin = (key: string) =>
-      tools.find((t) => t.builtinKey?.toLowerCase() === key.toLowerCase());
-
-    if (hash.includes('reaction') || search.includes('reaction')) {
-      return matchBuiltin('REACTION')?.id || tools[0].id;
-    }
-    if (hash.includes('pixel') || search.includes('pixel')) {
-      return matchBuiltin('PIXEL')?.id || tools[0].id;
-    }
-    if (hash.includes('tic') || search.includes('tic')) {
-      return matchBuiltin('TICTACTOE')?.id || tools[0].id;
-    }
-    if (hash.includes('flex') || search.includes('flex')) {
-      return matchBuiltin('FLEXBOX')?.id || tools[0].id;
-    }
-    if (hash.includes('dino') || search.includes('dino')) {
-      return matchBuiltin('DINO')?.id || tools[0].id;
-    }
-    if (hash.includes('snake') || search.includes('snake')) {
-      return matchBuiltin('SNAKE')?.id || tools[0].id;
-    }
-    if (
-      hash.includes('date') ||
-      hash.includes('converter') ||
-      search.includes('date') ||
-      search.includes('converter') ||
-      pathname.includes('converter')
-    ) {
-      return matchBuiltin('DATE')?.id || tools[0].id;
+const resolveToolFromRoute = (
+  tools: ArcadeToolItem[],
+  arcadeSlug?: string,
+  search?: string
+): ArcadeToolItem | undefined => {
+  if (tools.length === 0) return undefined;
+  if (arcadeSlug) {
+    const matched = findArcadeToolByIdentifier(tools, arcadeSlug);
+    if (matched) return matched;
+  }
+  if (search) {
+    const sp = new URLSearchParams(search);
+    const toolParam = sp.get('tool');
+    if (toolParam) {
+      const matched = findArcadeToolByIdentifier(tools, toolParam);
+      if (matched) return matched;
     }
   }
-  return tools[0].id;
+  if (typeof window !== 'undefined') {
+    const hash = window.location.hash.replace('#', '');
+    if (hash) {
+      const matched = findArcadeToolByIdentifier(tools, hash);
+      if (matched) return matched;
+    }
+    const pathname = window.location.pathname.toLowerCase();
+    if (pathname.includes('converter')) {
+      const matched = findArcadeToolByIdentifier(tools, 'date');
+      if (matched) return matched;
+    }
+  }
+  return tools[0];
 };
 
 export const ArcadePage: React.FC = () => {
   const { siteSettings } = useData();
+  const { path, search, params, navigate } = useRouter();
   const siteCopy = getSiteCopy(siteSettings);
+  const [copiedDirectUrl, setCopiedDirectUrl] = useState(false);
 
   const enabledTools = useMemo(
     () => getArcadeTools(siteSettings).filter((t) => t.enabled),
     [siteSettings]
   );
 
-  const [activeToolId, setActiveToolId] = useState<string>(() =>
-    matchInitialToolId(enabledTools)
+  const activeTool = useMemo(
+    () => resolveToolFromRoute(enabledTools, params.arcadeSlug, search) || enabledTools[0],
+    [enabledTools, params.arcadeSlug, search]
   );
+  const activeToolId = activeTool?.id || '';
+  const activeSlug = activeTool ? getArcadeToolSlug(activeTool, enabledTools) : '';
+
+  const selectTool = (tool: ArcadeToolItem) => {
+    const slug = getArcadeToolSlug(tool, enabledTools);
+    setCopiedDirectUrl(false);
+    navigate(`/arcade/${slug}`);
+  };
 
   useEffect(() => {
-    if (enabledTools.length === 0) {
-      setActiveToolId('');
-      return;
+    const isSubRoute = path.startsWith('/arcade/') && Boolean(params.arcadeSlug);
+    if (activeTool && isSubRoute) {
+      updateSEO({
+        title: `${activeTool.label} — ${siteCopy.arcade_heading || 'Games & Creative Tools'} | Anil Shrestha`,
+        description:
+          activeTool.subtitle ||
+          activeTool.description ||
+          siteCopy.arcade_subtitle ||
+          'Interactive designer arcade playground featuring creative utilities and browser mini-games.',
+        canonicalUrl: `${SITE_DOMAIN}/arcade/${activeSlug}`,
+      });
+    } else {
+      updateSEO({
+        title: `${siteCopy.arcade_heading || 'Games & Creative Tools'} — Anil Shrestha`,
+        description:
+          siteCopy.arcade_subtitle ||
+          'Interactive designer arcade playground featuring creative utilities and browser mini-games.',
+        canonicalUrl: `${SITE_DOMAIN}/arcade`,
+      });
     }
-    if (!enabledTools.some((t) => t.id === activeToolId)) {
-      setActiveToolId(matchInitialToolId(enabledTools));
-    }
-  }, [enabledTools, activeToolId]);
-
-  useEffect(() => {
-    const syncToolFromUrl = () => {
-      if (enabledTools.length === 0) return;
-      const matched = matchInitialToolId(enabledTools);
-      if (matched) setActiveToolId(matched);
-    };
-    window.addEventListener('hashchange', syncToolFromUrl);
-    window.addEventListener('popstate', syncToolFromUrl);
-    return () => {
-      window.removeEventListener('hashchange', syncToolFromUrl);
-      window.removeEventListener('popstate', syncToolFromUrl);
-    };
-  }, [enabledTools]);
-
-  useEffect(() => {
-    updateSEO({
-      title: `${siteCopy.arcade_heading || 'Games & Creative Tools'} — Anil Shrestha`,
-      description:
-        siteCopy.arcade_subtitle ||
-        'Interactive designer arcade playground featuring creative utilities and browser mini-games.',
-      canonicalUrl: 'https://anilshrestha11.com.np/arcade',
-    });
-  }, [siteCopy.arcade_heading, siteCopy.arcade_subtitle]);
-
-  const activeTool = enabledTools.find((t) => t.id === activeToolId) || enabledTools[0];
+  }, [activeTool, activeSlug, path, params.arcadeSlug, siteCopy.arcade_heading, siteCopy.arcade_subtitle]);
 
   const renderActiveTool = (item: ArcadeToolItem) => {
     if (item.kind === 'builtin') {
@@ -201,51 +287,20 @@ export const ArcadePage: React.FC = () => {
     const safeUrl = sanitizeToolUrl(item.url);
 
     if (item.kind === 'embed' && safeUrl) {
-      return (
-        <div className="bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 sm:p-8 shadow-xs space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-zinc-200 dark:border-zinc-800">
-            <div>
-              <span className="text-xs font-mono uppercase tracking-widest text-blue-600 dark:text-sky-400 font-semibold block mb-1">
-                {item.category || 'Tool'} {item.badgeText ? `• ${item.badgeText}` : ''}
-              </span>
-              <h2 className="text-xl sm:text-2xl font-bold text-zinc-900 dark:text-white">
-                {item.label}
-              </h2>
-              {(item.subtitle || item.description) && (
-                <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 mt-1">
-                  {item.description || item.subtitle}
-                </p>
-              )}
-            </div>
-            <a
-              href={safeUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => playClick()}
-              className="min-h-[42px] px-4 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-xs font-bold text-zinc-800 dark:text-zinc-100 inline-flex items-center gap-1.5 shrink-0 self-start sm:self-auto"
-            >
-              <span>Open Fullscreen</span>
-              <ExternalLink className="w-3.5 h-3.5" />
-            </a>
-          </div>
-          <div className="rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-black/40">
-            <iframe
-              src={safeUrl}
-              title={item.label}
-              sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
-              loading="lazy"
-              className="w-full h-[520px] sm:h-[600px] border-0"
-            />
-          </div>
-        </div>
-      );
+      return <ArcadeEmbedFrame item={item} safeUrl={safeUrl} />;
     }
 
     return (
       <div className="bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 sm:p-10 shadow-xs space-y-5">
         <div className="flex items-start gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-sky-400 flex items-center justify-center shrink-0">
-            {React.createElement(getArcadeToolIcon(item.icon), { className: 'w-6 h-6' })}
+          <div className="w-12 h-12 rounded-2xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-sky-400 flex items-center justify-center shrink-0 p-2">
+            <DynamicIcon
+              icon={item.icon}
+              customIconUrl={item.customIconUrl}
+              fallback={item.category === 'Game' ? 'gamepad' : 'wrench'}
+              alt={item.label}
+              className="w-6 h-6"
+            />
           </div>
           <div className="space-y-1.5 min-w-0">
             <span className="text-xs font-mono uppercase tracking-widest text-blue-600 dark:text-sky-400 font-semibold block">
@@ -322,7 +377,8 @@ export const ArcadePage: React.FC = () => {
               value={activeTool?.id || ''}
               onChange={(e) => {
                 playClick();
-                setActiveToolId(e.target.value);
+                const picked = enabledTools.find((t) => t.id === e.target.value);
+                if (picked) selectTool(picked);
               }}
               className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 text-sm font-semibold text-zinc-900 dark:text-white focus:border-blue-500 focus:outline-none"
             >
@@ -335,19 +391,22 @@ export const ArcadePage: React.FC = () => {
             </select>
           </div>
 
-          {/* Horizontal Tab Strip (Tablet & Desktop, plus compact swipe strip on mobile if desired) */}
+          {/* Horizontal Tab Strip (Each tab is also a direct URL link /arcade/:slug) */}
           <div className="w-full overflow-x-auto no-scrollbar py-1">
             <div className="flex items-center gap-1.5 p-1.5 rounded-2xl bg-zinc-100 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 shadow-xs w-max min-w-full sm:min-w-0 sm:justify-start">
               {enabledTools.map((tool) => {
-                const Icon = getArcadeToolIcon(tool.icon);
                 const isActive = activeTool?.id === tool.id;
+                const toolSlug = getArcadeToolSlug(tool, enabledTools);
+                const toolHref = `/arcade/${toolSlug}`;
                 return (
-                  <button
+                  <a
                     key={tool.id}
-                    type="button"
-                    onClick={() => {
+                    href={toolHref}
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                      e.preventDefault();
                       playClick();
-                      setActiveToolId(tool.id);
+                      selectTool(tool);
                     }}
                     className={`flex items-center gap-2 px-3.5 sm:px-4 min-h-[42px] rounded-xl text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                       isActive
@@ -355,7 +414,12 @@ export const ArcadePage: React.FC = () => {
                         : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-200/70 dark:hover:bg-zinc-800'
                     }`}
                   >
-                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                    <DynamicIcon
+                      icon={tool.icon}
+                      customIconUrl={tool.customIconUrl}
+                      fallback={tool.category === 'Game' ? 'gamepad' : 'wrench'}
+                      className="w-3.5 h-3.5 shrink-0"
+                    />
                     <span>{tool.shortLabel || tool.label}</span>
                     {tool.badgeText && (
                       <span
@@ -368,14 +432,116 @@ export const ArcadePage: React.FC = () => {
                         {tool.badgeText}
                       </span>
                     )}
-                  </button>
+                  </a>
                 );
               })}
             </div>
           </div>
 
+          {/* Direct Shareable Tool/Game Link Bar */}
+          {activeTool && (
+            <div className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 rounded-xl bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 text-xs">
+              <div className="flex items-center gap-2 min-w-0">
+                <Link2 className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400 shrink-0" />
+                <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                  /arcade/{activeSlug}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playClick();
+                    const fullUrl =
+                      typeof window !== 'undefined'
+                        ? `${window.location.origin}/arcade/${activeSlug}`
+                        : `${SITE_DOMAIN}/arcade/${activeSlug}`;
+                    navigator.clipboard?.writeText(fullUrl).catch(() => {});
+                    setCopiedDirectUrl(true);
+                    setTimeout(() => setCopiedDirectUrl(false), 1800);
+                  }}
+                  className="min-h-[34px] px-3 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-100 font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  {copiedDirectUrl ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-500" />
+                      <span className="text-emerald-600 dark:text-emerald-400">Link Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>Copy Tool Link</span>
+                    </>
+                  )}
+                </button>
+                <a
+                  href={`/arcade/${activeSlug}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => playClick()}
+                  title="Open this tool in a new browser tab"
+                  className="min-h-[34px] px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 font-semibold inline-flex items-center gap-1"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Open Tab</span>
+                </a>
+              </div>
+            </div>
+          )}
+
           {/* Active Tool/Game Container */}
           <div className="w-full">{activeTool && renderActiveTool(activeTool)}</div>
+
+          {/* Direct Links Directory for All Arcade Tools & Games */}
+          <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-mono uppercase tracking-widest text-zinc-500 dark:text-zinc-400 font-semibold">
+                Direct Links — All Games &amp; Tools
+              </span>
+              <span className="text-[11px] font-mono text-zinc-400 tabular-nums">
+                {enabledTools.length} available
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              {enabledTools.map((tool) => {
+                const slug = getArcadeToolSlug(tool, enabledTools);
+                const isActive = activeTool?.id === tool.id;
+                return (
+                  <a
+                    key={`dir-${tool.id}`}
+                    href={`/arcade/${slug}`}
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                      e.preventDefault();
+                      playClick();
+                      selectTool(tool);
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className={`p-3 rounded-xl border flex items-center gap-2.5 transition-colors ${
+                      isActive
+                        ? 'bg-blue-50/70 dark:bg-blue-950/30 border-blue-500/40 text-blue-700 dark:text-sky-300'
+                        : 'bg-white dark:bg-[#18181b] border-zinc-200 dark:border-zinc-800 hover:border-blue-500/40 text-zinc-800 dark:text-zinc-200'
+                    }`}
+                  >
+                    <span className="w-8 h-8 rounded-lg bg-zinc-100 dark:bg-white/5 flex items-center justify-center shrink-0">
+                      <DynamicIcon
+                        icon={tool.icon}
+                        customIconUrl={tool.customIconUrl}
+                        fallback={tool.category === 'Game' ? 'gamepad' : 'wrench'}
+                        className="w-4 h-4"
+                      />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold truncate">{tool.label}</p>
+                      <p className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 truncate">
+                        /arcade/{slug}
+                      </p>
+                    </div>
+                  </a>
+                );
+              })}
+            </div>
+          </div>
         </>
       )}
     </div>

@@ -7,7 +7,8 @@ import { ContentBlockSkeleton } from '../../components/public/Skeletons';
 import { Reveal } from '../../components/public/MotionPrimitives';
 import { playClick } from '../../lib/soundEffects';
 import { getSiteCopy } from '../../lib/siteDefaults';
-import { Palette, Layout, Layers, Sparkles, Wrench, CheckCircle2 } from 'lucide-react';
+import { DynamicIcon } from '../../components/common/DynamicIcon';
+import { CheckCircle2 } from 'lucide-react';
 
 export const SkillsPage: React.FC = () => {
   const { profile, skills, siteSettings, cookieConsent, isLoading } = useData();
@@ -32,21 +33,21 @@ export const SkillsPage: React.FC = () => {
       ? skills
       : skills.filter((s) => s.category === activeCategory);
 
-  const getFallbackIcon = (category: string, name: string) => {
+  const getFallbackIconKey = (category: string, name: string): string => {
     const norm = `${category} ${name}`.toLowerCase();
     if (norm.includes('ui') || norm.includes('ux') || norm.includes('web') || norm.includes('mobile')) {
-      return Layout;
+      return 'layout';
     }
     if (norm.includes('packag') || norm.includes('print') || norm.includes('dieline')) {
-      return Layers;
+      return 'layers';
     }
     if (norm.includes('vibe') || norm.includes('code') || norm.includes('frontend')) {
-      return Sparkles;
+      return 'sparkles';
     }
     if (norm.includes('tool') || norm.includes('software')) {
-      return Wrench;
+      return 'wrench';
     }
-    return Palette;
+    return 'palette';
   };
 
   return (
@@ -106,7 +107,7 @@ export const SkillsPage: React.FC = () => {
         <Reveal>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {filteredSkills.map((sk) => {
-              const FallbackIcon = getFallbackIcon(sk.category, sk.name);
+              const fallbackKey = getFallbackIconKey(sk.category, sk.name);
               return (
                 <SpotlightCard
                   key={sk.id}
@@ -115,15 +116,12 @@ export const SkillsPage: React.FC = () => {
                   <div className="space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <div className="w-11 h-11 rounded-xl bg-blue-50 dark:bg-sky-950/40 border border-blue-200/70 dark:border-white/10 text-blue-600 dark:text-sky-400 flex items-center justify-center p-2 overflow-hidden">
-                        {sk.custom_icon_url ? (
-                          <img
-                            src={sk.custom_icon_url}
-                            alt={sk.name}
-                            className="w-full h-full object-contain"
-                          />
-                        ) : (
-                          <FallbackIcon className="w-5 h-5" />
-                        )}
+                        <DynamicIcon
+                          customIconUrl={sk.custom_icon_url}
+                          fallback={fallbackKey}
+                          alt={sk.name}
+                          className="w-6 h-6"
+                        />
                       </div>
                       <span className="text-[11px] font-mono px-2.5 py-0.5 rounded-md bg-zinc-100 dark:bg-white/5 text-blue-600 dark:text-sky-400 border border-zinc-200/70 dark:border-white/10">
                         {sk.category}

@@ -126,6 +126,11 @@ export const RouterProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (blogMatch && blogMatch[1] !== 'search') {
       return { slug: blogMatch[1] };
     }
+    // Check /arcade/:arcadeSlug
+    const arcadeMatch = path.match(/^\/arcade\/([^/]+)$/);
+    if (arcadeMatch) {
+      return { arcadeSlug: arcadeMatch[1] };
+    }
     // Check /admin/projects/:id
     const adminProjMatch = path.match(/^\/admin\/projects\/([^/]+)$/);
     if (adminProjMatch && adminProjMatch[1] !== 'new') {

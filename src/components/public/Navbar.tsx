@@ -18,38 +18,13 @@ import {
   Moon,
   ArrowUpRight,
   Search,
-  Home,
-  User,
-  Wrench,
-  Layers,
-  Briefcase,
-  Gamepad2,
-  Mail,
-  FileText,
   Volume2,
   VolumeX,
-  Sparkles,
-  Globe,
-  BookOpen,
-  LucideIcon,
 } from 'lucide-react';
 import { EASE_EDITORIAL } from './MotionPrimitives';
 import { BrandMonogram } from './BrandMonogram';
+import { DynamicIcon } from '../common/DynamicIcon';
 import { getNavItems, getSiteCopy } from '../../lib/siteDefaults';
-
-const NAV_ICON_MAP: Record<string, LucideIcon> = {
-  home: Home,
-  briefcase: Briefcase,
-  layers: Layers,
-  wrench: Wrench,
-  user: User,
-  book: BookOpen,
-  gamepad: Gamepad2,
-  file: FileText,
-  mail: Mail,
-  sparkles: Sparkles,
-  globe: Globe,
-};
 
 export const Navbar: React.FC<{
   onOpenCommandPalette?: () => void;
@@ -94,12 +69,7 @@ export const Navbar: React.FC<{
   };
 
   const siteCopy = getSiteCopy(siteSettings);
-  const navLinks = getNavItems(siteSettings)
-    .filter((item) => item.visible)
-    .map((item) => ({
-      ...item,
-      iconComponent: NAV_ICON_MAP[item.icon || ''] || Sparkles,
-    }));
+  const navLinks = getNavItems(siteSettings).filter((item) => item.visible);
 
   // Lock body scroll and close on Escape when mobile drawer is open
   useEffect(() => {
@@ -383,7 +353,6 @@ export const Navbar: React.FC<{
                 {/* Nav Links List (44px+ hit targets) */}
                 <nav className="py-1 space-y-1 text-sm font-semibold" aria-label="Mobile Navigation">
                   {navLinks.map((link) => {
-                    const Icon = link.iconComponent;
                     const isActive =
                       link.to === '/'
                         ? path === '/'
@@ -403,7 +372,7 @@ export const Navbar: React.FC<{
                         }`}
                       >
                         <div className="flex items-center gap-3">
-                          <Icon className="w-4 h-4 shrink-0" />
+                          <DynamicIcon icon={link.icon} fallback="sparkles" className="w-4 h-4 shrink-0" />
                           <span>{link.label}</span>
                         </div>
                         <ArrowUpRight className="w-4 h-4 opacity-60" />

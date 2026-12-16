@@ -471,7 +471,12 @@ AS $$
     auth.role() = 'service_role' OR
     (
       auth.role() = 'authenticated' AND (
-        lower(COALESCE(auth.jwt() ->> 'email', '')) IN ('anya.24x7@gmail.com', 'inquiry@anilshrestha11.com.np') OR
+        lower(COALESCE(auth.jwt() ->> 'email', '')) IN (
+          'anya.24x7@gmail.com',
+          'anya24x77@gmail.com',
+          'anilshr76@gmail.com',
+          'inquiry@anilshrestha11.com.np'
+        ) OR
         lower(COALESCE(auth.jwt() ->> 'email', '')) IN (
           SELECT lower(trim(p.email)) FROM public.profiles p WHERE p.email IS NOT NULL AND trim(p.email) <> ''
         ) OR

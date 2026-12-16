@@ -6,11 +6,13 @@ import { trackEvent } from '../../lib/analytics';
 import { getSiteCopy } from '../../lib/siteDefaults';
 import { playClick } from '../../lib/soundEffects';
 import {
+  extractPlainTextFromBlocks,
   formatBlogPublishDateTime,
   isBlogPostPubliclyLive,
   resolveBlogDisplayOptions,
   slugifyBlogText,
 } from '../../lib/blogContent';
+import { resolveArticleBlocks } from '../../components/public/MarkdownArticleRenderer';
 import { SpotlightCard } from '../../components/public/SpotlightCard';
 import {
   MarkdownArticleRenderer,
@@ -35,7 +37,30 @@ import {
   Send,
   Share2,
   User,
+  Volume2,
+  Pause,
+  Square,
+  AlignJustify,
+  ArrowUp,
+  Type,
+  Contrast,
 } from 'lucide-react';
+
+interface ReaderPrefs {
+  fontScale: 0 | 1 | 2 | 3; // 15px, 17px, 19px, 21px
+  fontMode: 'sans' | 'serif' | 'dyslexic';
+  justifyText: boolean;
+  surface: 'default' | 'sepia' | 'contrast';
+}
+
+const DEFAULT_READER_PREFS: ReaderPrefs = {
+  fontScale: 1,
+  fontMode: 'sans',
+  justifyText: false,
+  surface: 'default',
+};
+
+const READER_FONT_SIZES = ['text-[15px]', 'text-[17px]', 'text-[19px]', 'text-[21px]'] as const;
 
 const formatFullDate = (raw?: string, includeTime = false): string => {
   if (!raw) return 'Recently published';
@@ -74,6 +99,19 @@ export const BlogPostDetailPage: React.FC = () => {
   const [activeHeadingId, setActiveHeadingId] = useState<string>('');
   const [coverLightboxOpen, setCoverLightboxOpen] = useState(false);
 
+  // Accessibility & Reading Comfort State
+  const [readerPrefs, setReaderPrefs] = useState<ReaderPrefs>(() => {
+    try {
+      const saved = localStorage.getItem('as_blog_reader_prefs');
+      if (saved) return { ...DEFAULT_READER_PREFS, ...JSON.parse(saved) };
+    } catch {}
+    return DEFAULT_READER_PREFS;
+  });
+  const [ttsStatus, setTtsStatus] = useState<'idle' | 'playing' | 'paused'>('idle');
+  const [ttsRate, setTtsRate] = useState<number>(1);
+  const [a11yAnnouncement, setA11yAnnouncement] = useState('');
+  const [showBackToTop, setShowBackToTop] = useState(false);
+
   // Comment Form State
   const [commentAuthor, setCommentAuthor] = useState('');
   const [commentEmail, setCommentEmail] = useState('');
@@ -97,7 +135,30 @@ export const BlogPostDetailPage: React.FC = () => {
   useEffect(() => {
     setMobileTocOpen(false);
     setActiveHeadingId('');
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setTtsStatus('idle');
   }, [slug]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('as_blog_reader_prefs', JSON.stringify(readerPrefs));
+    } catch {}
+  }, [readerPrefs]);
+
+  useEffect(() => {
+    const onScroll = () => {
+      setShowBackToTop(window.scrollY > 520);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
 
   const livePosts = useMemo(
     () =>
@@ -375,11 +436,76 @@ export const BlogPostDetailPage: React.FC = () => {
   const encodedShareUrl = encodeURIComponent(shareUrl);
   const isSaved = bookmarkedPostIds.includes(post.id);
   const showTocBlock = displayOpts.show_toc && headings.length > 1;
+  const speechSupported = typeof window !== 'undefined' && 'speechSynthesis' in window;
+
+  const handleToggleTts = () => {
+    if (!speechSupported) return;
+    const synth = window.speechSynthesis;
+    if (ttsStatus === 'playing') {
+      synth.pause();
+      setTtsStatus('paused');
+      setA11yAnnouncement('Article audio paused.');
+      return;
+    }
+    if (ttsStatus === 'paused') {
+      synth.resume();
+      setTtsStatus('playing');
+      setA11yAnnouncement('Article audio resumed.');
+      return;
+    }
+    synth.cancel();
+    const resolved = resolveArticleBlocks(post.content || '', post.content_blocks, post.editor_mode);
+    const bodyText = extractPlainTextFromBlocks(resolved) || post.content || '';
+    const spokenText = `${post.title}. ${post.subtitle || ''}. ${bodyText}`.replace(/\s+/g, ' ').trim();
+    if (!spokenText) return;
+    const utterance = new SpeechSynthesisUtterance(spokenText);
+    utterance.rate = ttsRate;
+    utterance.onend = () => {
+      setTtsStatus('idle');
+      setA11yAnnouncement('Finished reading article.');
+    };
+    utterance.onerror = () => {
+      setTtsStatus('idle');
+    };
+    synth.speak(utterance);
+    setTtsStatus('playing');
+    setA11yAnnouncement('Reading article aloud.');
+  };
+
+  const handleStopTts = () => {
+    if (!speechSupported) return;
+    window.speechSynthesis.cancel();
+    setTtsStatus('idle');
+    setA11yAnnouncement('Stopped article audio.');
+  };
+
+  const readerSurfaceClass =
+    readerPrefs.surface === 'sepia'
+      ? 'reader-surface-sepia bg-[#faf3e3] text-[#241c13] border-[#e2d3b5]'
+      : readerPrefs.surface === 'contrast'
+      ? 'reader-surface-contrast bg-white dark:bg-black text-black dark:text-white border-black dark:border-zinc-500'
+      : 'bg-white dark:bg-[#18181b] border-zinc-200/90 dark:border-white/10';
+
+  const readerFontClass =
+    readerPrefs.fontMode === 'serif'
+      ? 'font-serif'
+      : readerPrefs.fontMode === 'dyslexic'
+      ? 'tracking-[0.025em] [word-spacing:0.08em]'
+      : '';
 
   return (
     <article
       className="min-h-screen py-10 sm:py-16 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto text-left text-zinc-950 dark:text-zinc-100 min-w-0"
     >
+      <a
+        href="#article-main-body"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:px-4 focus:py-2 focus:rounded-lg focus:bg-blue-600 focus:text-white focus:text-xs focus:font-bold"
+      >
+        Skip to article content
+      </a>
+      <span className="sr-only" aria-live="polite">
+        {a11yAnnouncement}
+      </span>
 
       {/* Admin Draft/Scheduled Preview Banner */}
       {isPreviewMode && !isBlogPostPubliclyLive(post) && (
@@ -606,12 +732,173 @@ export const BlogPostDetailPage: React.FC = () => {
         )}
 
         {/* Article Body Column */}
-        <div className={showTocBlock ? 'lg:col-span-8 min-w-0 space-y-8' : 'lg:col-span-10 lg:col-start-2 min-w-0 space-y-8'}>
-          <div className="bg-white dark:bg-[#18181b] border border-zinc-200/90 dark:border-white/10 rounded-2xl p-5 sm:p-8 lg:p-10 shadow-xs min-w-0">
+        <div className={showTocBlock ? 'lg:col-span-8 min-w-0 space-y-5' : 'lg:col-span-10 lg:col-start-2 min-w-0 space-y-5'}>
+          {/* Accessibility & Reading Comfort Toolbar */}
+          <div
+            role="region"
+            aria-label="Reading accessibility controls"
+            className="rounded-xl bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-white/10 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs"
+          >
+            <div className="flex flex-wrap items-center gap-1.5">
+              {speechSupported && (
+                <div className="inline-flex items-center gap-1 pr-2 mr-1 border-r border-zinc-200 dark:border-white/10">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playClick();
+                      handleToggleTts();
+                    }}
+                    className={`min-h-[34px] px-2.5 py-1 rounded-lg font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                      ttsStatus === 'playing'
+                        ? 'bg-blue-600 text-white'
+                        : 'bg-zinc-100 dark:bg-white/5 hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-800 dark:text-zinc-200'
+                    }`}
+                    aria-label={ttsStatus === 'playing' ? 'Pause audio reading' : 'Listen to article'}
+                  >
+                    {ttsStatus === 'playing' ? <Pause className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+                    <span>{ttsStatus === 'playing' ? 'Pause' : ttsStatus === 'paused' ? 'Resume' : 'Listen'}</span>
+                  </button>
+                  {ttsStatus !== 'idle' && (
+                    <button
+                      type="button"
+                      onClick={handleStopTts}
+                      className="min-h-[34px] min-w-[34px] rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 inline-flex items-center justify-center cursor-pointer"
+                      aria-label="Stop reading aloud"
+                    >
+                      <Square className="w-3 h-3 fill-current" />
+                    </button>
+                  )}
+                  <select
+                    aria-label="Audio playback speed"
+                    value={ttsRate}
+                    onChange={(e) => setTtsRate(Number(e.target.value))}
+                    className="min-h-[34px] px-1.5 py-1 rounded-lg bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 text-[11px] font-mono text-zinc-700 dark:text-zinc-300"
+                  >
+                    <option value={0.9}>0.9x</option>
+                    <option value={1}>1.0x</option>
+                    <option value={1.25}>1.25x</option>
+                  </select>
+                </div>
+              )}
+
+              {/* Font Size Stepper */}
+              <div className="inline-flex items-center gap-1 pr-2 mr-1 border-r border-zinc-200 dark:border-white/10">
+                <button
+                  type="button"
+                  disabled={readerPrefs.fontScale === 0}
+                  onClick={() => {
+                    setReaderPrefs((p) => ({
+                      ...p,
+                      fontScale: Math.max(0, p.fontScale - 1) as 0 | 1 | 2 | 3,
+                    }));
+                    setA11yAnnouncement('Decreased reading text size.');
+                  }}
+                  className="min-h-[34px] min-w-[34px] px-2 rounded-lg bg-zinc-100 dark:bg-white/5 hover:bg-zinc-200 dark:hover:bg-white/10 font-bold disabled:opacity-35 cursor-pointer"
+                  aria-label="Decrease text size"
+                >
+                  A-
+                </button>
+                <button
+                  type="button"
+                  disabled={readerPrefs.fontScale === 3}
+                  onClick={() => {
+                    setReaderPrefs((p) => ({
+                      ...p,
+                      fontScale: Math.min(3, p.fontScale + 1) as 0 | 1 | 2 | 3,
+                    }));
+                    setA11yAnnouncement('Increased reading text size.');
+                  }}
+                  className="min-h-[34px] min-w-[34px] px-2 rounded-lg bg-zinc-100 dark:bg-white/5 hover:bg-zinc-200 dark:hover:bg-white/10 font-bold disabled:opacity-35 cursor-pointer"
+                  aria-label="Increase text size"
+                >
+                  A+
+                </button>
+              </div>
+
+              {/* Font / Dyslexia Friendly Spacing */}
+              <button
+                type="button"
+                onClick={() => {
+                  const order: ReaderPrefs['fontMode'][] = ['sans', 'serif', 'dyslexic'];
+                  const next = order[(order.indexOf(readerPrefs.fontMode) + 1) % order.length];
+                  setReaderPrefs((p) => ({ ...p, fontMode: next }));
+                  setA11yAnnouncement(`Switched reading font to ${next}.`);
+                }}
+                className={`min-h-[34px] px-2.5 py-1 rounded-lg font-semibold inline-flex items-center gap-1.5 border cursor-pointer ${
+                  readerPrefs.fontMode !== 'sans'
+                    ? 'bg-blue-50 dark:bg-sky-500/15 border-blue-200 dark:border-sky-500/30 text-blue-700 dark:text-sky-300'
+                    : 'bg-zinc-100 dark:bg-white/5 border-transparent text-zinc-700 dark:text-zinc-300'
+                }`}
+                title="Cycle typeface: Clean Sans, Editorial Serif, or Dyslexia-Friendly Spacing"
+              >
+                <Type className="w-3.5 h-3.5" />
+                <span>
+                  {readerPrefs.fontMode === 'serif'
+                    ? 'Serif'
+                    : readerPrefs.fontMode === 'dyslexic'
+                    ? 'Wide Spacing'
+                    : 'Sans'}
+                </span>
+              </button>
+
+              {/* Justify Text Toggle */}
+              <button
+                type="button"
+                aria-pressed={readerPrefs.justifyText}
+                onClick={() => {
+                  setReaderPrefs((p) => ({ ...p, justifyText: !p.justifyText }));
+                  setA11yAnnouncement(
+                    !readerPrefs.justifyText ? 'Justified paragraph alignment enabled.' : 'Default paragraph alignment restored.'
+                  );
+                }}
+                className={`min-h-[34px] px-2.5 py-1 rounded-lg font-semibold inline-flex items-center gap-1.5 border cursor-pointer ${
+                  readerPrefs.justifyText
+                    ? 'bg-blue-50 dark:bg-sky-500/15 border-blue-200 dark:border-sky-500/30 text-blue-700 dark:text-sky-300'
+                    : 'bg-zinc-100 dark:bg-white/5 border-transparent text-zinc-700 dark:text-zinc-300'
+                }`}
+                title="Toggle paragraph justify alignment"
+              >
+                <AlignJustify className="w-3.5 h-3.5" />
+                <span>Justify</span>
+              </button>
+            </div>
+
+            {/* Reading Surface Contrast Mode */}
+            <button
+              type="button"
+              onClick={() => {
+                const order: ReaderPrefs['surface'][] = ['default', 'sepia', 'contrast'];
+                const next = order[(order.indexOf(readerPrefs.surface) + 1) % order.length];
+                setReaderPrefs((p) => ({ ...p, surface: next }));
+                setA11yAnnouncement(`Switched reading surface to ${next}.`);
+              }}
+              className={`min-h-[34px] px-2.5 py-1 rounded-lg font-semibold inline-flex items-center gap-1.5 border cursor-pointer ${
+                readerPrefs.surface !== 'default'
+                  ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-700/40 text-amber-800 dark:text-amber-300'
+                  : 'bg-zinc-100 dark:bg-white/5 border-transparent text-zinc-700 dark:text-zinc-300'
+              }`}
+              title="Cycle reading contrast theme: Theme Default, Warm Sepia, High Contrast"
+            >
+              <Contrast className="w-3.5 h-3.5" />
+              <span>
+                {readerPrefs.surface === 'sepia'
+                  ? 'Warm Paper'
+                  : readerPrefs.surface === 'contrast'
+                  ? 'High Contrast'
+                  : 'Contrast'}
+              </span>
+            </button>
+          </div>
+
+          <div
+            id="article-main-body"
+            className={`border rounded-2xl p-5 sm:p-8 lg:p-10 shadow-xs min-w-0 transition-colors ${readerSurfaceClass} ${readerFontClass} ${READER_FONT_SIZES[readerPrefs.fontScale]}`}
+          >
             <MarkdownArticleRenderer
               content={post.content}
               blocks={post.content_blocks}
               editorMode={post.editor_mode}
+              justifyParagraphs={readerPrefs.justifyText}
             />
 
             {/* Clickable Tags + Social Share Row */}
@@ -976,6 +1263,19 @@ export const BlogPostDetailPage: React.FC = () => {
           initialIndex={0}
           onClose={() => setCoverLightboxOpen(false)}
         />
+      )}
+
+      {/* Floating Back to Top Button for Long Reads */}
+      {showBackToTop && (
+        <button
+          type="button"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          aria-label="Back to top of article"
+          className="fixed bottom-5 right-5 z-40 min-h-[44px] px-3.5 py-2 rounded-full bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 shadow-lg border border-zinc-700 dark:border-zinc-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer hover:scale-105 transition-transform"
+        >
+          <ArrowUp className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline">Top</span>
+        </button>
       )}
     </article>
   );

@@ -65,13 +65,21 @@ export default function App() {
     updateSEOByRoute(path, undefined, siteSettings?.page_meta);
   }, [path, siteSettings?.page_meta]);
 
-  // Smooth scroll to top when switching public routes (unless hash anchor exists)
+  const routeTransitionKey =
+    normalizedPath === '/arcade' ||
+    normalizedPath.startsWith('/arcade/') ||
+    normalizedPath === '/converter' ||
+    normalizedPath === '/date-converter'
+      ? '/arcade'
+      : normalizedPath;
+
+  // Smooth scroll to top when switching public routes (unless hash anchor exists or switching arcade tabs)
   useEffect(() => {
     if (typeof window === 'undefined') return;
     if (!window.location.hash) {
       window.scrollTo({ top: 0, behavior: 'auto' });
     }
-  }, [normalizedPath]);
+  }, [routeTransitionKey]);
 
   // Global Keyboard Shortcut: Cmd/Ctrl + K opens Command Palette
   useEffect(() => {
@@ -199,6 +207,7 @@ export default function App() {
     if (normalizedPath === '/skills') return <SkillsPage />;
     if (
       normalizedPath === '/arcade' ||
+      normalizedPath.startsWith('/arcade/') ||
       normalizedPath === '/converter' ||
       normalizedPath === '/date-converter'
     ) {
@@ -224,7 +233,7 @@ export default function App() {
         <Navbar onOpenCommandPalette={() => setCommandPaletteOpen(true)} />
         <main className="flex-1 relative z-10">
           <AnimatePresence mode="wait">
-            <PageTransition key={normalizedPath}>{renderPublicPage()}</PageTransition>
+            <PageTransition key={routeTransitionKey}>{renderPublicPage()}</PageTransition>
           </AnimatePresence>
         </main>
         <Footer onOpenCookieSettings={() => setCookieSettingsModalOpen(true)} />

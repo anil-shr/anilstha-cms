@@ -35,6 +35,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { Link } from '../../lib/router';
+import { IconPickerField } from '../../components/admin/IconPickerField';
 
 type ContentTab = 'sections' | 'navigation' | 'hero' | 'copy';
 
@@ -554,6 +555,23 @@ export const SiteContentManagerPage: React.FC = () => {
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       )}
+                    </div>
+
+                    <div className="md:col-span-12 pt-1">
+                      <IconPickerField
+                        label="Navigation Icon (Mobile Drawer)"
+                        iconValue={item.icon || 'sparkles'}
+                        customIconUrl={item.icon && (item.icon.startsWith('iconify:') || item.icon.startsWith('http') || item.icon.startsWith('data:') || item.icon.startsWith('/')) ? item.icon : undefined}
+                        defaultSearchQuery={item.label || 'navigation'}
+                        allowClearCustom={true}
+                        onChange={({ icon, customIconUrl }) => {
+                          markDirty();
+                          const resolved = customIconUrl || icon || 'sparkles';
+                          setNavItems((prev) =>
+                            prev.map((n, i) => (i === idx ? { ...n, icon: resolved } : n))
+                          );
+                        }}
+                      />
                     </div>
                   </div>
                 ))}

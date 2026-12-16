@@ -8,7 +8,8 @@ import { ContentBlockSkeleton } from '../../components/public/Skeletons';
 import { Reveal } from '../../components/public/MotionPrimitives';
 import { playClick } from '../../lib/soundEffects';
 import { getSiteCopy } from '../../lib/siteDefaults';
-import { Palette, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { DynamicIcon } from '../../components/common/DynamicIcon';
+import { ArrowRight, CheckCircle2 } from 'lucide-react';
 
 export const ServicesPage: React.FC = () => {
   const { profile, services, siteSettings, cookieConsent, isLoading } = useData();
@@ -74,15 +75,13 @@ export const ServicesPage: React.FC = () => {
               >
                 <div className="space-y-3">
                   <div className="w-12 h-12 rounded-xl bg-blue-50 dark:bg-sky-950/40 border border-blue-200/70 dark:border-white/10 text-blue-600 dark:text-sky-400 flex items-center justify-center p-2 overflow-hidden">
-                    {srv.custom_icon_url ? (
-                      <img
-                        src={srv.custom_icon_url}
-                        alt={srv.title}
-                        className="w-full h-full object-contain"
-                      />
-                    ) : (
-                      <Palette className="w-6 h-6" />
-                    )}
+                    <DynamicIcon
+                      icon={srv.icon}
+                      customIconUrl={srv.custom_icon_url}
+                      fallback="palette"
+                      alt={srv.title}
+                      className="w-6 h-6"
+                    />
                   </div>
                   <h2 className="text-xl font-bold text-zinc-950 dark:text-white tracking-tight">
                     {srv.title}

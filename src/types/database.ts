@@ -148,6 +148,7 @@ export type BuiltinArcadeKey =
 
 export interface ArcadeToolItem {
   id: string;
+  slug?: string;
   kind: 'builtin' | 'link' | 'embed';
   builtinKey?: BuiltinArcadeKey;
   label: string;
@@ -155,7 +156,9 @@ export interface ArcadeToolItem {
   subtitle?: string;
   description?: string;
   icon?: string;
+  customIconUrl?: string;
   url?: string;
+  embedMode?: 'proxy' | 'direct';
   category?: 'Tool' | 'Game';
   badgeText?: string;
   enabled: boolean;
@@ -196,7 +199,7 @@ export interface BlogGalleryImage {
 export interface BlogBlock {
   id: string;
   type: BlogBlockType;
-  align?: 'left' | 'center' | 'right';
+  align?: 'left' | 'center' | 'right' | 'justify';
   // Heading / Paragraph / Quote / Callout
   level?: 1 | 2 | 3 | 4 | 5 | 6;
   text?: string;

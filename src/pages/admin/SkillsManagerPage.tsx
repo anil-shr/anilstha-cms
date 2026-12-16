@@ -4,14 +4,14 @@ import { useData } from '../../context/DataContext';
 import { Skill } from '../../types/database';
 import {
   Plus,
-  Upload,
-  Image as ImageIcon,
   Check,
   X,
   Edit,
   ArrowUp,
   ArrowDown,
 } from 'lucide-react';
+import { DynamicIcon } from '../../components/common/DynamicIcon';
+import { IconPickerField } from '../../components/admin/IconPickerField';
 
 export const SkillsManagerPage: React.FC = () => {
   const { skills, saveSkill, deleteSkill, reorderSkills } = useData();
@@ -201,70 +201,17 @@ export const SkillsManagerPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Custom Icon Field */}
-          <div className="p-4 bg-slate-50 dark:bg-[#121212] rounded-xl border border-slate-200 dark:border-white/10 space-y-3">
-            <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-              <ImageIcon className="w-3.5 h-3.5 text-blue-500" />
-              <span>Optional Custom Icon (SVG / PNG)</span>
-            </span>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div>
-                <label className="text-[11px] font-medium text-slate-600 dark:text-slate-400 block mb-1">
-                  Upload Icon File
-                </label>
-                <label className="min-h-[42px] flex items-center justify-center gap-2 p-2 border border-dashed border-slate-300 dark:border-white/20 rounded-lg hover:border-blue-500 cursor-pointer text-slate-600 dark:text-slate-300 hover:text-blue-600 transition-colors bg-white dark:bg-white/5">
-                  <Upload className="w-3.5 h-3.5" />
-                  <span>Choose SVG or PNG file</span>
-                  <input
-                    type="file"
-                    accept="image/*,.svg"
-                    className="hidden"
-                    onChange={(e) => {
-                      if (e.target.files && e.target.files[0]) {
-                        handleIconUpload(e.target.files[0], setNewCustomIconUrl);
-                      }
-                    }}
-                  />
-                </label>
-              </div>
-
-              <div>
-                <label className="text-[11px] font-medium text-slate-600 dark:text-slate-400 block mb-1">
-                  Or Icon URL
-                </label>
-                <input
-                  type="url"
-                  value={newCustomIconUrl}
-                  onChange={(e) => setNewCustomIconUrl(e.target.value)}
-                  placeholder="https://.../icon.svg"
-                  className="w-full min-h-[42px] px-2.5 py-2 text-xs bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-lg focus:border-blue-500 focus:outline-none text-slate-900 dark:text-slate-100"
-                />
-              </div>
-            </div>
-
-            {newCustomIconUrl && (
-              <div className="flex items-center justify-between pt-1">
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] text-slate-500">Preview:</span>
-                  <div className="w-6 h-6 rounded bg-white dark:bg-white/10 border border-slate-200 dark:border-white/10 p-0.5 flex items-center justify-center">
-                    <img
-                      src={newCustomIconUrl}
-                      alt={`${newName || 'Skill'} icon preview`}
-                      className="w-full h-full object-contain"
-                    />
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setNewCustomIconUrl('')}
-                  className="text-[11px] text-red-500 hover:underline cursor-pointer"
-                >
-                  Clear icon
-                </button>
-              </div>
-            )}
-          </div>
+          <IconPickerField
+            label="Skill / Tool Icon (Online Iconify, Built-in, URL, or Upload)"
+            iconValue="sparkles"
+            customIconUrl={newCustomIconUrl || undefined}
+            defaultSearchQuery="logos"
+            onChange={({ customIconUrl, icon }) =>
+              setNewCustomIconUrl(
+                customIconUrl || (icon && icon !== 'sparkles' ? `iconify:mono:lucide:${icon}` : '')
+              )
+            }
+          />
 
           <div className="pt-2 flex justify-end">
             <button
@@ -306,10 +253,10 @@ export const SkillsManagerPage: React.FC = () => {
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           {sk.custom_icon_url ? (
-                            <img
-                              src={sk.custom_icon_url}
+                            <DynamicIcon
+                              customIconUrl={sk.custom_icon_url}
                               alt={sk.name}
-                              className="w-4 h-4 object-contain shrink-0"
+                              className="w-4 h-4 shrink-0"
                             />
                           ) : (
                             <div className="w-2 h-2 rounded-full bg-blue-500 shrink-0" />
@@ -415,42 +362,19 @@ export const SkillsManagerPage: React.FC = () => {
                 />
               </div>
 
-              <div className="space-y-1.5">
-                <label className="text-xs uppercase tracking-wider font-semibold text-slate-700 dark:text-slate-300 block">
-                  Custom Icon URL (or upload)
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={editingSkill.custom_icon_url || ''}
-                    onChange={(e) =>
-                      setEditingSkill({
-                        ...editingSkill,
-                        custom_icon_url: e.target.value || undefined,
-                      })
-                    }
-                    placeholder="https://.../icon.svg"
-                    className="flex-1 min-h-[42px] px-3 py-2 text-xs bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-white/10 rounded-lg focus:border-blue-500 focus:outline-none text-slate-900 dark:text-slate-100"
-                  />
-                  <label className="min-h-[42px] px-3.5 py-2 text-xs font-semibold bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-lg cursor-pointer inline-flex items-center justify-center gap-1 shrink-0">
-                    <Upload className="w-3.5 h-3.5" />
-                    <input
-                      type="file"
-                      accept="image/*,.svg"
-                      className="hidden"
-                      onChange={(e) => {
-                        if (e.target.files?.[0]) {
-                          handleIconUpload(e.target.files[0], (url) =>
-                            setEditingSkill((prev) =>
-                              prev ? { ...prev, custom_icon_url: url } : null
-                            )
-                          );
-                        }
-                      }}
-                    />
-                  </label>
-                </div>
-              </div>
+              <IconPickerField
+                label="Skill Icon (Online Iconify, Built-in, URL, or Upload)"
+                iconValue="sparkles"
+                customIconUrl={editingSkill.custom_icon_url}
+                defaultSearchQuery={editingSkill.name || 'design'}
+                onChange={({ customIconUrl, icon }) =>
+                  setEditingSkill({
+                    ...editingSkill,
+                    custom_icon_url:
+                      customIconUrl || (icon && icon !== 'sparkles' ? `iconify:mono:lucide:${icon}` : undefined),
+                  })
+                }
+              />
 
               <div className="pt-4 border-t border-slate-100 dark:border-white/10 flex flex-wrap items-center justify-end gap-2">
                 <button

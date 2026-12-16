@@ -3,7 +3,8 @@ import { AdminLayout } from '../../components/admin/AdminLayout';
 import { useData } from '../../context/DataContext';
 import { SocialLink } from '../../types/database';
 import { SocialIcon } from '../../components/public/SocialIcon';
-import { Check, Plus, Trash2, ArrowUpRight, Upload, Image as ImageIcon, X, ArrowUp, ArrowDown } from 'lucide-react';
+import { IconPickerField } from '../../components/admin/IconPickerField';
+import { Check, Plus, Trash2, ArrowUpRight, Image as ImageIcon, X, ArrowUp, ArrowDown } from 'lucide-react';
 
 export const SocialLinksPage: React.FC = () => {
   const { socialLinks, saveSocialLinks } = useData();
@@ -60,16 +61,6 @@ export const SocialLinksPage: React.FC = () => {
       next.splice(target, 0, moved);
       return next.map((l, i) => ({ ...l, sort_order: i + 1 }));
     });
-  };
-
-  const handleCustomIconUpload = (idx: number, file: File) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = reader.result as string;
-      setIsDirty(true);
-      setLinks((prev) => prev.map((l, i) => (i === idx ? { ...l, custom_icon_url: result } : l)));
-    };
-    reader.readAsDataURL(file);
   };
 
   const handleCustomIconUrlChange = (idx: number, url: string) => {
@@ -265,75 +256,32 @@ export const SocialLinksPage: React.FC = () => {
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                       <ImageIcon className="w-3.5 h-3.5 text-blue-500" />
-                      <span>Custom Icon for {link.platform}</span>
+                      <span>Custom or Online Icon for {link.platform}</span>
                     </span>
                     <button
                       type="button"
                       onClick={() => setEditingIconIdx(null)}
-                      className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                      className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                    {/* File Upload */}
-                    <div>
-                      <label className="text-[11px] font-medium text-slate-600 dark:text-slate-400 block mb-1">
-                        Upload Image / SVG File
-                      </label>
-                      <label className="flex items-center justify-center gap-2 p-2 border border-dashed border-slate-300 dark:border-white/20 rounded-lg hover:border-blue-500 cursor-pointer text-slate-600 dark:text-slate-300 hover:text-blue-600 transition-colors bg-white dark:bg-white/5">
-                        <Upload className="w-3.5 h-3.5" />
-                        <span>Choose SVG or PNG</span>
-                        <input
-                          type="file"
-                          accept="image/*,.svg"
-                          className="hidden"
-                          onChange={(e) => {
-                            if (e.target.files && e.target.files[0]) {
-                              handleCustomIconUpload(idx, e.target.files[0]);
-                            }
-                          }}
-                        />
-                      </label>
-                    </div>
-
-                    {/* Image URL Input */}
-                    <div>
-                      <label className="text-[11px] font-medium text-slate-600 dark:text-slate-400 block mb-1">
-                        Or Icon Image URL
-                      </label>
-                      <input
-                        type="url"
-                        value={link.custom_icon_url || ''}
-                        onChange={(e) => handleCustomIconUrlChange(idx, e.target.value)}
-                        placeholder="https://.../icon.svg"
-                        className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-lg focus:border-blue-500 focus:outline-none"
-                      />
-                    </div>
-                  </div>
-
-                  {link.custom_icon_url && (
-                    <div className="flex items-center justify-between pt-1">
-                      <div className="flex items-center gap-2">
-                        <span className="text-[11px] text-slate-500">Preview:</span>
-                        <div className="w-6 h-6 rounded bg-white dark:bg-white/10 border border-slate-200 dark:border-white/10 p-0.5 flex items-center justify-center">
-                          <img
-                            src={link.custom_icon_url}
-                            alt={`${link.platform || 'Social'} icon preview`}
-                            className="w-full h-full object-contain"
-                          />
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleClearCustomIcon(idx)}
-                        className="text-[11px] text-red-500 hover:underline cursor-pointer"
-                      >
-                        Revert to default icon
-                      </button>
-                    </div>
-                  )}
+                  <IconPickerField
+                    label=""
+                    iconValue="globe"
+                    customIconUrl={link.custom_icon_url}
+                    defaultSearchQuery={link.platform || 'social'}
+                    onChange={({ customIconUrl, icon }) => {
+                      if (customIconUrl) {
+                        handleCustomIconUrlChange(idx, customIconUrl);
+                      } else if (icon && icon !== 'globe') {
+                        handleCustomIconUrlChange(idx, `iconify:mono:lucide:${icon}`);
+                      } else {
+                        handleClearCustomIcon(idx);
+                      }
+                    }}
+                  />
                 </div>
               )}
             </div>

@@ -467,7 +467,7 @@ export const BlogCodeBlock: React.FC<{
   const lines = (code || '').split('\n');
 
   return (
-    <div className="my-7 rounded-xl overflow-hidden border border-slate-200 dark:border-white/10 bg-[#0d1117] text-slate-100">
+    <div className="blog-code-block my-7 rounded-xl overflow-hidden border border-slate-200 dark:border-white/10 bg-[#0d1117] text-slate-100">
       <div className="flex items-center justify-between px-4 py-2.5 bg-white/[0.04] border-b border-white/10">
         <div className="flex items-center gap-2.5">
           <span className="text-[11px] font-mono uppercase tracking-wider text-sky-400">

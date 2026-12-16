@@ -2,8 +2,10 @@ import React, { useState } from 'react';
 import { AdminLayout } from '../../components/admin/AdminLayout';
 import { useData } from '../../context/DataContext';
 import { Service } from '../../types/database';
-import { Plus, Edit, Trash2, Check, X, Layers, Palette, Layout, Sparkles, Upload, Image as ImageIcon, ArrowUp, ArrowDown } from 'lucide-react';
+import { Plus, Edit, Trash2, Check, X, ArrowUp, ArrowDown } from 'lucide-react';
 import { optimizeImageFile } from '../../lib/imageOptimizer';
+import { DynamicIcon } from '../../components/common/DynamicIcon';
+import { IconPickerField } from '../../components/admin/IconPickerField';
 
 export const ServicesManagerPage: React.FC = () => {
   const { services, saveService, deleteService, reorderServices } = useData();
@@ -39,23 +41,17 @@ export const ServicesManagerPage: React.FC = () => {
     setIsModalOpen(true);
   };
 
-  const handleIconUpload = async (file: File) => {
-    if (!editingService) return;
+  const uploadServiceIconFile = async (file: File): Promise<string> => {
     try {
       const opt = await optimizeImageFile(file, { maxDimension: 512 });
-      setEditingService({
-        ...editingService,
-        custom_icon_url: opt.dataUrl,
-      });
+      return opt.dataUrl;
     } catch {
-      const reader = new FileReader();
-      reader.onload = () => {
-        setEditingService({
-          ...editingService,
-          custom_icon_url: reader.result as string,
-        });
-      };
-      reader.readAsDataURL(file);
+      return await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as string);
+        reader.onerror = () => reject(new Error('Could not read icon file.'));
+        reader.readAsDataURL(file);
+      });
     }
   };
 
@@ -179,15 +175,13 @@ export const ServicesManagerPage: React.FC = () => {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
                     <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-[#121212] border border-slate-200 dark:border-white/10 flex items-center justify-center p-2 text-blue-600 dark:text-sky-400 overflow-hidden shrink-0">
-                      {service.custom_icon_url ? (
-                        <img
-                          src={service.custom_icon_url}
-                          alt={service.title}
-                          className="w-full h-full object-contain"
-                        />
-                      ) : (
-                        <Palette className="w-5 h-5" />
-                      )}
+                      <DynamicIcon
+                        icon={service.icon}
+                        customIconUrl={service.custom_icon_url}
+                        fallback="palette"
+                        alt={service.title}
+                        className="w-5 h-5"
+                      />
                     </div>
                     <div>
                       <span className="text-xs font-mono tabular-nums text-slate-400">
@@ -359,100 +353,20 @@ export const ServicesManagerPage: React.FC = () => {
                 />
               </div>
 
-              <div className="space-y-1.5">
-                <label className="text-xs uppercase tracking-wider font-semibold text-slate-700 dark:text-slate-300 block">
-                  Default Built-in Icon Preset (when no custom icon is set)
-                </label>
-                <select
-                  value={editingService.icon || 'palette'}
-                  onChange={(e) =>
-                    setEditingService({ ...editingService, icon: e.target.value })
-                  }
-                  className="w-full min-h-[42px] px-3 py-2 text-xs bg-slate-50 dark:bg-[#121212] border border-slate-200 dark:border-white/10 rounded-lg focus:border-blue-500 focus:outline-none text-slate-900 dark:text-slate-100"
-                >
-                  <option value="palette">Palette (Brand Identity)</option>
-                  <option value="layout">Layout (UI/UX Design)</option>
-                  <option value="layers">Layers (Packaging & Systems)</option>
-                  <option value="sparkles">Sparkles (Art Direction)</option>
-                  <option value="code">Code / Web Systems</option>
-                  <option value="printer">Print & Production</option>
-                </select>
-              </div>
-
-              {/* Custom Icon Field */}
-              <div className="p-3.5 sm:p-4 bg-slate-50 dark:bg-[#121212] rounded-xl border border-slate-200 dark:border-white/10 space-y-3">
-                <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                  <ImageIcon className="w-3.5 h-3.5 text-blue-500" />
-                  <span>Custom Service Icon (SVG / PNG)</span>
-                </span>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                  <div>
-                    <label className="text-[11px] font-medium text-slate-600 dark:text-slate-400 block mb-1">
-                      Upload File
-                    </label>
-                    <label className="min-h-[42px] flex items-center justify-center gap-2 p-2 border border-dashed border-slate-300 dark:border-white/20 rounded-lg hover:border-blue-500 cursor-pointer text-slate-600 dark:text-slate-300 hover:text-blue-600 transition-colors bg-white dark:bg-white/5">
-                      <Upload className="w-3.5 h-3.5" />
-                      <span>Choose file</span>
-                      <input
-                        type="file"
-                        accept="image/*,.svg"
-                        className="hidden"
-                        onChange={(e) => {
-                          if (e.target.files && e.target.files[0]) {
-                            handleIconUpload(e.target.files[0]);
-                          }
-                        }}
-                      />
-                    </label>
-                  </div>
-
-                  <div>
-                    <label className="text-[11px] font-medium text-slate-600 dark:text-slate-400 block mb-1">
-                      Or Icon URL
-                    </label>
-                    <input
-                      type="url"
-                      value={editingService.custom_icon_url || ''}
-                      onChange={(e) =>
-                        setEditingService({
-                          ...editingService,
-                          custom_icon_url: e.target.value,
-                        })
-                      }
-                      placeholder="https://.../icon.svg"
-                      className="w-full min-h-[42px] px-2.5 py-2 text-xs bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-lg focus:border-blue-500 focus:outline-none text-slate-900 dark:text-slate-100"
-                    />
-                  </div>
-                </div>
-
-                {editingService.custom_icon_url && (
-                  <div className="flex items-center justify-between pt-1">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[11px] text-slate-500">Preview:</span>
-                      <div className="w-6 h-6 rounded bg-white dark:bg-white/10 border border-slate-200 dark:border-white/10 p-0.5 flex items-center justify-center">
-                        <img
-                          src={editingService.custom_icon_url}
-                          alt={`${editingService.title || 'Service'} icon preview`}
-                          className="w-full h-full object-contain"
-                        />
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setEditingService({
-                          ...editingService,
-                          custom_icon_url: undefined,
-                        })
-                      }
-                      className="text-[11px] text-red-500 hover:underline cursor-pointer"
-                    >
-                      Clear icon
-                    </button>
-                  </div>
-                )}
-              </div>
+              <IconPickerField
+                label="Service Icon (Built-in, Online Iconify, URL, or Upload)"
+                iconValue={editingService.icon || 'palette'}
+                customIconUrl={editingService.custom_icon_url}
+                defaultSearchQuery="design"
+                onUploadFile={uploadServiceIconFile}
+                onChange={({ icon, customIconUrl }) =>
+                  setEditingService({
+                    ...editingService,
+                    icon,
+                    custom_icon_url: customIconUrl,
+                  })
+                }
+              />
 
               {/* Deliverables */}
               <div className="space-y-2">

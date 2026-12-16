@@ -3,6 +3,8 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import crypto from 'crypto';
 import path from 'path';
 import fs from 'fs';
+import dns from 'dns';
+import net from 'net';
 import dotenv from 'dotenv';
 import {
   getSchemaUpdaterCapabilities,
@@ -212,11 +214,22 @@ export async function authenticateAdmin(req: Request, res: Response, next: NextF
     }
 
     const adminDb = getScopedSupabase(token);
-    const adminEmail = (process.env.ADMIN_EMAIL || 'anya.24x7@gmail.com').trim().toLowerCase();
+    const envAdminEmails = (process.env.ADMIN_EMAIL || '')
+      .split(/[,;\s]+/)
+      .map((e) => e.trim().toLowerCase())
+      .filter(Boolean);
+    const authorizedAdminEmails = new Set<string>([
+      'anya.24x7@gmail.com',
+      'anya24x77@gmail.com',
+      'anilshr76@gmail.com',
+      'inquiry@anilshrestha11.com.np',
+      ...envAdminEmails,
+    ]);
     const userEmail = (user.email || '').trim().toLowerCase();
-    const isExplicitAdminRole = user.app_metadata?.role === 'admin';
+    const isExplicitAdminRole =
+      user.app_metadata?.role === 'admin' || user.user_metadata?.role === 'admin';
 
-    let isAuthorized = userEmail === adminEmail || userEmail === 'inquiry@anilshrestha11.com.np' || isExplicitAdminRole;
+    let isAuthorized = authorizedAdminEmails.has(userEmail) || isExplicitAdminRole;
 
     if (!isAuthorized) {
       const { data: prof } = await adminDb.from('profiles').select('email').limit(1).maybeSingle();
@@ -858,13 +871,30 @@ function sanitizeArcadeToolsList(raw: any): any[] | undefined {
     .filter((item) => item && typeof item === 'object' && typeof item.id === 'string')
     .map((item, idx) => ({
       id: String(item.id).trim(),
+      ...(typeof item.slug === 'string' && item.slug.trim()
+        ? {
+            slug: item.slug
+              .trim()
+              .toLowerCase()
+              .replace(/[^a-z0-9\s-]+/g, '')
+              .replace(/\s+/g, '-')
+              .replace(/-{2,}/g, '-')
+              .replace(/(^-|-$)/g, ''),
+          }
+        : {}),
       kind: item.kind === 'link' || item.kind === 'embed' ? item.kind : 'builtin',
+      ...(item.embedMode === 'direct' || item.embedMode === 'proxy'
+        ? { embedMode: item.embedMode }
+        : {}),
       ...(item.builtinKey ? { builtinKey: String(item.builtinKey) } : {}),
       label: typeof item.label === 'string' && item.label.trim() ? item.label.trim() : 'Creative Tool',
       shortLabel: typeof item.shortLabel === 'string' ? item.shortLabel.trim() : undefined,
       subtitle: typeof item.subtitle === 'string' ? item.subtitle.trim() : undefined,
       description: typeof item.description === 'string' ? item.description.trim() : undefined,
       icon: typeof item.icon === 'string' ? item.icon.trim() : 'wrench',
+      ...(typeof item.customIconUrl === 'string' && item.customIconUrl.trim()
+        ? { customIconUrl: item.customIconUrl.trim() }
+        : {}),
       url:
         item.kind === 'link' || item.kind === 'embed'
           ? sanitizeSafeUrl(item.url) || undefined
@@ -3174,6 +3204,46 @@ export function createApiApp(): express.Express {
       { url: `${DOMAIN}/cookies`, priority: '0.3', changefreq: 'yearly' },
     ];
 
+    const defaultArcadeSlugs = [
+      'color-palette-studio',
+      'reaction-rush',
+      'pixel-art-creator',
+      'tic-tac-toe',
+      'flexbox-challenge',
+      'chrome-dino-runner',
+      'snake-arcade',
+      'nepal-bs-date-converter',
+    ];
+    let arcadeSlugs: string[] = [...defaultArcadeSlugs];
+    try {
+      const extArcade = getExtendedSettings()?.arcade_tools;
+      if (Array.isArray(extArcade) && extArcade.length > 0) {
+        const builtinSlugMap: Record<string, string> = {
+          PALETTE: 'color-palette-studio',
+          REACTION: 'reaction-rush',
+          PIXEL: 'pixel-art-creator',
+          TICTACTOE: 'tic-tac-toe',
+          FLEXBOX: 'flexbox-challenge',
+          DINO: 'chrome-dino-runner',
+          SNAKE: 'snake-arcade',
+          DATE: 'nepal-bs-date-converter',
+        };
+        const enabledCustomSlugs = extArcade
+          .filter((t: any) => t && t.enabled !== false)
+          .map((t: any) =>
+            String(
+              t.slug ||
+                (t.builtinKey ? builtinSlugMap[t.builtinKey] : '') ||
+                sanitizeBlogSlug('', t.shortLabel || t.label || t.id)
+            ).trim()
+          )
+          .filter(Boolean);
+        if (enabledCustomSlugs.length > 0) {
+          arcadeSlugs = Array.from(new Set([...enabledCustomSlugs, ...defaultArcadeSlugs]));
+        }
+      }
+    } catch {}
+
     const categorySlugs = Array.from(
       new Set<string>([
         ...blogCategories.map((c: any) => String(c.slug || '').trim()).filter(Boolean),
@@ -3204,6 +3274,15 @@ ${staticRoutes
     <loc>${escapeXml(r.url)}</loc>
     <changefreq>${r.changefreq}</changefreq>
     <priority>${r.priority}</priority>
+  </url>`
+  )
+  .join('\n')}
+${arcadeSlugs
+  .map(
+    (slug) => `  <url>
+    <loc>${escapeXml(`${DOMAIN}/arcade/${slug}`)}</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.65</priority>
   </url>`
   )
   .join('\n')}
@@ -3326,6 +3405,430 @@ Disallow: /api/private/*
 
 Sitemap: https://anilshrestha11.com.np/sitemap.xml
 `);
+  });
+
+// ---------------------------------------------------------------------------
+// Secure Arcade Reverse Proxy (/api/arcade/proxy)
+// Strips X-Frame-Options / CSP frame-ancestors so external tools embed cleanly,
+// with strict SSRF protection and zero credential/cookie leakage.
+// ---------------------------------------------------------------------------
+function isBlockedProxyIp(rawIp: string): boolean {
+  let ip = rawIp.trim().toLowerCase();
+  if (ip.startsWith('::ffff:')) {
+    ip = ip.slice(7);
+  }
+  const v4Match = ip.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (v4Match) {
+    const a = Number(v4Match[1]);
+    const b = Number(v4Match[2]);
+    const c = Number(v4Match[3]);
+    const d = Number(v4Match[4]);
+    if ([a, b, c, d].some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return true;
+    if (a === 0) return true; // 0.0.0.0/8
+    if (a === 10) return true; // 10.0.0.0/8
+    if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT 100.64.0.0/10
+    if (a === 127) return true; // 127.0.0.0/8 loopback
+    if (a === 169 && b === 254) return true; // Link-local & cloud metadata 169.254.0.0/16
+    if (a === 172 && b >= 16 && b <= 31) return true; // 172.16.0.0/12
+    if (a === 192 && b === 0 && (c === 0 || c === 2)) return true;
+    if (a === 192 && b === 168) return true; // 192.168.0.0/16
+    if (a === 198 && (b === 18 || b === 19)) return true; // Benchmarking
+    if (a === 198 && b === 51 && c === 100) return true;
+    if (a === 203 && b === 0 && c === 113) return true;
+    if (a >= 224) return true; // Multicast & reserved
+    return false;
+  }
+
+  // IPv6 checks
+  const stripped = ip.replace(/^\[|\]$/g, '');
+  if (!stripped || stripped === '::' || stripped === '::1' || stripped === '0:0:0:0:0:0:0:1') {
+    return true;
+  }
+  const firstHextet = stripped.split(':')[0] || '';
+  if (firstHextet.startsWith('fc') || firstHextet.startsWith('fd')) return true; // ULA fc00::/7
+  if (/^fe[89ab][0-9a-f]?$/i.test(firstHextet)) return true; // Link-local fe80::/10
+  if (firstHextet.startsWith('ff')) return true; // Multicast
+  return false;
+}
+
+async function validatePublicProxyTarget(rawUrl: string): Promise<URL> {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed || trimmed.length > 2048) {
+    throw new Error('Missing or oversized target URL.');
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error('Invalid URL format.');
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error('Only http:// and https:// URLs are permitted.');
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error('URLs with embedded credentials are not permitted.');
+  }
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (
+    !host ||
+    host === 'localhost' ||
+    host === '0.0.0.0' ||
+    host === 'metadata.google.internal' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal') ||
+    host.endsWith('.arpa')
+  ) {
+    throw new Error('Private or internal hostnames cannot be proxied.');
+  }
+  if (net.isIP(host)) {
+    if (isBlockedProxyIp(host)) {
+      throw new Error('Private or loopback IP addresses cannot be proxied.');
+    }
+    return parsed;
+  }
+  const resolved = await dns.promises.lookup(host, { all: true });
+  if (!resolved || resolved.length === 0) {
+    throw new Error('Unable to resolve target hostname.');
+  }
+  for (const entry of resolved) {
+    if (isBlockedProxyIp(entry.address)) {
+      throw new Error('Target resolves to a restricted private IP address.');
+    }
+  }
+  return parsed;
+}
+
+function escapeProxyAttr(value: string): string {
+  return String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function buildArcadeProxyBridgeHtml(targetUrl: string, proxyEndpointAbs: string): string {
+  const safeBase = escapeProxyAttr(targetUrl);
+  const safeTargetJson = JSON.stringify(targetUrl).replace(/<\//g, '<\\/');
+  const safeEndpointJson = JSON.stringify(proxyEndpointAbs).replace(/<\//g, '<\\/');
+
+  return `<base href="${safeBase}">
+<script data-arcade-proxy-bridge="1">
+(function () {
+  var TARGET_URL = ${safeTargetJson};
+  var PROXY_ENDPOINT = ${safeEndpointJson};
+
+  function makeMemoryStorage() {
+    var store = Object.create(null);
+    return {
+      getItem: function (k) { return Object.prototype.hasOwnProperty.call(store, String(k)) ? store[String(k)] : null; },
+      setItem: function (k, v) { store[String(k)] = String(v); },
+      removeItem: function (k) { delete store[String(k)]; },
+      clear: function () { store = Object.create(null); },
+      key: function (i) { var ks = Object.keys(store); return ks[i] || null; },
+      get length() { return Object.keys(store).length; }
+    };
+  }
+
+  try { var _t = window.localStorage.length; } catch (e) {
+    try { Object.defineProperty(window, 'localStorage', { configurable: true, value: makeMemoryStorage() }); } catch (_) {}
+  }
+  try { var _s = window.sessionStorage.length; } catch (e) {
+    try { Object.defineProperty(window, 'sessionStorage', { configurable: true, value: makeMemoryStorage() }); } catch (_) {}
+  }
+
+  function resolveUrl(input) {
+    try {
+      return new URL(String(input), TARGET_URL).toString();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function toProxiedUrl(absUrl) {
+    return PROXY_ENDPOINT + '?url=' + encodeURIComponent(absUrl);
+  }
+
+  // Wrap fetch so API calls inside proxied tools bypass cross-origin blocks seamlessly
+  if (typeof window.fetch === 'function') {
+    var origFetch = window.fetch.bind(window);
+    window.fetch = function (input, init) {
+      try {
+        var raw = typeof input === 'string' ? input : (input && input.url) || '';
+        if (raw && !raw.startsWith('data:') && !raw.startsWith('blob:') && raw.indexOf('/api/arcade/proxy') === -1) {
+          var resolved = resolveUrl(raw);
+          if (resolved && /^https?:/i.test(resolved)) {
+            var proxied = toProxiedUrl(resolved);
+            if (typeof input === 'string') {
+              return origFetch(proxied, init);
+            }
+            var cloned = new Request(proxied, input);
+            return origFetch(cloned, init);
+          }
+        }
+      } catch (_) {}
+      return origFetch(input, init);
+    };
+  }
+
+  // Wrap XHR so legacy tools also route through proxy seamlessly
+  if (window.XMLHttpRequest && window.XMLHttpRequest.prototype) {
+    var origOpen = window.XMLHttpRequest.prototype.open;
+    window.XMLHttpRequest.prototype.open = function (method, url) {
+      var args = Array.prototype.slice.call(arguments);
+      try {
+        var raw = String(url || '');
+        if (raw && !raw.startsWith('data:') && !raw.startsWith('blob:') && raw.indexOf('/api/arcade/proxy') === -1) {
+          var resolved = resolveUrl(raw);
+          if (resolved && /^https?:/i.test(resolved)) {
+            args[1] = toProxiedUrl(resolved);
+          }
+        }
+      } catch (_) {}
+      return origOpen.apply(this, args);
+    };
+  }
+
+  // Intercept history.pushState/replaceState so sandboxed SPA routers never throw SecurityError
+  try {
+    var origPush = window.history.pushState.bind(window.history);
+    var origReplace = window.history.replaceState.bind(window.history);
+    window.history.pushState = function (state, title, url) {
+      try { return origPush(state, title, url); } catch (_) { return undefined; }
+    };
+    window.history.replaceState = function (state, title, url) {
+      try { return origReplace(state, title, url); } catch (_) { return undefined; }
+    };
+  } catch (_) {}
+
+  // Keep link clicks & GET forms inside our proxy iframe
+  document.addEventListener('click', function (e) {
+    var target = e.target;
+    while (target && target.tagName !== 'A') target = target.parentElement;
+    if (!target) return;
+    var href = target.getAttribute('href');
+    if (!href || href.startsWith('#') || /^(mailto:|tel:|javascript:)/i.test(href) || target.hasAttribute('download')) return;
+    if ((target.getAttribute('target') || '').toLowerCase() === '_blank') return;
+    var resolved = resolveUrl(href);
+    if (resolved && /^https?:/i.test(resolved)) {
+      e.preventDefault();
+      window.location.href = toProxiedUrl(resolved);
+    }
+  }, true);
+
+  document.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (!form || form.tagName !== 'FORM') return;
+    var method = (form.getAttribute('method') || 'GET').toUpperCase();
+    var action = form.getAttribute('action') || TARGET_URL;
+    var resolved = resolveUrl(action);
+    if (!resolved || !/^https?:/i.test(resolved)) return;
+    if (method === 'GET') {
+      e.preventDefault();
+      try {
+        var u = new URL(resolved);
+        var fd = new FormData(form);
+        fd.forEach(function (v, k) {
+          if (typeof v === 'string') u.searchParams.set(k, v);
+        });
+        window.location.href = toProxiedUrl(u.toString());
+      } catch (_) {}
+    } else {
+      form.setAttribute('action', toProxiedUrl(resolved));
+    }
+  }, true);
+})();
+</script>`;
+}
+
+  app.options('/api/arcade/proxy', (_req: Request, res: Response) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, Range');
+    return res.status(204).end();
+  });
+
+  app.all('/api/arcade/proxy', async (req: Request, res: Response) => {
+    const rawTarget = typeof req.query.url === 'string' ? req.query.url : '';
+    const MAX_REDIRECTS = 4;
+    const MAX_BYTES = 10 * 1024 * 1024; // 10 MB cap
+
+    try {
+      let currentUrl = await validatePublicProxyTarget(rawTarget);
+      let method = (req.method || 'GET').toUpperCase();
+      if (!['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+        return res.status(405).json({ success: false, error: 'Method not allowed' });
+      }
+
+      let bodyPayload: BodyInit | undefined = undefined;
+      if (!['GET', 'HEAD'].includes(method) && req.body !== undefined) {
+        if (Buffer.isBuffer(req.body)) {
+          bodyPayload = new Uint8Array(req.body);
+        } else if (typeof req.body === 'string') {
+          bodyPayload = req.body;
+        } else if (typeof req.body === 'object' && Object.keys(req.body).length > 0) {
+          bodyPayload = JSON.stringify(req.body);
+        }
+      }
+
+      let upstreamRes: globalThis.Response | null = null;
+      for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+        const forwardHeaders: Record<string, string> = {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+          Accept:
+            (typeof req.headers.accept === 'string' && req.headers.accept) ||
+            'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+          'Accept-Language':
+            (typeof req.headers['accept-language'] === 'string' && req.headers['accept-language']) ||
+            'en-US,en;q=0.9',
+          Referer: `${currentUrl.origin}/`,
+        };
+        if (typeof req.headers['content-type'] === 'string' && !['GET', 'HEAD'].includes(method)) {
+          forwardHeaders['Content-Type'] = req.headers['content-type'];
+        }
+        if (typeof req.headers.range === 'string') {
+          forwardHeaders.Range = req.headers.range;
+        }
+
+        const fetched = await fetch(currentUrl.toString(), {
+          method,
+          headers: forwardHeaders,
+          body: bodyPayload,
+          redirect: 'manual',
+          signal: AbortSignal.timeout(15000),
+        });
+
+        if ([301, 302, 303, 307, 308].includes(fetched.status)) {
+          const location = fetched.headers.get('location');
+          if (!location) {
+            upstreamRes = fetched;
+            break;
+          }
+          const nextUrlStr = new URL(location, currentUrl).toString();
+          currentUrl = await validatePublicProxyTarget(nextUrlStr);
+          if (fetched.status === 303 || (fetched.status !== 307 && fetched.status !== 308 && method === 'POST')) {
+            method = 'GET';
+            bodyPayload = undefined;
+          }
+          continue;
+        }
+
+        upstreamRes = fetched;
+        break;
+      }
+
+      if (!upstreamRes) {
+        return res.status(502).json({ success: false, error: 'Too many redirects from target site.' });
+      }
+
+      const contentType = upstreamRes.headers.get('content-type') || 'application/octet-stream';
+      const contentLenHeader = Number(upstreamRes.headers.get('content-length') || '0');
+      if (Number.isFinite(contentLenHeader) && contentLenHeader > MAX_BYTES) {
+        return res.status(413).json({ success: false, error: 'Target response exceeds 10 MB proxy limit.' });
+      }
+
+      const rawBuffer = method === 'HEAD' ? Buffer.alloc(0) : Buffer.from(await upstreamRes.arrayBuffer());
+      if (rawBuffer.byteLength > MAX_BYTES) {
+        return res.status(413).json({ success: false, error: 'Target response exceeds 10 MB proxy limit.' });
+      }
+
+      // Copy safe response headers & strip frame-blocking / cookie / CORS-breaking headers
+      const blockedResponseHeaders = new Set([
+        'x-frame-options',
+        'content-security-policy',
+        'content-security-policy-report-only',
+        'cross-origin-opener-policy',
+        'cross-origin-embedder-policy',
+        'cross-origin-resource-policy',
+        'set-cookie',
+        'set-cookie2',
+        'content-encoding',
+        'content-length',
+        'transfer-encoding',
+        'strict-transport-security',
+        'connection',
+        'keep-alive',
+      ]);
+
+      upstreamRes.headers.forEach((val, key) => {
+        if (!blockedResponseHeaders.has(key.toLowerCase())) {
+          try {
+            res.setHeader(key, val);
+          } catch {
+            // ignore invalid header values
+          }
+        }
+      });
+
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS');
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+
+      const isHtml = /\btext\/html\b|\bapplication\/xhtml\+xml\b/i.test(contentType);
+      const isCss = /\btext\/css\b/i.test(contentType);
+
+      if (method === 'HEAD') {
+        return res.status(upstreamRes.status).end();
+      }
+
+      if (isHtml) {
+        let html = rawBuffer.toString('utf8');
+
+        // Strip meta CSP and X-Frame-Options tags
+        html = html
+          .replace(/<meta[^>]+http-equiv\s*=\s*["']?\s*(?:content-security-policy|x-frame-options)\s*["']?[^>]*>/gi, '')
+          .replace(/<base\b[^>]*>/gi, '')
+          .replace(/\btarget\s*=\s*["']?\s*(?:_top|_parent)\s*["']?/gi, 'target="_self"');
+
+        const hostHeader = req.get('x-forwarded-host') || req.get('host') || 'localhost:3000';
+        const protoHeader = (req.get('x-forwarded-proto') || req.protocol || 'http').split(',')[0].trim();
+        const proxyEndpointAbs = `${protoHeader}://${hostHeader}/api/arcade/proxy`;
+        const bridge = buildArcadeProxyBridgeHtml(currentUrl.toString(), proxyEndpointAbs);
+
+        if (/<head\b[^>]*>/i.test(html)) {
+          html = html.replace(/<head\b[^>]*>/i, (match) => `${match}\n${bridge}`);
+        } else if (/<html\b[^>]*>/i.test(html)) {
+          html = html.replace(/<html\b[^>]*>/i, (match) => `${match}\n<head>${bridge}</head>`);
+        } else {
+          html = `${bridge}\n${html}`;
+        }
+
+        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        return res.status(upstreamRes.status).send(html);
+      }
+
+      if (isCss) {
+        let css = rawBuffer.toString('utf8');
+        css = css.replace(/url\(\s*(['"]?)([^)'"\s]+)\1\s*\)/gi, (_m, q, assetRef) => {
+          if (!assetRef || /^(data:|blob:|https?:|#)/i.test(assetRef)) {
+            return `url(${q}${assetRef}${q})`;
+          }
+          try {
+            const abs = new URL(assetRef, currentUrl).toString();
+            return `url(${q}${abs}${q})`;
+          } catch {
+            return `url(${q}${assetRef}${q})`;
+          }
+        });
+        res.setHeader('Cache-Control', 'public, max-age=300');
+        res.setHeader('Content-Type', contentType);
+        return res.status(upstreamRes.status).send(css);
+      }
+
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      res.setHeader('Content-Type', contentType);
+      return res.status(upstreamRes.status).send(rawBuffer);
+    } catch (err: any) {
+      const message = err?.message || 'Unable to proxy target URL.';
+      const status =
+        /private|internal|not permitted|loopback|resolve/i.test(message) ? 403 : /invalid|missing|oversized/i.test(message) ? 400 : 502;
+      return res.status(status).json({
+        success: false,
+        error: message,
+      });
+    }
   });
 
   // 404 handler for unmatched API routes (prevents SPA HTML fallback for API endpoints)

@@ -37,9 +37,104 @@ export const DEFAULT_HERO_TOOLS: HeroToolBadge[] = [
   { id: 'figma', label: 'Figma', fullName: 'Figma UI/UX', linkTo: '/skills', visible: true, sort_order: 5 },
 ];
 
+export const BUILTIN_ARCADE_SLUGS: Record<NonNullable<ArcadeToolItem['builtinKey']>, string> = {
+  PALETTE: 'color-palette-studio',
+  REACTION: 'reaction-rush',
+  PIXEL: 'pixel-art-creator',
+  TICTACTOE: 'tic-tac-toe',
+  FLEXBOX: 'flexbox-challenge',
+  DINO: 'chrome-dino-runner',
+  SNAKE: 'snake-arcade',
+  DATE: 'nepal-bs-date-converter',
+};
+
+export function slugifyArcadeText(raw: string): string {
+  return String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]+/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-{2,}/g, '-')
+    .replace(/(^-|-$)/g, '');
+}
+
+export function getArcadeToolSlug(tool: ArcadeToolItem, allTools?: ArcadeToolItem[]): string {
+  const builtinSlug = tool.builtinKey ? BUILTIN_ARCADE_SLUGS[tool.builtinKey] : '';
+  const rawSlug =
+    slugifyArcadeText(tool.slug || '') ||
+    builtinSlug ||
+    slugifyArcadeText(tool.shortLabel || tool.label || tool.id) ||
+    slugifyArcadeText(tool.id) ||
+    'tool';
+
+  if (!Array.isArray(allTools) || allTools.length === 0) {
+    return rawSlug;
+  }
+
+  const seen = new Map<string, number>();
+  for (const item of allTools) {
+    const itemBuiltinSlug = item.builtinKey ? BUILTIN_ARCADE_SLUGS[item.builtinKey] : '';
+    const base =
+      slugifyArcadeText(item.slug || '') ||
+      itemBuiltinSlug ||
+      slugifyArcadeText(item.shortLabel || item.label || item.id) ||
+      slugifyArcadeText(item.id) ||
+      'tool';
+    const count = seen.get(base) || 0;
+    seen.set(base, count + 1);
+    const resolved = count === 0 ? base : `${base}-${count + 1}`;
+    if (item.id === tool.id) return resolved;
+  }
+  return rawSlug;
+}
+
+export function findArcadeToolByIdentifier(
+  tools: ArcadeToolItem[],
+  rawIdentifier?: string | null
+): ArcadeToolItem | undefined {
+  if (!Array.isArray(tools) || tools.length === 0 || !rawIdentifier) return undefined;
+  const clean = decodeURIComponent(String(rawIdentifier)).trim().toLowerCase();
+  if (!clean) return undefined;
+
+  const bySlug = tools.find((t) => getArcadeToolSlug(t, tools).toLowerCase() === clean);
+  if (bySlug) return bySlug;
+
+  const byId = tools.find((t) => t.id.toLowerCase() === clean);
+  if (byId) return byId;
+
+  const byKey = tools.find((t) => t.builtinKey?.toLowerCase() === clean);
+  if (byKey) return byKey;
+
+  const aliasMap: Record<string, NonNullable<ArcadeToolItem['builtinKey']>> = {
+    palette: 'PALETTE',
+    'color-palette': 'PALETTE',
+    reaction: 'REACTION',
+    pixel: 'PIXEL',
+    'pixel-art': 'PIXEL',
+    tictactoe: 'TICTACTOE',
+    'tic-tac-toe': 'TICTACTOE',
+    flexbox: 'FLEXBOX',
+    dino: 'DINO',
+    'dino-runner': 'DINO',
+    snake: 'SNAKE',
+    date: 'DATE',
+    converter: 'DATE',
+    'date-converter': 'DATE',
+    'bs-date': 'DATE',
+  };
+  const aliasKey = aliasMap[clean];
+  if (aliasKey) {
+    const byAlias = tools.find((t) => t.builtinKey === aliasKey);
+    if (byAlias) return byAlias;
+  }
+
+  return tools.find((t) => clean.includes(t.id.toLowerCase()));
+}
+
 export const DEFAULT_ARCADE_TOOLS: ArcadeToolItem[] = [
   {
     id: 'tool-palette',
+    slug: 'color-palette-studio',
     kind: 'builtin',
     builtinKey: 'PALETTE',
     label: 'Color Palette Studio',
@@ -52,6 +147,7 @@ export const DEFAULT_ARCADE_TOOLS: ArcadeToolItem[] = [
   },
   {
     id: 'game-reaction',
+    slug: 'reaction-rush',
     kind: 'builtin',
     builtinKey: 'REACTION',
     label: 'Reaction Rush',
@@ -64,6 +160,7 @@ export const DEFAULT_ARCADE_TOOLS: ArcadeToolItem[] = [
   },
   {
     id: 'tool-pixel',
+    slug: 'pixel-art-creator',
     kind: 'builtin',
     builtinKey: 'PIXEL',
     label: 'Pixel Art Creator',
@@ -76,6 +173,7 @@ export const DEFAULT_ARCADE_TOOLS: ArcadeToolItem[] = [
   },
   {
     id: 'game-tictactoe',
+    slug: 'tic-tac-toe',
     kind: 'builtin',
     builtinKey: 'TICTACTOE',
     label: 'Tic-Tac-Toe',
@@ -88,6 +186,7 @@ export const DEFAULT_ARCADE_TOOLS: ArcadeToolItem[] = [
   },
   {
     id: 'tool-flexbox',
+    slug: 'flexbox-challenge',
     kind: 'builtin',
     builtinKey: 'FLEXBOX',
     label: 'Flexbox Challenge',
@@ -100,6 +199,7 @@ export const DEFAULT_ARCADE_TOOLS: ArcadeToolItem[] = [
   },
   {
     id: 'game-dino',
+    slug: 'chrome-dino-runner',
     kind: 'builtin',
     builtinKey: 'DINO',
     label: 'Chrome Dino Runner',
@@ -112,6 +212,7 @@ export const DEFAULT_ARCADE_TOOLS: ArcadeToolItem[] = [
   },
   {
     id: 'game-snake',
+    slug: 'snake-arcade',
     kind: 'builtin',
     builtinKey: 'SNAKE',
     label: 'Snake Arcade',
@@ -124,6 +225,7 @@ export const DEFAULT_ARCADE_TOOLS: ArcadeToolItem[] = [
   },
   {
     id: 'tool-date',
+    slug: 'nepal-bs-date-converter',
     kind: 'builtin',
     builtinKey: 'DATE',
     label: 'Nepal BS Date',
