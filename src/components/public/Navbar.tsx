@@ -24,6 +24,7 @@ import {
 import { EASE_EDITORIAL } from './MotionPrimitives';
 import { BrandMonogram } from './BrandMonogram';
 import { DynamicIcon } from '../common/DynamicIcon';
+import { ThemeToggleButton } from '../common/ThemeToggleButton';
 import { getNavItems, getSiteCopy } from '../../lib/siteDefaults';
 
 export const Navbar: React.FC<{
@@ -185,22 +186,7 @@ export const Navbar: React.FC<{
               )}
             </button>
 
-            <button
-              type="button"
-              onClick={(e) => {
-                toggleTheme(e);
-                playToggle();
-              }}
-              className="min-w-[44px] min-h-[44px] sm:min-w-[38px] sm:min-h-[38px] flex items-center justify-center rounded-lg text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors border border-zinc-200/80 dark:border-white/10 cursor-pointer"
-              title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Mode`}
-              aria-label="Toggle color theme"
-            >
-              {theme === 'dark' ? (
-                <Sun className="w-4 h-4 text-amber-400" />
-              ) : (
-                <Moon className="w-4 h-4 text-zinc-700" />
-              )}
-            </button>
+            <ThemeToggleButton compactMobile />
 
             <Link
               to={siteCopy.nav_cta_url || '/contact'}

@@ -14,8 +14,7 @@ import { BrandMonogram } from './BrandMonogram';
 import { EASE_EDITORIAL } from './MotionPrimitives';
 import { Profile, SiteSettings } from '../../types/database';
 import { getHeroTools, getSiteCopy } from '../../lib/siteDefaults';
-import himalayanPeakDarkImg from '../../assets/images/himalayan_peak_dark_1797158765162.jpg';
-import himalayanPeakLightImg from '../../assets/images/himalayan_peak_light_1797158766532.jpg';
+import heroMountainRealImg from '../../assets/images/hero_machapuchare_real_1797618300952.jpg';
 
 interface HeroSplitShowcaseProps {
   profile: Profile;
@@ -381,32 +380,36 @@ export const HeroSplitShowcase: React.FC<HeroSplitShowcaseProps> = ({
           <line x1="0" y1="700" x2="980" y2="-40" stroke="currentColor" strokeWidth="1" opacity="0.35" />
         </svg>
 
-        {/* Natural Himalayan Mountain Panorama anchored behind right showcase */}
+        {/* Single Real Machapuchare Mountain Panorama — identical peak silhouette across Light & Dark mode */}
         <motion.div
           style={shouldReduceMotion ? undefined : { x: mountainX, y: mountainY }}
-          className="absolute inset-y-0 right-0 w-full lg:w-[62%] pointer-events-none select-none overflow-hidden"
+          className="absolute inset-0 -inset-x-6 -inset-y-4 pointer-events-none select-none overflow-hidden"
         >
           <img
-            src={isDark ? himalayanPeakDarkImg : himalayanPeakLightImg}
+            src={heroMountainRealImg}
             alt=""
             referrerPolicy="no-referrer"
-            className={`w-full h-full object-cover object-center transition-opacity duration-500 ${
-              isDark ? 'opacity-45 mix-blend-lighten' : 'opacity-70 mix-blend-multiply'
+            fetchPriority="high"
+            decoding="sync"
+            className={`w-full h-full object-cover object-[72%_32%] transition-[filter,opacity] duration-500 ${
+              isDark
+                ? 'opacity-55 brightness-90 contrast-105 saturate-[0.75]'
+                : 'opacity-45 brightness-[1.16] contrast-[0.95] saturate-[0.6]'
             }`}
           />
-          {/* Seamless radial & edge feather masks so photography melts cleanly into canvas */}
+          {/* Measured horizontal & vertical atmospheric washes keeping left typography sharp and peak real */}
           <div
-            className={`absolute inset-0 ${
+            className={`absolute inset-0 transition-colors duration-500 ${
               isDark
-                ? 'bg-gradient-to-r from-[#07080b] via-[#07080b]/45 to-[#07080b]/85'
-                : 'bg-gradient-to-r from-[#fafafa] via-[#fafafa]/35 to-[#fafafa]/75'
+                ? 'bg-gradient-to-r from-[#07080b] via-[#07080b]/78 to-[#07080b]/20'
+                : 'bg-gradient-to-r from-[#fafafa] via-[#fafafa]/82 to-[#fafafa]/20'
             }`}
           />
           <div
-            className={`absolute inset-0 ${
+            className={`absolute inset-0 transition-colors duration-500 ${
               isDark
-                ? 'bg-gradient-to-t from-[#07080b] via-transparent to-[#07080b]/75'
-                : 'bg-gradient-to-t from-[#fafafa] via-transparent to-[#fafafa]/65'
+                ? 'bg-gradient-to-t from-[#07080b] via-transparent to-[#07080b]/55'
+                : 'bg-gradient-to-t from-[#fafafa] via-transparent to-[#fafafa]/45'
             }`}
           />
         </motion.div>
@@ -591,20 +594,21 @@ export const HeroSplitShowcase: React.FC<HeroSplitShowcaseProps> = ({
               />
             )}
 
-            {/* Inner top natural Himalayan peak photo header inside card */}
+            {/* Inner top matching Machapuchare peak photo header inside card */}
             <div className="absolute inset-x-0 top-0 h-[58%] pointer-events-none overflow-hidden">
               <img
-                src={isDark ? himalayanPeakDarkImg : himalayanPeakLightImg}
+                src={heroMountainRealImg}
                 alt=""
                 referrerPolicy="no-referrer"
-                className={`w-full h-full object-cover object-top ${
-                  isDark ? 'opacity-80' : 'opacity-28'
+                decoding="async"
+                className={`w-full h-full object-cover object-[70%_28%] transition-[filter,opacity] duration-500 ${
+                  isDark ? 'opacity-75 brightness-95' : 'opacity-50 brightness-110 saturate-75'
                 }`}
               />
               <div
                 className={`absolute inset-0 ${
                   isDark
-                    ? 'bg-gradient-to-b from-transparent via-[#0c0e13]/35 to-[#0c0e13]'
+                    ? 'bg-gradient-to-b from-transparent via-[#0c0e13]/40 to-[#0c0e13]'
                     : 'bg-gradient-to-b from-transparent via-white/45 to-white'
                 }`}
               />

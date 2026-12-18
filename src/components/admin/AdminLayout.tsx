@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useRouter, Link } from '../../lib/router';
 import { useData } from '../../context/DataContext';
 import { useTheme } from '../../context/ThemeContext';
+import { ThemeToggleButton } from '../common/ThemeToggleButton';
 import { updateSEO } from '../../lib/seo';
 import {
   LayoutDashboard,
@@ -432,24 +433,7 @@ export const AdminLayout: React.FC<{
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={(e) => toggleTheme(e)}
-              className="min-h-[40px] px-3 inline-flex items-center justify-center gap-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10 border border-slate-200 dark:border-white/10 transition-colors cursor-pointer"
-              title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} mode`}
-            >
-              {theme === 'dark' ? (
-                <>
-                  <Sun className="w-4 h-4 text-amber-400" />
-                  <span>Light</span>
-                </>
-              ) : (
-                <>
-                  <Moon className="w-4 h-4 text-slate-700" />
-                  <span>Dark</span>
-                </>
-              )}
-            </button>
+            <ThemeToggleButton compactMobile />
             <Link
               to="/"
               target="_blank"

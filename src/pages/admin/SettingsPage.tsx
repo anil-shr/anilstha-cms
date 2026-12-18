@@ -2,11 +2,24 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Link } from '../../lib/router';
 import { AdminLayout } from '../../components/admin/AdminLayout';
 import { useData } from '../../context/DataContext';
+import { useTheme } from '../../context/ThemeContext';
 import { getSupabaseClient, getSupabaseCredentials } from '../../lib/supabase';
 import { InlineImageUpload } from '../../components/admin/InlineImageUpload';
 import { SocialIcon } from '../../components/public/SocialIcon';
 import { resolveWhatsAppUrl } from '../../lib/whatsapp';
 import { MASTER_MIGRATION_SQL, VERIFICATION_SQL } from '../../lib/migrationSql';
+import {
+  SITE_ANIMATION_OPTIONS,
+  THEME_TOGGLE_ANIMATION_OPTIONS,
+  THEME_TOGGLE_BUTTON_OPTIONS,
+  getMotionSettingsFromSite,
+  persistMotionSettings,
+} from '../../lib/motionConfig';
+import type {
+  SiteAnimationStyle,
+  ThemeToggleAnimationStyle,
+  ThemeToggleButtonStyle,
+} from '../../types/database';
 import {
   Check,
   Database,
@@ -74,9 +87,31 @@ export const SettingsPage: React.FC = () => {
     autoUpdateSupabaseSchema,
   } = useData();
 
+  const { toggleTheme, theme } = useTheme();
   const [formData, setFormData] = useState(siteSettings);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [selectedPageMetaPath, setSelectedPageMetaPath] = useState('/');
+  const motionValues = getMotionSettingsFromSite(formData);
+
+  const updateMotionField = <K extends 'animation_style' | 'theme_toggle_animation' | 'theme_toggle_button_style'>(
+    key: K,
+    value: K extends 'animation_style'
+      ? SiteAnimationStyle
+      : K extends 'theme_toggle_animation'
+      ? ThemeToggleAnimationStyle
+      : ThemeToggleButtonStyle
+  ) => {
+    setFormData((prev) => {
+      const nextExtended = {
+        ...(prev.extended_settings || {}),
+        [key]: value,
+      };
+      const next = { ...prev, extended_settings: nextExtended };
+      // Apply live immediately for instant preview!
+      persistMotionSettings(getMotionSettingsFromSite(next));
+      return next;
+    });
+  };
 
   useEffect(() => {
     setFormData(siteSettings);
@@ -1375,6 +1410,127 @@ export const SettingsPage: React.FC = () => {
 
         {/* 2. Brand Logo & Favicon Customization Form */}
         <form id="settings-form" onSubmit={handleSubmit} className="space-y-6">
+          {/* Motion & Theme Toggle Experience Settings */}
+          <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-6 md:p-8 space-y-6 shadow-xs">
+            <div className="border-b border-slate-100 dark:border-white/10 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-blue-600 dark:text-sky-400" />
+                  <h2 className="text-xs uppercase tracking-wider font-bold text-slate-900 dark:text-white">
+                    Site Animation &amp; Dark/Light Toggle Style
+                  </h2>
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                  Customize motion feel across the whole site, pick how Dark/Light mode transitions, and choose the toggle button design. Changes preview instantly — click Save Settings to publish live.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={(e) => toggleTheme(e, motionValues.themeToggleAnimation)}
+                className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-900 dark:bg-sky-400 text-white dark:text-zinc-950 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer hover:opacity-90 transition-opacity shrink-0"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Test {theme === 'dark' ? 'Light' : 'Dark'} Transition</span>
+              </button>
+            </div>
+
+            {/* 1. Whole-site animation style */}
+            <div className="space-y-2.5">
+              <label className="text-[11px] uppercase tracking-wider font-bold text-slate-700 dark:text-slate-300 block">
+                1. Whole-Site Animation Style
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                {SITE_ANIMATION_OPTIONS.map((opt) => {
+                  const active = motionValues.animationStyle === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => updateMotionField('animation_style', opt.id)}
+                      className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-1.5 ${
+                        active
+                          ? 'bg-blue-50 dark:bg-sky-500/15 border-blue-500 dark:border-sky-400 text-blue-900 dark:text-sky-100'
+                          : 'bg-slate-50/70 dark:bg-[#141416] border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 hover:border-blue-400/50'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-xs font-bold">{opt.label}</span>
+                        <span className="text-[10px] font-mono opacity-70">{opt.durationLabel}</span>
+                      </div>
+                      <p className="text-[11px] leading-snug opacity-80">{opt.description}</p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 2. Dark / Light mode toggle transition */}
+            <div className="space-y-2.5">
+              <label className="text-[11px] uppercase tracking-wider font-bold text-slate-700 dark:text-slate-300 block">
+                2. Dark / Light Mode Toggle Animation
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {THEME_TOGGLE_ANIMATION_OPTIONS.map((opt) => {
+                  const active = motionValues.themeToggleAnimation === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={(e) => {
+                        updateMotionField('theme_toggle_animation', opt.id);
+                        toggleTheme(e, opt.id);
+                      }}
+                      className={`p-3 rounded-xl border text-left transition-all cursor-pointer space-y-1 ${
+                        active
+                          ? 'bg-blue-50 dark:bg-sky-500/15 border-blue-500 dark:border-sky-400 text-blue-900 dark:text-sky-100'
+                          : 'bg-slate-50/70 dark:bg-[#141416] border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 hover:border-blue-400/50'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold">{opt.label}</span>
+                        {active && <Check className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400 shrink-0" />}
+                      </div>
+                      <p className="text-[11px] leading-snug opacity-80">{opt.description}</p>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[10px] text-slate-400">
+                Tip: Clicking any animation card switches theme immediately so you can feel it live.
+              </p>
+            </div>
+
+            {/* 3. Toggle button visual options */}
+            <div className="space-y-2.5">
+              <label className="text-[11px] uppercase tracking-wider font-bold text-slate-700 dark:text-slate-300 block">
+                3. Theme Toggle Button Style
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                {THEME_TOGGLE_BUTTON_OPTIONS.map((opt) => {
+                  const active = motionValues.themeToggleButtonStyle === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => updateMotionField('theme_toggle_button_style', opt.id)}
+                      className={`p-3 rounded-xl border text-left transition-all cursor-pointer space-y-1 ${
+                        active
+                          ? 'bg-blue-50 dark:bg-sky-500/15 border-blue-500 dark:border-sky-400 text-blue-900 dark:text-sky-100'
+                          : 'bg-slate-50/70 dark:bg-[#141416] border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 hover:border-blue-400/50'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold">{opt.label}</span>
+                        {active && <Check className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400 shrink-0" />}
+                      </div>
+                      <p className="text-[11px] leading-snug opacity-80">{opt.description}</p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
           {/* Logo & Monogram Options */}
           <div className="bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-white/10 rounded-2xl p-4 sm:p-6 md:p-8 space-y-5 sm:space-y-6 shadow-xs">
             <div className="border-b border-slate-100 dark:border-white/10 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">

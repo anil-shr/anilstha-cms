@@ -9,7 +9,7 @@ import {
   getSiteCopy,
 } from '../../lib/siteDefaults';
 import { ArcadeToolItem } from '../../types/database';
-import { playClick, playToggle } from '../../lib/soundEffects';
+import { playClick, playGameSfx, playToggle } from '../../lib/soundEffects';
 import { DynamicIcon } from '../../components/common/DynamicIcon';
 
 const NepaliDateConverter = React.lazy(async () => ({
@@ -1011,32 +1011,9 @@ const DinoRunnerGame: React.FC = () => {
   );
   const [soundEnabled, setSoundEnabled] = useState(true);
 
-  // Sound synthesis
-  const playAudio = (type: 'jump' | 'score' | 'die') => {
-    if (!soundEnabled) return;
-    try {
-      const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      if (type === 'jump') {
-        osc.frequency.setValueAtTime(200, ctx.currentTime);
-        osc.frequency.exponentialRampToValueAtTime(500, ctx.currentTime + 0.1);
-        gain.gain.setValueAtTime(0.12, ctx.currentTime);
-        gain.gain.linearRampToValueAtTime(0.01, ctx.currentTime + 0.1);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.1);
-      } else if (type === 'die') {
-        osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(220, ctx.currentTime);
-        osc.frequency.exponentialRampToValueAtTime(60, ctx.currentTime + 0.25);
-        gain.gain.setValueAtTime(0.18, ctx.currentTime);
-        gain.gain.linearRampToValueAtTime(0.01, ctx.currentTime + 0.25);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.25);
-      }
-    } catch {}
+  // Theme-matched sound synthesis (Classic Chrome / Minimal / 8-Bit CRT / Cyberpunk Neon)
+  const playAudio = (type: 'jump' | 'score' | 'die' | 'start' | 'themeSwitch', targetTheme?: DinoTheme) => {
+    playGameSfx(targetTheme || theme, type, soundEnabled);
   };
 
   const jumpRef = useRef<(() => void) | null>(null);
@@ -1250,7 +1227,12 @@ const DinoRunnerGame: React.FC = () => {
 
       if (gameState === 'RUNNING') {
         currentScore += 1;
-        setScore(Math.floor(currentScore / 5));
+        const displayScore = Math.floor(currentScore / 5);
+        const prevDisplayScore = Math.floor((currentScore - 1) / 5);
+        if (displayScore > 0 && displayScore % 100 === 0 && displayScore !== prevDisplayScore) {
+          playAudio('score');
+        }
+        setScore(displayScore);
 
         legFrame += 1;
 
@@ -1339,6 +1321,7 @@ const DinoRunnerGame: React.FC = () => {
   }, [gameState, highScore, soundEnabled, theme]);
 
   const startGame = () => {
+    playAudio('start');
     setScore(0);
     setGameState('RUNNING');
   };
@@ -1407,8 +1390,8 @@ const DinoRunnerGame: React.FC = () => {
               key={t.id}
               type="button"
               onClick={() => {
-                playClick();
                 setTheme(t.id);
+                playGameSfx(t.id, 'themeSwitch', soundEnabled);
               }}
               className={`flex items-center gap-1.5 px-3 min-h-[38px] rounded-xl text-xs font-bold transition-all cursor-pointer ${
                 isCurrent
@@ -1505,6 +1488,7 @@ const SnakeGame: React.FC = () => {
   const [bestScore, setBestScore] = useState(() =>
     parseInt(localStorage.getItem('as_snake_high_score') || '0', 10)
   );
+  const [soundEnabled, setSoundEnabled] = useState(true);
 
   const GRID_SIZE = 20;
 
@@ -1520,12 +1504,14 @@ const SnakeGame: React.FC = () => {
         if (dir === 'RIGHT') head.x += 1;
 
         if (head.x < 0 || head.x >= GRID_SIZE || head.y < 0 || head.y >= GRID_SIZE) {
+          playGameSfx(theme, 'die', soundEnabled);
           setGameOver(true);
           setRunning(false);
           return prev;
         }
 
         if (prev.some((seg) => seg.x === head.x && seg.y === head.y)) {
+          playGameSfx(theme, 'die', soundEnabled);
           setGameOver(true);
           setRunning(false);
           return prev;
@@ -1533,6 +1519,7 @@ const SnakeGame: React.FC = () => {
 
         const next = [head, ...prev];
         if (head.x === food.x && head.y === food.y) {
+          playGameSfx(theme, 'eat', soundEnabled);
           setScore((s) => {
             const newScore = s + 10;
             if (newScore > bestScore) {
@@ -1553,7 +1540,7 @@ const SnakeGame: React.FC = () => {
     }, 115);
 
     return () => clearInterval(interval);
-  }, [running, gameOver, dir, food, bestScore]);
+  }, [running, gameOver, dir, food, bestScore, theme, soundEnabled]);
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
@@ -1567,6 +1554,7 @@ const SnakeGame: React.FC = () => {
   }, [dir]);
 
   const handleRestart = () => {
+    playGameSfx(theme, 'start', soundEnabled);
     setSnake([{ x: 10, y: 10 }]);
     setFood({ x: 5, y: 5 });
     setDir('RIGHT');
@@ -1593,7 +1581,19 @@ const SnakeGame: React.FC = () => {
           <h2 className="text-2xl font-bold text-zinc-900 dark:text-white">Snake Arcade</h2>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              playToggle();
+              setSoundEnabled((v) => !v);
+            }}
+            className="min-w-[42px] min-h-[42px] rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 flex items-center justify-center transition-colors cursor-pointer"
+            title={soundEnabled ? 'Mute Snake SFX' : 'Enable Snake SFX'}
+            aria-label={soundEnabled ? 'Mute Snake SFX' : 'Enable Snake SFX'}
+          >
+            {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+          </button>
           <div className="bg-zinc-900 dark:bg-[#111113] text-white px-4 min-h-[42px] rounded-xl font-mono text-xs sm:text-sm font-bold border border-zinc-800 flex items-center gap-2">
             <span className="text-amber-400 flex items-center gap-1 tabular-nums">
               <Trophy className="w-3.5 h-3.5" />
@@ -1618,8 +1618,8 @@ const SnakeGame: React.FC = () => {
               key={t.id}
               type="button"
               onClick={() => {
-                playClick();
                 setTheme(t.id);
+                playGameSfx(t.id, 'themeSwitch', soundEnabled);
               }}
               className={`flex items-center gap-1.5 px-3 min-h-[38px] rounded-xl text-xs font-bold transition-all cursor-pointer ${
                 isCurrent
@@ -1697,7 +1697,6 @@ const SnakeGame: React.FC = () => {
             <button
               type="button"
               onClick={() => {
-                playClick();
                 handleRestart();
               }}
               className="px-6 min-h-[44px] rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold uppercase tracking-wider shadow-md cursor-pointer transition-all active:scale-95"
@@ -1713,8 +1712,10 @@ const SnakeGame: React.FC = () => {
         <button
           type="button"
           onClick={() => {
-            playClick();
-            if (dir !== 'DOWN') setDir('UP');
+            if (dir !== 'DOWN') {
+              setDir('UP');
+              playGameSfx(theme, 'move', soundEnabled);
+            }
           }}
           aria-label="Move Up"
           className="w-14 h-12 rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 active:bg-blue-600 active:text-white text-zinc-800 dark:text-zinc-200 font-bold text-xs border border-zinc-200 dark:border-zinc-700 flex items-center justify-center cursor-pointer transition-colors"
@@ -1725,8 +1726,10 @@ const SnakeGame: React.FC = () => {
           <button
             type="button"
             onClick={() => {
-              playClick();
-              if (dir !== 'RIGHT') setDir('LEFT');
+              if (dir !== 'RIGHT') {
+                setDir('LEFT');
+                playGameSfx(theme, 'move', soundEnabled);
+              }
             }}
             aria-label="Move Left"
             className="w-14 h-12 rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 active:bg-blue-600 active:text-white text-zinc-800 dark:text-zinc-200 font-bold text-xs border border-zinc-200 dark:border-zinc-700 flex items-center justify-center cursor-pointer transition-colors"
@@ -1736,8 +1739,10 @@ const SnakeGame: React.FC = () => {
           <button
             type="button"
             onClick={() => {
-              playClick();
-              if (dir !== 'UP') setDir('DOWN');
+              if (dir !== 'UP') {
+                setDir('DOWN');
+                playGameSfx(theme, 'move', soundEnabled);
+              }
             }}
             aria-label="Move Down"
             className="w-14 h-12 rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 active:bg-blue-600 active:text-white text-zinc-800 dark:text-zinc-200 font-bold text-xs border border-zinc-200 dark:border-zinc-700 flex items-center justify-center cursor-pointer transition-colors"
@@ -1747,8 +1752,10 @@ const SnakeGame: React.FC = () => {
           <button
             type="button"
             onClick={() => {
-              playClick();
-              if (dir !== 'LEFT') setDir('RIGHT');
+              if (dir !== 'LEFT') {
+                setDir('RIGHT');
+                playGameSfx(theme, 'move', soundEnabled);
+              }
             }}
             aria-label="Move Right"
             className="w-14 h-12 rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 active:bg-blue-600 active:text-white text-zinc-800 dark:text-zinc-200 font-bold text-xs border border-zinc-200 dark:border-zinc-700 flex items-center justify-center cursor-pointer transition-colors"

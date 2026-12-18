@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { playGameSfx } from '../../../lib/soundEffects';
 import {
   Code,
   CheckCircle2,
@@ -249,6 +250,7 @@ export const FlexboxChallenge: React.FC = () => {
     const isGapMatch = !level.allowedControls.gap || userGap === target.gap;
 
     if (isJustifyMatch && isAlignMatch && isDirectionMatch && isWrapMatch && isGapMatch) {
+      playGameSfx('neon', 'levelClear');
       setValidationResult({
         status: 'CORRECT',
         message: 'Correct! You aligned the flex elements perfectly.',
@@ -262,6 +264,7 @@ export const FlexboxChallenge: React.FC = () => {
         } catch {}
       }
     } else {
+      playGameSfx('modern', 'falseStart');
       let feedback = 'Not quite aligned with the target layout.';
       if (level.allowedControls.justifyContent && userJustify !== target.justifyContent) {
         feedback = 'Check your justify-content value.';
@@ -278,6 +281,7 @@ export const FlexboxChallenge: React.FC = () => {
 
   const handleNextLevel = () => {
     if (currentLevelIndex < LEVELS.length - 1) {
+      playGameSfx('modern', 'start');
       setCurrentLevelIndex(currentLevelIndex + 1);
     }
   };
@@ -531,7 +535,10 @@ export const FlexboxChallenge: React.FC = () => {
 
             <button
               type="button"
-              onClick={() => setShowHint(!showHint)}
+              onClick={() => {
+                setShowHint(!showHint);
+                playGameSfx('modern', 'hint');
+              }}
               className="px-4 min-h-[44px] rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5"
             >
               <Lightbulb className="w-3.5 h-3.5 text-amber-500" />

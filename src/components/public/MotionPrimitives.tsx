@@ -1,5 +1,7 @@
 import React from 'react';
-import { motion, useScroll, useSpring } from 'motion/react';
+import { motion, useScroll, useSpring, useReducedMotion } from 'motion/react';
+import { useTheme } from '../../context/ThemeContext';
+import { getMotionPreset } from '../../lib/motionConfig';
 
 export const EASE_EDITORIAL = [0.22, 1, 0.36, 1] as const;
 
@@ -9,8 +11,8 @@ export const EASE_EDITORIAL = [0.22, 1, 0.36, 1] as const;
 export const ScrollProgressBar: React.FC = () => {
   const { scrollYProgress } = useScroll();
   const scaleX = useSpring(scrollYProgress, {
-    stiffness: 260,
-    damping: 34,
+    stiffness: 280,
+    damping: 36,
     restDelta: 0.001,
   });
 
@@ -24,15 +26,24 @@ export const ScrollProgressBar: React.FC = () => {
 };
 
 /**
- * Page transition wrapper paired with <AnimatePresence mode="wait">.
+ * Page transition wrapper paired with <AnimatePresence mode="wait">,
+ * synced live with the admin-selected Site Animation Style.
  */
 export const PageTransition: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { animationStyle } = useTheme();
+  const prefersReduced = useReducedMotion();
+  const preset = getMotionPreset(prefersReduced ? 'none' : animationStyle);
+
+  if (prefersReduced || animationStyle === 'none') {
+    return <>{children}</>;
+  }
+
   return (
     <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.2, ease: EASE_EDITORIAL }}
+      initial={{ opacity: 0, y: Math.min(preset.yOffset, 10) }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: preset.yOffset > 0 ? -6 : 0 }}
+      transition={{ duration: preset.pageDuration, ease: preset.ease }}
     >
       {children}
     </motion.div>
@@ -47,20 +58,35 @@ interface RevealProps {
 }
 
 /**
- * Subtle viewport-triggered scroll reveal.
+ * Smooth viewport-triggered scroll reveal obeying admin animation style
+ * and user reduced-motion preferences.
  */
 export const Reveal: React.FC<RevealProps> = ({
   children,
   className = '',
   delay = 0,
-  y = 14,
+  y,
 }) => {
+  const { animationStyle } = useTheme();
+  const prefersReduced = useReducedMotion();
+  const preset = getMotionPreset(prefersReduced ? 'none' : animationStyle);
+
+  if (prefersReduced || animationStyle === 'none') {
+    return <div className={className}>{children}</div>;
+  }
+
+  const effectiveY = animationStyle === 'minimal' ? 0 : y ?? preset.yOffset;
+
   return (
     <motion.div
-      initial={{ opacity: 0, y }}
+      initial={{ opacity: 0, y: effectiveY }}
       whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.02 }}
-      transition={{ duration: 0.42, delay, ease: EASE_EDITORIAL }}
+      viewport={{ once: true, amount: 'some' }}
+      transition={{
+        duration: preset.duration,
+        delay: Math.min(delay, 0.25),
+        ease: preset.ease,
+      }}
       className={className}
     >
       {children}

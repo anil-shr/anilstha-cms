@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { playGameSfx } from '../../../lib/soundEffects';
 import {
   Users,
   Bot,
@@ -163,69 +164,16 @@ export const TicTacToeGame: React.FC = () => {
     }
   });
 
-  const audioCtxRef = useRef<AudioContext | null>(null);
-
-  // Simple Synthesizer Sound Generator (Web Audio API)
+  // Theme-matched Synthesizer Sound Generator (Web Audio API)
   const playSound = useCallback(
     (type: 'click' | 'win' | 'draw' | 'reset') => {
-      if (!soundEnabled) return;
-      try {
-        const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
-        if (!AudioContextClass) return;
-
-        if (!audioCtxRef.current) {
-          audioCtxRef.current = new AudioContextClass();
-        }
-        const ctx = audioCtxRef.current;
-        if (ctx.state === 'suspended') {
-          ctx.resume();
-        }
-
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-
-        const now = ctx.currentTime;
-
-        if (type === 'click') {
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(isXNext ? 440 : 587, now);
-          gain.gain.setValueAtTime(0.12, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
-          osc.start(now);
-          osc.stop(now + 0.12);
-        } else if (type === 'win') {
-          osc.type = 'triangle';
-          osc.frequency.setValueAtTime(523.25, now);
-          osc.frequency.setValueAtTime(659.25, now + 0.1);
-          osc.frequency.setValueAtTime(783.99, now + 0.2);
-          gain.gain.setValueAtTime(0.2, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
-          osc.start(now);
-          osc.stop(now + 0.45);
-        } else if (type === 'draw') {
-          osc.type = 'sawtooth';
-          osc.frequency.setValueAtTime(330, now);
-          osc.frequency.setValueAtTime(293, now + 0.15);
-          gain.gain.setValueAtTime(0.1, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
-          osc.start(now);
-          osc.stop(now + 0.3);
-        } else if (type === 'reset') {
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(400, now);
-          osc.frequency.exponentialRampToValueAtTime(600, now + 0.15);
-          gain.gain.setValueAtTime(0.08, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
-          osc.start(now);
-          osc.stop(now + 0.15);
-        }
-      } catch {
-        // AudioContext disabled or unpermitted
+      if (type === 'click') {
+        playGameSfx(currentTheme, isXNext ? 'placeX' : 'placeO', soundEnabled);
+        return;
       }
+      playGameSfx(currentTheme, type, soundEnabled);
     },
-    [soundEnabled, isXNext]
+    [soundEnabled, isXNext, currentTheme]
   );
 
   // Check winner helper
@@ -244,9 +192,10 @@ export const TicTacToeGame: React.FC = () => {
   const isDraw = !winner && isBoardFull;
   const isGameOver = Boolean(winner || isDraw);
 
-  // Save selected theme
+  // Save selected theme & preview its audio vibe
   const handleSelectTheme = (t: UiTheme) => {
     setCurrentTheme(t);
+    playGameSfx(t, 'themeSwitch', soundEnabled);
     try {
       localStorage.setItem(STORAGE_KEY_THEME, t);
     } catch {}

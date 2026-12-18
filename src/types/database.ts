@@ -136,6 +136,18 @@ export type HomeSectionId =
   | 'testimonials'
   | 'resume';
 
+export type SiteAnimationStyle = 'editorial' | 'crisp' | 'bouncy' | 'minimal' | 'none';
+
+export type ThemeToggleAnimationStyle =
+  | 'circle-reveal'
+  | 'crossfade'
+  | 'vertical-curtain'
+  | 'diagonal-sweep'
+  | 'diamond'
+  | 'instant';
+
+export type ThemeToggleButtonStyle = 'icon' | 'label' | 'segmented';
+
 export type BuiltinArcadeKey =
   | 'PALETTE'
   | 'REACTION'

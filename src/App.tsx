@@ -4,6 +4,7 @@ import { useRouter } from './lib/router';
 import { useData } from './context/DataContext';
 import { initGA } from './lib/analytics';
 import { updateSEOByRoute } from './lib/seo';
+import { getMotionSettingsFromSite, persistMotionSettings } from './lib/motionConfig';
 
 // Core Eager Shell & Home Route (Fast Initial Paint)
 import { Navbar } from './components/public/Navbar';
@@ -97,6 +98,16 @@ export default function App() {
   useEffect(() => {
     updateSEOByRoute(path, undefined, siteSettings?.page_meta);
   }, [path, siteSettings?.page_meta]);
+
+  // Sync admin-selected animation & theme toggle style across the entire app
+  useEffect(() => {
+    if (!siteSettings) return;
+    persistMotionSettings(getMotionSettingsFromSite(siteSettings));
+  }, [
+    siteSettings?.extended_settings?.animation_style,
+    siteSettings?.extended_settings?.theme_toggle_animation,
+    siteSettings?.extended_settings?.theme_toggle_button_style,
+  ]);
 
   const routeTransitionKey =
     normalizedPath === '/arcade' ||

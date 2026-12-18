@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
 import { useData } from '../../context/DataContext';
 import { Link, useRouter } from '../../lib/router';
 import { SITE_DOMAIN, updateSEO } from '../../lib/seo';
@@ -69,11 +70,28 @@ export const BlogPage: React.FC = () => {
   const [sortBy, setSortBy] = useState<SortOption>('newest');
   const [savedOnly, setSavedOnly] = useState(false);
   const [currentPage, setCurrentPage] = useState(initialPage);
+  const [instantCategorySlug, setInstantCategorySlug] = useState(categorySlugParam);
+
+  useEffect(() => {
+    setInstantCategorySlug(categorySlugParam);
+  }, [categorySlugParam]);
 
   useEffect(() => {
     setSearchQuery(searchParams.get('q') || '');
     setCurrentPage(Math.max(1, Number(searchParams.get('page') || 1) || 1));
   }, [searchParams, path]);
+
+  const effectiveCategorySlug = instantCategorySlug;
+
+  const handleSelectCategory = (slug: string) => {
+    playClick();
+    setInstantCategorySlug(slug);
+    setCurrentPage(1);
+    const targetPath = slug ? `/blog/category/${slug}` : '/blog';
+    if (path !== targetPath) {
+      navigate(targetPath);
+    }
+  };
 
   const livePosts = useMemo(
     () => (blogPosts || []).filter((post) => isBlogPostPubliclyLive(post)),
@@ -99,12 +117,12 @@ export const BlogPage: React.FC = () => {
         });
       }
     }
-    return Array.from(map.values()).filter((c) => c.count > 0 || c.slug === categorySlugParam);
-  }, [blogCategories, livePosts, categorySlugParam]);
+    return Array.from(map.values()).filter((c) => c.count > 0 || c.slug === effectiveCategorySlug);
+  }, [blogCategories, livePosts, effectiveCategorySlug]);
 
   const activeCategoryMeta = useMemo(
-    () => allCategories.find((c) => c.slug.toLowerCase() === categorySlugParam) || null,
-    [allCategories, categorySlugParam]
+    () => allCategories.find((c) => c.slug.toLowerCase() === effectiveCategorySlug) || null,
+    [allCategories, effectiveCategorySlug]
   );
 
   const allTagList = useMemo(() => {
@@ -148,9 +166,9 @@ export const BlogPage: React.FC = () => {
   const filteredPosts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list = livePosts.filter((post) => {
-      if (categorySlugParam) {
+      if (effectiveCategorySlug) {
         const postCatSlug = (post.category_slug || slugifyBlogText(post.category || '', 'general')).toLowerCase();
-        if (postCatSlug !== categorySlugParam) return false;
+        if (postCatSlug !== effectiveCategorySlug) return false;
       }
       if (tagSlugParam) {
         const tagSlugs = (post.tags || []).map((t) => slugifyBlogText(t, 'tag').toLowerCase());
@@ -197,7 +215,7 @@ export const BlogPage: React.FC = () => {
     });
   }, [
     livePosts,
-    categorySlugParam,
+    effectiveCategorySlug,
     tagSlugParam,
     authorSlugParam,
     savedOnly,
@@ -207,7 +225,7 @@ export const BlogPage: React.FC = () => {
   ]);
 
   const isMainUnfiltered =
-    !categorySlugParam &&
+    !effectiveCategorySlug &&
     !tagSlugParam &&
     !authorSlugParam &&
     !isSearchRoute &&
@@ -472,42 +490,99 @@ export const BlogPage: React.FC = () => {
             </div>
           </form>
 
-          {/* Interactive Category Filter Buttons */}
-          <div className="w-full overflow-x-auto no-scrollbar pb-1">
-            <div className="flex items-center gap-2 w-max min-w-full sm:min-w-0">
-              <Link
-                to="/blog"
-                onClick={() => {
-                  playClick();
-                  setCurrentPage(1);
-                }}
-                className={`min-h-[38px] px-4 py-1.5 rounded-xl text-xs font-semibold transition-colors inline-flex items-center shrink-0 ${
-                  !categorySlugParam
-                    ? 'bg-zinc-950 dark:bg-white text-white dark:text-zinc-950'
-                    : 'bg-white dark:bg-[#18181b] text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white border border-zinc-200 dark:border-white/10'
-                }`}
+          {/* Smooth Sliding-Pill Category Filter Bar (Instant Feedback) */}
+          <div className="space-y-2.5">
+            <div className="w-full overflow-x-auto no-scrollbar pb-1">
+              <div
+                role="tablist"
+                aria-label="Filter articles by category"
+                className="inline-flex items-center gap-1 p-1 rounded-xl bg-zinc-100/90 dark:bg-white/[0.05] border border-zinc-200/80 dark:border-white/10 w-max min-w-full sm:min-w-0"
               >
-                All ({livePosts.length})
-              </Link>
-              {allCategories.map((cat) => (
-                <Link
-                  key={cat.slug}
-                  to={`/blog/category/${cat.slug}`}
-                  onClick={() => {
-                    playClick();
-                    setCurrentPage(1);
-                  }}
-                  className={`min-h-[38px] px-4 py-1.5 rounded-xl text-xs font-semibold transition-colors inline-flex items-center gap-1.5 shrink-0 ${
-                    categorySlugParam === cat.slug.toLowerCase()
-                      ? 'bg-zinc-950 dark:bg-white text-white dark:text-zinc-950'
-                      : 'bg-white dark:bg-[#18181b] text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white border border-zinc-200 dark:border-white/10'
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={!effectiveCategorySlug}
+                  onClick={() => handleSelectCategory('')}
+                  className={`relative z-10 min-h-[38px] px-4 py-1.5 rounded-lg text-xs font-semibold transition-colors inline-flex items-center gap-1.5 shrink-0 cursor-pointer active:scale-[0.97] ${
+                    !effectiveCategorySlug
+                      ? 'text-white dark:text-zinc-950'
+                      : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
                   }`}
                 >
-                  <span>{cat.name}</span>
-                  <span className="text-[11px] opacity-65 tabular-nums">{cat.count}</span>
-                </Link>
-              ))}
+                  {!effectiveCategorySlug && (
+                    <motion.span
+                      layoutId="blog-active-category-pill"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      className="absolute inset-0 -z-10 rounded-lg bg-zinc-950 dark:bg-white shadow-xs"
+                    />
+                  )}
+                  <span>All</span>
+                  <span className="text-[11px] opacity-70 tabular-nums">{livePosts.length}</span>
+                </button>
+                {allCategories.map((cat) => {
+                  const isActive = effectiveCategorySlug === cat.slug.toLowerCase();
+                  return (
+                    <button
+                      key={cat.slug}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => handleSelectCategory(cat.slug)}
+                      className={`relative z-10 min-h-[38px] px-4 py-1.5 rounded-lg text-xs font-semibold transition-colors inline-flex items-center gap-1.5 shrink-0 cursor-pointer active:scale-[0.97] ${
+                        isActive
+                          ? 'text-white dark:text-zinc-950'
+                          : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
+                      }`}
+                    >
+                      {isActive && (
+                        <motion.span
+                          layoutId="blog-active-category-pill"
+                          transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                          className="absolute inset-0 -z-10 rounded-lg bg-zinc-950 dark:bg-white shadow-xs"
+                        />
+                      )}
+                      <span>{cat.name}</span>
+                      <span className="text-[11px] opacity-70 tabular-nums">{cat.count}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
+
+            {/* Instant Filtering Feedback Strip */}
+            <AnimatePresence mode="wait">
+              {(effectiveCategorySlug || tagSlugParam || searchQuery.trim() || savedOnly) && (
+                <motion.div
+                  key={`${effectiveCategorySlug}-${tagSlugParam}-${searchQuery.trim()}-${savedOnly}`}
+                  initial={{ opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.16 }}
+                  className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-600 dark:text-zinc-400 px-1"
+                >
+                  <span className="tabular-nums">
+                    Showing <strong className="text-zinc-950 dark:text-white">{filteredPosts.length}</strong>{' '}
+                    {filteredPosts.length === 1 ? 'article' : 'articles'}
+                    {effectiveCategorySlug && activeCategoryMeta ? ` in ${activeCategoryMeta.name}` : ''}
+                    {tagSlugParam && activeTagMeta ? ` tagged #${activeTagMeta.name}` : ''}
+                    {searchQuery.trim() ? ` matching "${searchQuery.trim()}"` : ''}
+                    {savedOnly ? ' from saved bookmarks' : ''}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playClick();
+                      setSearchQuery('');
+                      setSavedOnly(false);
+                      handleSelectCategory('');
+                    }}
+                    className="text-xs font-semibold text-blue-600 dark:text-sky-400 hover:underline cursor-pointer"
+                  >
+                    Clear filters
+                  </button>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
 
           {/* Interactive Popular Tags */}
@@ -602,6 +677,7 @@ export const BlogPage: React.FC = () => {
                           <img
                             src={spotlightPost.cover_image_url}
                             alt={spotlightPost.alt_text || spotlightPost.title}
+                            decoding="async"
                             referrerPolicy="no-referrer"
                             style={{ objectPosition: spotlightPost.cover_focal_point || '50% 50%' }}
                             className="w-full h-full object-cover hover:scale-[1.03] transition-transform duration-500"
@@ -775,12 +851,26 @@ export const BlogPage: React.FC = () => {
                 </div>
               )}
 
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {paginatedPosts.map((post) => {
+              <motion.div
+                layout
+                key={`${effectiveCategorySlug}-${tagSlugParam}-${sortBy}-${savedOnly}-${safePage}`}
+                initial={{ opacity: 0.4, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"
+              >
+                {paginatedPosts.map((post, idx) => {
                   const isSaved = bookmarkedPostIds.includes(post.id);
                   const opts = resolveBlogDisplayOptions(post);
                   return (
-                    <SpotlightCard key={post.id} className="group flex flex-col justify-between">
+                    <motion.div
+                      layout
+                      key={post.id}
+                      initial={{ opacity: 0, y: 12 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.26, delay: Math.min(idx * 0.035, 0.2) }}
+                    >
+                    <SpotlightCard className="group flex flex-col justify-between h-full">
                       <div>
                         {opts.show_cover_image && (
                           <Link
@@ -793,6 +883,7 @@ export const BlogPage: React.FC = () => {
                                 src={post.cover_image_url}
                                 alt={post.alt_text || post.title}
                                 loading="lazy"
+                                decoding="async"
                                 referrerPolicy="no-referrer"
                                 style={{ objectPosition: post.cover_focal_point || '50% 50%' }}
                                 className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
@@ -883,9 +974,10 @@ export const BlogPage: React.FC = () => {
                         </div>
                       </div>
                     </SpotlightCard>
+                    </motion.div>
                   );
                 })}
-              </div>
+              </motion.div>
 
               {/* Pagination Controls */}
               {totalPages > 1 && (

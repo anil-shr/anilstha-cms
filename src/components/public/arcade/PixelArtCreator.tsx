@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { playGameSfx } from '../../../lib/soundEffects';
 import {
   Paintbrush,
   Eraser,
@@ -498,6 +499,7 @@ export const PixelArtCreator: React.FC = () => {
     }
 
     pushState(current);
+    playGameSfx('retro', 'fill');
     showToast('Area filled ✓');
   };
 
@@ -510,6 +512,7 @@ export const PixelArtCreator: React.FC = () => {
       if (currentColorAtCell) {
         setCurrentColor(currentColorAtCell);
         setActiveTool('PEN');
+        playGameSfx('retro', 'eyedrop');
         showToast(`Color picked: ${currentColorAtCell}`);
       } else {
         showToast('Empty cell picked (transparent)');
@@ -531,6 +534,7 @@ export const PixelArtCreator: React.FC = () => {
         setGrid(next);
         gridRef.current = next;
         strokeDirtyRef.current = true;
+        if (!fromMove) playGameSfx('retro', 'erase');
       }
       return;
     }
@@ -541,6 +545,7 @@ export const PixelArtCreator: React.FC = () => {
         setGrid(next);
         gridRef.current = next;
         strokeDirtyRef.current = true;
+        if (!fromMove) playGameSfx('retro', 'drawPixel');
       }
     }
   };

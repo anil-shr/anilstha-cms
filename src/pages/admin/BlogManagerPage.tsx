@@ -22,6 +22,7 @@ import {
 } from '../../lib/blogContent';
 import { BlogBlockEditor } from '../../components/admin/BlogBlockEditor';
 import { BlogMediaDrawer } from '../../components/admin/BlogMediaDrawer';
+import { BlogMasterMarkdownModal } from '../../components/admin/BlogMasterMarkdownModal';
 import {
   AlertCircle,
   Archive,
@@ -208,6 +209,9 @@ export const BlogManagerPage: React.FC = () => {
     null | 'cover' | 'og' | 'author' | 'library'
   >(null);
   const [publishModalOpen, setPublishModalOpen] = useState(false);
+  const [masterMdOpen, setMasterMdOpen] = useState(false);
+  const [masterMdTab, setMasterMdTab] = useState<'prompt' | 'import' | 'export'>('prompt');
+  const pendingMasterImportRef = useRef<Partial<BlogPost> | null>(null);
   const [revisionNote, setRevisionNote] = useState('');
   const [unsavedGuardOpen, setUnsavedGuardOpen] = useState(false);
   const [pendingNavTarget, setPendingNavTarget] = useState<string | null>(null);
@@ -258,26 +262,38 @@ export const BlogManagerPage: React.FC = () => {
     const loadKey = isCreating ? 'new' : `edit-${editingId}`;
     if (loadedKeyRef.current === loadKey) return;
 
-    setFeedback(null);
+    if (!pendingMasterImportRef.current) {
+      setFeedback(null);
+    }
     setEditorSection('compose');
     setReadTimeCustom(false);
 
     if (isCreating) {
-      const fresh = createEmptyPost((blogPosts?.length || 0) + 1, profile.name, profile.profile_image_url);
-      setFormData(fresh);
-      setTagsInput('');
-      setSlugLocked(false);
-      setIsDirty(false);
-      loadedKeyRef.current = loadKey;
-      try {
-        const rawDraft = localStorage.getItem('as_blog_autosave_new');
-        if (rawDraft) {
-          const parsed = JSON.parse(rawDraft) as { data: BlogPost; savedAt: number };
-          if (parsed?.data?.title || parsed?.data?.content) {
-            setPendingAutosave(parsed.data);
+      if (pendingMasterImportRef.current) {
+        const imported = pendingMasterImportRef.current as BlogPost;
+        pendingMasterImportRef.current = null;
+        setFormData(imported);
+        setTagsInput((imported.tags || []).join(', '));
+        setSlugLocked(Boolean(imported.slug));
+        setIsDirty(true);
+        loadedKeyRef.current = loadKey;
+      } else {
+        const fresh = createEmptyPost((blogPosts?.length || 0) + 1, profile.name, profile.profile_image_url);
+        setFormData(fresh);
+        setTagsInput('');
+        setSlugLocked(false);
+        setIsDirty(false);
+        loadedKeyRef.current = loadKey;
+        try {
+          const rawDraft = localStorage.getItem('as_blog_autosave_new');
+          if (rawDraft) {
+            const parsed = JSON.parse(rawDraft) as { data: BlogPost; savedAt: number };
+            if (parsed?.data?.title || parsed?.data?.content) {
+              setPendingAutosave(parsed.data);
+            }
           }
-        }
-      } catch {}
+        } catch {}
+      }
     } else if (editingId) {
       const found = blogPosts.find((p) => p.id === editingId);
       if (found) {
@@ -662,6 +678,19 @@ export const BlogManagerPage: React.FC = () => {
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Posts</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setMasterMdTab('prompt');
+                setMasterMdOpen(true);
+              }}
+              className="min-h-[38px] px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-blue-700 dark:text-sky-300 bg-blue-50 dark:bg-sky-500/10 border border-blue-200 dark:border-sky-500/25 rounded-xl hover:bg-blue-100 dark:hover:bg-sky-500/20 inline-flex items-center gap-1.5 cursor-pointer"
+              title="AI Master Prompt & Master Markdown Import/Export"
+            >
+              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">Master MD / AI</span>
             </button>
 
             {!isCreating && (
@@ -1881,6 +1910,37 @@ export const BlogManagerPage: React.FC = () => {
             </div>
           </div>
         )}
+
+        <BlogMasterMarkdownModal
+          isOpen={masterMdOpen}
+          initialTab={masterMdTab}
+          currentPost={formData}
+          availableCategories={availableCategories.map((c) => c.name)}
+          onClose={() => setMasterMdOpen(false)}
+          onImport={(patch, parsedKeys, warnings) => {
+            setFormData((prev) => ({
+              ...prev,
+              ...patch,
+              id: prev.id,
+              sort_order: prev.sort_order,
+              display_options: patch.display_options
+                ? resolveBlogDisplayOptions({ display_options: patch.display_options })
+                : prev.display_options,
+            }));
+            if (Array.isArray(patch.tags)) {
+              setTagsInput(patch.tags.join(', '));
+            }
+            if (patch.slug) setSlugLocked(true);
+            setIsDirty(true);
+            setEditorSection('compose');
+            setFeedback({
+              type: 'success',
+              message: `Imported Master Markdown (${parsedKeys.length} frontmatter fields + ${(patch.content_blocks || []).length} blocks).${
+                warnings.length > 0 ? ` Note: ${warnings.join(' ')}` : ''
+              }`,
+            });
+          }}
+        />
       </AdminLayout>
     );
   }
@@ -1893,6 +1953,18 @@ export const BlogManagerPage: React.FC = () => {
       title="Blog Studio"
       actionButton={
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setMasterMdTab('prompt');
+              setMasterMdOpen(true);
+            }}
+            className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-blue-700 dark:text-sky-300 bg-blue-50 dark:bg-sky-500/10 border border-blue-200 dark:border-sky-500/25 rounded-xl hover:bg-blue-100 dark:hover:bg-sky-500/20 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Sparkles className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden sm:inline">AI Prompt / Import MD</span>
+            <span className="sm:hidden">AI MD</span>
+          </button>
           <a
             href="/blog"
             target="_blank"
@@ -2782,6 +2854,40 @@ export const BlogManagerPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      <BlogMasterMarkdownModal
+        isOpen={masterMdOpen}
+        initialTab={masterMdTab}
+        availableCategories={availableCategories.map((c) => c.name)}
+        onClose={() => setMasterMdOpen(false)}
+        onImport={(patch, parsedKeys, warnings) => {
+          const fresh = createEmptyPost(
+            (blogPosts?.length || 0) + 1,
+            profile.name,
+            profile.profile_image_url
+          );
+          const merged: BlogPost = {
+            ...fresh,
+            ...patch,
+            display_options: patch.display_options
+              ? resolveBlogDisplayOptions({ display_options: patch.display_options })
+              : fresh.display_options,
+          };
+          pendingMasterImportRef.current = merged;
+          setFormData(merged);
+          setTagsInput((merged.tags || []).join(', '));
+          setSlugLocked(Boolean(merged.slug));
+          setIsDirty(true);
+          setEditorSection('compose');
+          setFeedback({
+            type: 'success',
+            message: `Imported Master Markdown (${parsedKeys.length} frontmatter fields + ${(patch.content_blocks || []).length} blocks).${
+              warnings.length > 0 ? ` Note: ${warnings.join(' ')}` : ''
+            }`,
+          });
+          navigate('/admin/blog/new');
+        }}
+      />
     </AdminLayout>
   );
 };

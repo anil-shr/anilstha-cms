@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { playGameSfx } from '../../../lib/soundEffects';
 import {
   Zap,
   Play,
@@ -66,11 +67,13 @@ export const ReactionRushGame: React.FC = () => {
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(() => {
       startTimeRef.current = performance.now();
+      playGameSfx('cyberpunk', 'ready');
       setGameState('READY');
     }, randomDelay);
   }, []);
 
   const handleStartGame = () => {
+    playGameSfx('cyberpunk', 'start');
     setCurrentRound(1);
     setRounds([]);
     startRound();
@@ -85,6 +88,7 @@ export const ReactionRushGame: React.FC = () => {
     if (gameState === 'WAITING') {
       // False start! Clicked too early
       if (timerRef.current) clearTimeout(timerRef.current);
+      playGameSfx('cyberpunk', 'falseStart');
       setGameState('FALSE_START');
       return;
     }
@@ -105,8 +109,10 @@ export const ReactionRushGame: React.FC = () => {
             localStorage.setItem(STORAGE_KEY_BEST, bestInRun.toString());
           } catch {}
         }
+        playGameSfx('cyberpunk', 'win');
         setGameState('GAME_OVER');
       } else {
+        playGameSfx('cyberpunk', elapsed < 260 ? 'score' : 'eat');
         setGameState('ROUND_RESULT');
       }
       return;
