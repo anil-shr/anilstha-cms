@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, Suspense } from 'react';
 import { SITE_DOMAIN, updateSEO } from '../../lib/seo';
 import { useRouter } from '../../lib/router';
 import { useData } from '../../context/DataContext';
@@ -10,12 +10,23 @@ import {
 } from '../../lib/siteDefaults';
 import { ArcadeToolItem } from '../../types/database';
 import { playClick, playToggle } from '../../lib/soundEffects';
-import { NepaliDateConverter } from '../../components/public/NepaliDateConverter';
-import { ReactionRushGame } from '../../components/public/arcade/ReactionRushGame';
-import { PixelArtCreator } from '../../components/public/arcade/PixelArtCreator';
-import { TicTacToeGame } from '../../components/public/arcade/TicTacToeGame';
-import { FlexboxChallenge } from '../../components/public/arcade/FlexboxChallenge';
 import { DynamicIcon } from '../../components/common/DynamicIcon';
+
+const NepaliDateConverter = React.lazy(async () => ({
+  default: (await import('../../components/public/NepaliDateConverter')).NepaliDateConverter,
+}));
+const ReactionRushGame = React.lazy(async () => ({
+  default: (await import('../../components/public/arcade/ReactionRushGame')).ReactionRushGame,
+}));
+const PixelArtCreator = React.lazy(async () => ({
+  default: (await import('../../components/public/arcade/PixelArtCreator')).PixelArtCreator,
+}));
+const TicTacToeGame = React.lazy(async () => ({
+  default: (await import('../../components/public/arcade/TicTacToeGame')).TicTacToeGame,
+}));
+const FlexboxChallenge = React.lazy(async () => ({
+  default: (await import('../../components/public/arcade/FlexboxChallenge')).FlexboxChallenge,
+}));
 import {
   Gamepad2,
   Play,
@@ -490,7 +501,18 @@ export const ArcadePage: React.FC = () => {
           )}
 
           {/* Active Tool/Game Container */}
-          <div className="w-full">{activeTool && renderActiveTool(activeTool)}</div>
+          <div className="w-full">
+            <Suspense
+              fallback={
+                <div className="bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 rounded-2xl p-8 animate-pulse space-y-4">
+                  <div className="h-5 w-40 rounded bg-zinc-200 dark:bg-zinc-800" />
+                  <div className="h-64 rounded-xl bg-zinc-100 dark:bg-zinc-900" />
+                </div>
+              }
+            >
+              {activeTool && renderActiveTool(activeTool)}
+            </Suspense>
+          </div>
 
           {/* Direct Links Directory for All Arcade Tools & Games */}
           <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 space-y-3">

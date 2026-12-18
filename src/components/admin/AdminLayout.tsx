@@ -175,23 +175,25 @@ export const AdminLayout: React.FC<{
           onChange={(e) => setNavSearch(e.target.value)}
           placeholder="Quick jump..."
           aria-label="Filter admin sections"
-          className="w-full min-h-[36px] pl-8 pr-7 py-1.5 text-xs rounded-lg bg-slate-100/80 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/10 text-slate-900 dark:text-white placeholder:text-slate-400 focus:border-blue-500 focus:outline-none"
+          className={`w-full ${
+            isMobile ? 'min-h-[44px]' : 'min-h-[38px]'
+          } pl-8 pr-8 py-1.5 text-xs rounded-lg bg-slate-100/80 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/10 text-slate-900 dark:text-white placeholder:text-slate-400 focus:border-blue-500 focus:outline-none`}
         />
         {navSearch && (
           <button
             type="button"
             onClick={() => setNavSearch('')}
             aria-label="Clear filter"
-            className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
           >
-            <X className="w-3 h-3" />
+            <X className="w-3.5 h-3.5" />
           </button>
         )}
       </div>
 
       <nav className="space-y-4 text-xs font-medium" aria-label="Admin Navigation">
         {filteredNavGroups.map((group) => (
-          <div key={group.group} className="space-y-0.5">
+          <div key={group.group} className="space-y-1">
             <span className="px-2.5 pb-1 text-[10px] uppercase tracking-wider text-slate-400 dark:text-slate-500 font-semibold block">
               {group.group}
             </span>
@@ -208,21 +210,15 @@ export const AdminLayout: React.FC<{
                   onClick={() => {
                     if (isMobile) setMobileDrawerOpen(false);
                   }}
-                  className={`relative flex items-center justify-between px-2.5 ${
-                    isMobile ? 'min-h-[42px] py-2' : 'min-h-[36px] py-1.5'
+                  className={`flex items-center justify-between px-3 ${
+                    isMobile ? 'min-h-[44px] py-2.5' : 'min-h-[38px] py-2'
                   } rounded-lg transition-colors ${
                     isActive
-                      ? 'bg-blue-50 dark:bg-sky-500/10 text-blue-700 dark:text-sky-300 font-semibold'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/80 dark:hover:bg-white/[0.04]'
+                      ? 'bg-blue-50 dark:bg-sky-500/15 text-blue-700 dark:text-sky-300 font-semibold border border-blue-200/70 dark:border-sky-500/25'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/80 dark:hover:bg-white/[0.04] border border-transparent'
                   }`}
                 >
-                  {isActive && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-blue-600 dark:bg-sky-400"
-                    />
-                  )}
-                  <div className="flex items-center gap-2.5 min-w-0 pl-1">
+                  <div className="flex items-center gap-2.5 min-w-0">
                     <Icon
                       className={`w-4 h-4 shrink-0 ${
                         isActive ? 'text-blue-600 dark:text-sky-400' : 'text-slate-400 dark:text-slate-500'
@@ -243,6 +239,19 @@ export const AdminLayout: React.FC<{
       </nav>
     </div>
   );
+
+  const mobileQuickTabs = [
+    { label: 'Home', to: '/admin/dashboard', icon: LayoutDashboard, matchPrefix: '/admin/dashboard' },
+    { label: 'Projects', to: '/admin/projects', icon: Briefcase, matchPrefix: '/admin/projects' },
+    { label: 'Blog', to: '/admin/blog', icon: BookOpen, matchPrefix: '/admin/blog' },
+    {
+      label: 'Inbox',
+      to: '/admin/inquiries',
+      icon: MessageSquare,
+      matchPrefix: '/admin/inquiries',
+      badge: unreadMessagesCount,
+    },
+  ];
 
   return (
     <div className="min-h-screen bg-[#f8fafc] dark:bg-[#111113] text-slate-900 dark:text-slate-100 flex flex-col md:flex-row selection:bg-blue-600 selection:text-white transition-colors duration-200">
@@ -276,8 +285,9 @@ export const AdminLayout: React.FC<{
               to="/"
               target="_blank"
               rel="noopener noreferrer"
-              className="p-1.5 text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors rounded-lg hover:bg-slate-100 dark:hover:bg-white/5 shrink-0"
+              className="min-h-[36px] min-w-[36px] flex items-center justify-center text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors rounded-lg hover:bg-slate-100 dark:hover:bg-white/5 shrink-0"
               title="Open Public Portfolio"
+              aria-label="Open Public Portfolio"
             >
               <ExternalLink className="w-4 h-4" />
             </Link>
@@ -286,7 +296,7 @@ export const AdminLayout: React.FC<{
           {/* Scrollable Nav */}
           <div className="p-3 flex-1 overflow-y-auto">{renderNavContent(false)}</div>
 
-          {/* Bottom Status & Actions */}
+          {/* Bottom Status & Sign Out */}
           <div className="p-3.5 border-t border-slate-200 dark:border-white/10 space-y-2.5 shrink-0 bg-slate-50/60 dark:bg-white/[0.02]">
             <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 px-1">
               <span className="flex items-center gap-1.5">
@@ -302,56 +312,36 @@ export const AdminLayout: React.FC<{
                   </>
                 )}
               </span>
-              <span className="truncate max-w-[100px] font-mono text-[10px]" title={user?.email}>
+              <span className="truncate max-w-[115px] font-mono text-[10px]" title={user?.email}>
                 {user?.email?.split('@')[0]}
               </span>
             </div>
 
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={toggleTheme}
-                className="flex-1 min-h-[34px] flex items-center justify-center gap-1.5 px-2.5 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
-                title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} mode`}
-              >
-                {theme === 'dark' ? (
-                  <>
-                    <Sun className="w-3.5 h-3.5 text-amber-400" />
-                    <span>Light</span>
-                  </>
-                ) : (
-                  <>
-                    <Moon className="w-3.5 h-3.5 text-slate-600" />
-                    <span>Dark</span>
-                  </>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  logout();
-                  navigate('/admin/login');
-                }}
-                className="min-h-[34px] flex items-center justify-center gap-1.5 px-2.5 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 border border-transparent hover:border-rose-200 dark:hover:border-rose-800/40 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer"
-                title="Sign out from CMS"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span>Sign Out</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                logout();
+                navigate('/admin/login');
+              }}
+              className="w-full min-h-[40px] flex items-center justify-center gap-1.5 px-3 rounded-lg text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50/70 dark:bg-rose-500/10 border border-rose-200/70 dark:border-rose-500/20 hover:bg-rose-100/70 dark:hover:bg-rose-500/20 transition-colors cursor-pointer"
+              title="Sign out from CMS"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Sign Out</span>
+            </button>
           </div>
         </div>
       </aside>
 
-      {/* Mobile Header Bar */}
-      <div className="md:hidden h-14 bg-white dark:bg-[#161619] text-slate-900 dark:text-white px-3 flex items-center justify-between border-b border-slate-200 dark:border-white/10 sticky top-0 z-40">
+      {/* Single Clean Mobile Sticky Header Bar */}
+      <header className="md:hidden h-14 bg-white/95 dark:bg-[#161619]/95 backdrop-blur-md text-slate-900 dark:text-white px-3 flex items-center justify-between gap-2 border-b border-slate-200 dark:border-white/10 sticky top-0 z-40">
         <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
             onClick={() => setMobileDrawerOpen(!mobileDrawerOpen)}
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center text-slate-700 dark:text-white rounded-lg hover:bg-slate-100 dark:hover:bg-white/5 cursor-pointer shrink-0"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-700 dark:text-white rounded-lg hover:bg-slate-100 dark:hover:bg-white/5 cursor-pointer shrink-0"
             aria-label="Toggle admin menu"
+            aria-expanded={mobileDrawerOpen}
           >
             {mobileDrawerOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -359,17 +349,17 @@ export const AdminLayout: React.FC<{
             <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 block leading-none">
               {activeGroupName}
             </span>
-            <span className="text-xs font-bold tracking-tight truncate block mt-0.5">
+            <h1 className="text-sm font-bold tracking-tight truncate leading-tight mt-0.5">
               {title}
-            </span>
+            </h1>
           </div>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
-            onClick={toggleTheme}
-            className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5 cursor-pointer"
+            onClick={(e) => toggleTheme(e)}
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 border border-slate-200/80 dark:border-white/10 cursor-pointer"
             aria-label="Toggle theme"
           >
             {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-700" />}
@@ -377,17 +367,18 @@ export const AdminLayout: React.FC<{
           <Link
             to="/"
             target="_blank"
-            className="min-h-[36px] text-xs text-slate-700 dark:text-slate-200 hover:text-blue-600 flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 font-medium"
+            rel="noopener noreferrer"
+            className="min-h-[44px] text-xs text-slate-700 dark:text-slate-200 hover:text-blue-600 flex items-center gap-1 px-3 rounded-lg border border-slate-200 dark:border-white/10 font-semibold"
           >
             <span>Site</span>
-            <ExternalLink className="w-3 h-3" />
+            <ExternalLink className="w-3.5 h-3.5" />
           </Link>
         </div>
-      </div>
+      </header>
 
-      {/* Mobile Drawer Menu */}
+      {/* Mobile Full Navigation Drawer */}
       {mobileDrawerOpen && (
-        <div className="md:hidden fixed inset-0 top-14 bg-white dark:bg-[#161619] text-slate-900 dark:text-slate-200 z-50 p-4 flex flex-col justify-between overflow-y-auto">
+        <div className="md:hidden fixed inset-0 top-14 bottom-16 bg-white dark:bg-[#161619] text-slate-900 dark:text-slate-200 z-50 p-4 flex flex-col justify-between overflow-y-auto border-b border-slate-200 dark:border-white/10">
           <div className="pb-6">{renderNavContent(true)}</div>
 
           <div className="pt-4 border-t border-slate-200 dark:border-white/10 space-y-3 shrink-0">
@@ -426,42 +417,58 @@ export const AdminLayout: React.FC<{
       )}
 
       {/* Main Content Area */}
-      <main className="flex-1 flex flex-col min-h-screen overflow-x-hidden bg-[#f8fafc] dark:bg-[#111113] transition-colors duration-200">
-        {/* Top bar inside dashboard */}
-        <header className="bg-white/95 dark:bg-[#161619]/95 backdrop-blur-md border-b border-slate-200 dark:border-white/10 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 md:sticky md:top-0 z-30">
+      <main className="flex-1 flex flex-col min-h-screen overflow-x-hidden bg-[#f8fafc] dark:bg-[#111113] transition-colors duration-200 pb-24 md:pb-8">
+        {/* Desktop Sticky Top Utility Bar */}
+        <header className="hidden md:flex bg-white/95 dark:bg-[#161619]/95 backdrop-blur-md border-b border-slate-200 dark:border-white/10 px-6 py-3 items-center justify-between gap-4 sticky top-0 z-30">
           <div className="min-w-0">
-            <div className="hidden md:flex items-center gap-1 text-[11px] font-mono text-slate-400 dark:text-slate-500">
+            <div className="flex items-center gap-1 text-[11px] font-mono text-slate-400 dark:text-slate-500">
               <span>CMS</span>
               <ChevronRight className="w-3 h-3" />
               <span>{activeGroupName}</span>
             </div>
-            <h1 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white tracking-tight truncate">
+            <h1 className="text-base font-bold text-slate-900 dark:text-white tracking-tight truncate">
               {title}
             </h1>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={toggleTheme}
-              className="hidden md:inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 border border-slate-200 dark:border-white/10 transition-colors cursor-pointer"
-              title={`Toggle ${theme === 'dark' ? 'Light' : 'Dark'} mode`}
+              onClick={(e) => toggleTheme(e)}
+              className="min-h-[40px] px-3 inline-flex items-center justify-center gap-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10 border border-slate-200 dark:border-white/10 transition-colors cursor-pointer"
+              title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} mode`}
             >
-              {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-700" />}
+              {theme === 'dark' ? (
+                <>
+                  <Sun className="w-4 h-4 text-amber-400" />
+                  <span>Light</span>
+                </>
+              ) : (
+                <>
+                  <Moon className="w-4 h-4 text-slate-700" />
+                  <span>Dark</span>
+                </>
+              )}
             </button>
-            {actionButton || (
-              <Link
-                to="/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hidden sm:inline-flex min-h-[36px] px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 border border-slate-200 dark:border-white/10 items-center gap-1.5 transition-colors"
-              >
-                <span>View Site</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </Link>
-            )}
+            <Link
+              to="/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[40px] px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-white/5 hover:bg-slate-200 dark:hover:bg-white/10 border border-slate-200 dark:border-white/10 inline-flex items-center gap-1.5 transition-colors"
+            >
+              <span>View Site</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </Link>
+            {actionButton}
           </div>
         </header>
+
+        {/* Mobile Context Action Bar (only shown when page passes actionButton) */}
+        {actionButton && (
+          <div className="md:hidden px-3.5 pt-3.5 flex flex-wrap items-center justify-end gap-2">
+            {actionButton}
+          </div>
+        )}
 
         {/* Content Body */}
         <div className="p-3.5 sm:p-6 md:p-7 flex-1 max-w-7xl w-full mx-auto">
@@ -487,6 +494,56 @@ export const AdminLayout: React.FC<{
           {children}
         </div>
       </main>
+
+      {/* Mobile Bottom Thumb-Zone Quick Navigation Bar */}
+      <nav
+        aria-label="Mobile Admin Quick Navigation"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 h-16 pb-[env(safe-area-inset-bottom)] bg-white/95 dark:bg-[#161619]/95 backdrop-blur-md border-t border-slate-200 dark:border-white/10 grid grid-cols-5"
+      >
+        {mobileQuickTabs.map((tab) => {
+          const Icon = tab.icon;
+          const isActive =
+            !mobileDrawerOpen &&
+            (path === tab.to || (tab.matchPrefix !== '/admin/dashboard' && path.startsWith(tab.matchPrefix)));
+          return (
+            <Link
+              key={tab.to}
+              to={tab.to}
+              onClick={() => setMobileDrawerOpen(false)}
+              className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[48px] text-[10px] font-semibold transition-colors ${
+                isActive
+                  ? 'text-blue-600 dark:text-sky-400'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <div className="relative">
+                <Icon className="w-4 h-4" />
+                {tab.badge !== undefined && tab.badge > 0 && (
+                  <span className="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-blue-600 text-white text-[9px] font-bold flex items-center justify-center tabular-nums">
+                    {tab.badge}
+                  </span>
+                )}
+              </div>
+              <span className="truncate max-w-full px-1">{tab.label}</span>
+            </Link>
+          );
+        })}
+
+        <button
+          type="button"
+          onClick={() => setMobileDrawerOpen((o) => !o)}
+          className={`flex flex-col items-center justify-center gap-0.5 min-h-[48px] text-[10px] font-semibold transition-colors cursor-pointer ${
+            mobileDrawerOpen
+              ? 'text-blue-600 dark:text-sky-400'
+              : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+          }`}
+          aria-expanded={mobileDrawerOpen}
+          aria-label="All admin sections"
+        >
+          {mobileDrawerOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+          <span>All</span>
+        </button>
+      </nav>
     </div>
   );
 };

@@ -56,6 +56,7 @@ import {
   calculateBlogMetrics,
   createBlogBlockId,
   markdownToBlocks,
+  type DynamicCalloutContext,
 } from '../../lib/blogContent';
 import { useData } from '../../context/DataContext';
 import { MarkdownArticleRenderer } from '../public/MarkdownArticleRenderer';
@@ -66,6 +67,7 @@ interface BlogBlockEditorProps {
   blocks: BlogBlock[];
   editorMode: 'visual' | 'markdown';
   autosaveLabel?: string;
+  articleContext?: Omit<DynamicCalloutContext, 'blockText'>;
   onChange: (next: {
     markdown: string;
     blocks: BlogBlock[];
@@ -110,7 +112,7 @@ function createDefaultBlock(type: BlogBlockType): BlogBlock {
     case 'blockquote':
       return { id, type, text: 'Great typography gives ideas room to breathe.', citation: 'Anil Shrestha' };
     case 'callout':
-      return { id, type, variant: 'tip', title: 'Studio Tip', text: 'Share a practical studio insight here.' };
+      return { id, type, variant: 'tip', title: '', text: 'Share a practical insight here.' };
     case 'code':
       return { id, type, language: 'typescript', filename: 'tokens.ts', code: 'export const accent = "#2563eb";' };
     case 'table':
@@ -200,6 +202,7 @@ export const BlogBlockEditor: React.FC<BlogBlockEditorProps> = ({
   blocks,
   editorMode,
   autosaveLabel,
+  articleContext,
   onChange,
   onSaveShortcut,
 }) => {
@@ -624,6 +627,7 @@ export const BlogBlockEditor: React.FC<BlogBlockEditorProps> = ({
               content={editorMode === 'markdown' ? markdown : blocksToMarkdown(normalizedBlocks)}
               blocks={editorMode === 'visual' ? normalizedBlocks : undefined}
               editorMode={editorMode}
+              articleContext={articleContext}
             />
           </div>
         ) : editorMode === 'markdown' ? (
@@ -952,7 +956,7 @@ export const BlogBlockEditor: React.FC<BlogBlockEditorProps> = ({
                         type="text"
                         value={block.title || ''}
                         onChange={(e) => updateBlock(block.id, { title: e.target.value })}
-                        placeholder="Callout heading..."
+                        placeholder="Custom heading (optional — auto-adapts to topic)"
                         className="flex-1 min-w-[180px] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#111113] text-xs font-semibold"
                       />
                     </div>
@@ -1752,7 +1756,7 @@ const MarkdownEditorWithImageLinks: React.FC<{
         </button>
         <button
           type="button"
-          onClick={() => onApplyInsert('\n> [!TIP] Studio Tip\n> Helpful detail here.\n')}
+          onClick={() => onApplyInsert('\n> [!TIP]\n> Helpful detail here.\n')}
           className="min-h-[36px] shrink-0 px-2.5 py-1 rounded-lg text-xs font-mono hover:bg-white dark:hover:bg-white/10 cursor-pointer"
         >
           + Callout

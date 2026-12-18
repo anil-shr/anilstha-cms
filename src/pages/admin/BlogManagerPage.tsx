@@ -942,6 +942,11 @@ export const BlogManagerPage: React.FC = () => {
                 blocks={formData.content_blocks || []}
                 editorMode={formData.editor_mode || 'visual'}
                 autosaveLabel={autosaveStatus}
+                articleContext={{
+                  title: formData.title,
+                  category: formData.category,
+                  tags: formData.tags,
+                }}
                 onChange={handleEditorContentChange}
                 onSaveShortcut={() => commitSaveArticle({ createRevision: true })}
               />

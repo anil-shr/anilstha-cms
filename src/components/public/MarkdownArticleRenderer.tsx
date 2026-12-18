@@ -1,7 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { Link2, CheckSquare, Square, Quote, ImageOff } from 'lucide-react';
 import type { BlogBlock } from '../../types/database';
-import { markdownToBlocks, sanitizeSafeArticleUrl } from '../../lib/blogContent';
+import {
+  isGenericCalloutTitle,
+  markdownToBlocks,
+  resolveDynamicCalloutLabel,
+  sanitizeSafeArticleUrl,
+  type DynamicCalloutContext,
+} from '../../lib/blogContent';
 import {
   BlogAccordionBlock,
   BlogCalloutBox,
@@ -301,7 +307,8 @@ export const MarkdownArticleRenderer: React.FC<{
   blocks?: BlogBlock[];
   editorMode?: 'visual' | 'markdown';
   justifyParagraphs?: boolean;
-}> = ({ content = '', blocks, editorMode, justifyParagraphs = false }) => {
+  articleContext?: Omit<DynamicCalloutContext, 'blockText'>;
+}> = ({ content = '', blocks, editorMode, justifyParagraphs = false, articleContext }) => {
   const [lightboxState, setLightboxState] = useState<{
     items: LightboxImageItem[];
     index: number;
@@ -465,8 +472,19 @@ export const MarkdownArticleRenderer: React.FC<{
     }
 
     if (blk.type === 'callout') {
+      const variant = blk.variant || 'info';
+      const useDynamic = !blk.title || isGenericCalloutTitle(variant, blk.title);
+      const dynamicTitle = resolveDynamicCalloutLabel(variant, {
+        ...articleContext,
+        blockText: blk.text,
+      });
       rendered.push(
-        <BlogCalloutBox key={k} variant={blk.variant || 'info'} title={blk.title}>
+        <BlogCalloutBox
+          key={k}
+          variant={variant}
+          title={useDynamic ? dynamicTitle : blk.title}
+          fallbackLabel={dynamicTitle}
+        >
           <div className="whitespace-pre-line">{renderInlineNodes(blk.text || '', k)}</div>
         </BlogCalloutBox>
       );

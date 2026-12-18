@@ -69,6 +69,159 @@ export function formatBlogPublishDateTime(
   return `${datePart} · ${timePart}`;
 }
 
+export interface DynamicCalloutContext {
+  category?: string;
+  title?: string;
+  tags?: string[];
+  blockText?: string;
+}
+
+const GENERIC_CALLOUT_TITLES = new Set([
+  'tip',
+  'pro tip',
+  'design tip',
+  'studio tip',
+  'note',
+  'studio note',
+  'info',
+  'key insight',
+  'warning',
+  'watch out',
+  'caution',
+  'important',
+]);
+
+export function isGenericCalloutTitle(_variant: BlogCalloutVariant, title?: string | null): boolean {
+  const normalized = (title || '')
+    .trim()
+    .replace(/[:\-–—]+$/, '')
+    .trim()
+    .toLowerCase();
+  if (!normalized) return true;
+  return GENERIC_CALLOUT_TITLES.has(normalized);
+}
+
+function matchTipDomainLabel(text: string): string | null {
+  if (!text) return null;
+  if (/\b(contrast|wcag|luminance|legib|color blindness|readab)\b/i.test(text)) {
+    return 'Contrast Tip';
+  }
+  if (/\b(accessibility|a11y|screen reader|aria|keyboard|dyslex|focus ring|tabindex)\b/i.test(text)) {
+    return 'Accessibility Tip';
+  }
+  if (/\b(typography|typeface|kerning|leading|tracking|serif|line-height|font pairing|font)\b/i.test(text)) {
+    return 'Typography Tip';
+  }
+  if (/\b(windows|lan|network|ethernet|smb|wifi|wi-fi|router|ipconfig|printer|pc|linux|mac|server|terminal|cmd|powershell|code|api|css|html|react|typescript|git|database|sql|hardware|software|troubleshoot|file sharing|mapped drive|browser|cache)\b/i.test(text)) {
+    return 'Tech Tip';
+  }
+  if (/\b(converter|bikram sambat|gregorian|date|calendar|calculator|utility|tool|shortcut)\b/i.test(text)) {
+    return 'Tool Tip';
+  }
+  if (/\b(print|cmyk|packaging|dieline|bleed|pre-press|prepress|dpi|offset|paper stock)\b/i.test(text)) {
+    return 'Print Tip';
+  }
+  if (/\b(ui\/ux|ux|ui|figma|wireframe|prototype|interface|usability|onboarding|navigation|user flow)\b/i.test(text)) {
+    return 'UX Tip';
+  }
+  if (/\b(color|palette|hue|saturation|rgb|hex|swatch|tint|shade|gradient)\b/i.test(text)) {
+    return 'Color Tip';
+  }
+  if (/\b(layout|grid|spacing|margin|padding|alignment|hierarchy|whitespace|responsive)\b/i.test(text)) {
+    return 'Layout Tip';
+  }
+  if (/\b(brand|branding|logo|identity|monogram|iconography)\b/i.test(text)) {
+    return 'Branding Tip';
+  }
+  if (/\b(seo|meta|sitemap|canonical|open graph|search engine|schema)\b/i.test(text)) {
+    return 'SEO Tip';
+  }
+  if (/\b(workflow|export|layer|vector|svg|png|webp|asset|backup|version)\b/i.test(text)) {
+    return 'Workflow Tip';
+  }
+  if (/\b(graphic design|design|illustration)\b/i.test(text)) {
+    return 'Design Tip';
+  }
+  return null;
+}
+
+export function resolveDynamicCalloutLabel(
+  variant: BlogCalloutVariant,
+  context?: DynamicCalloutContext
+): string {
+  const tipText = (context?.blockText || '').toLowerCase();
+  const postTopic = [
+    context?.title || '',
+    context?.category || '',
+    ...(Array.isArray(context?.tags) ? context!.tags : []),
+  ]
+    .join(' ')
+    .toLowerCase();
+  const combined = `${tipText} ${postTopic}`.trim();
+
+  switch (variant) {
+    case 'note': {
+      if (/\b(code|api|css|html|windows|network|terminal|command)\b/i.test(tipText)) return 'Tech Note';
+      if (/\b(print|cmyk|bleed|dpi|paper)\b/i.test(tipText)) return 'Print Note';
+      if (/\b(contrast|accessibility|a11y|typography|layout|color)\b/i.test(tipText)) return 'Design Note';
+      return 'Studio Note';
+    }
+    case 'info': {
+      if (/\b(code|api|windows|network|browser|cache)\b/i.test(tipText)) return 'Technical Insight';
+      if (/\b(ux|ui|usability|research|user|accessibility)\b/i.test(tipText)) return 'UX Insight';
+      return 'Key Insight';
+    }
+    case 'warning': {
+      if (/\b(print|cmyk|bleed|dpi)\b/i.test(tipText)) return 'Print Caution';
+      if (/\b(contrast|accessibility|readab)\b/i.test(tipText)) return 'Contrast Warning';
+      if (/\b(windows|network|command|delete|overwrite|firewall)\b/i.test(tipText)) return 'System Caution';
+      return 'Watch Out';
+    }
+    case 'important': {
+      if (/\b(backup|save|verify|before|credential|password|security)\b/i.test(combined)) {
+        return 'Critical Step';
+      }
+      return 'Important';
+    }
+    case 'tip':
+    default: {
+      // Inspect specific callout body first so different tips in one post adapt individually
+      const fromBlock = matchTipDomainLabel(tipText);
+      if (fromBlock) return fromBlock;
+
+      const fromPost = matchTipDomainLabel(postTopic);
+      if (fromPost) return fromPost;
+
+      const rawCat = (context?.category || '').trim();
+      if (
+        rawCat &&
+        !/^(tips\s*&\s*tricks|news\s*&\s*updates|tutorials|general|design process)$/i.test(rawCat)
+      ) {
+        const firstWord = rawCat.split(/\s+/)[0].replace(/[^a-zA-Z0-9-]/g, '');
+        if (firstWord.length >= 2 && firstWord.length <= 14) {
+          return `${firstWord} Tip`;
+        }
+      }
+      return 'Pro Tip';
+    }
+  }
+}
+
+export function cleanTextForSpeech(raw?: string | null): string {
+  if (!raw) return '';
+  return String(raw)
+    .replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/\[\^[^\]]+\]/g, '')
+    .replace(/<\/?u>/gi, '')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/```[\s\S]*?```/g, ' Code snippet. ')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/[*_~>#|]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export const DEFAULT_BLOG_CATEGORIES: BlogCategory[] = [
   {
     id: 'cat-tips-tricks',
@@ -719,12 +872,34 @@ export function markdownToBlocks(markdown: string): BlogBlock[] {
       if (calloutMatch) {
         const rawVar = calloutMatch[1].toLowerCase();
         const normalizedVariant = (rawVar === 'caution' ? 'warning' : rawVar) as BlogCalloutVariant;
+        const inlineHeader = calloutMatch[2]?.trim() || '';
+        const bodyLines = quoteLines.slice(1);
+        let parsedTitle = inlineHeader;
+        let parsedBody = bodyLines.join('\n').trim();
+
+        // If author wrote a single-line callout (e.g. `> [!TIP] Always check bleed.`), treat it as the body text
+        if (!parsedBody && inlineHeader) {
+          parsedTitle = '';
+          parsedBody = inlineHeader;
+        }
+
+        // If author started the tip body with `**Custom Heading:** rest of message`, promote the bold label as dynamic heading
+        if (!parsedTitle && parsedBody) {
+          const boldPrefixMatch = parsedBody.match(
+            /^(?:\*\*([^*:\n]{2,42}):\*\*|\*\*([^*:\n]{2,42})\*\*:)\s+([\s\S]+)$/
+          );
+          if (boldPrefixMatch) {
+            parsedTitle = (boldPrefixMatch[1] || boldPrefixMatch[2] || '').trim();
+            parsedBody = boldPrefixMatch[3].trim();
+          }
+        }
+
         blocks.push({
           id: createBlogBlockId('cal'),
           type: 'callout',
           variant: normalizedVariant,
-          title: calloutMatch[2]?.trim() || '',
-          text: quoteLines.slice(1).join('\n').trim(),
+          title: parsedTitle,
+          text: parsedBody,
         });
       } else {
         let citation = '';

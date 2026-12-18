@@ -1,55 +1,88 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
 import { MotionConfig, AnimatePresence } from 'motion/react';
 import { useRouter } from './lib/router';
 import { useData } from './context/DataContext';
 import { initGA } from './lib/analytics';
 import { updateSEOByRoute } from './lib/seo';
 
-// Public Components
+// Core Eager Shell & Home Route (Fast Initial Paint)
 import { Navbar } from './components/public/Navbar';
 import { Footer } from './components/public/Footer';
 import { CookieBanner } from './components/public/CookieBanner';
-import { CommandPalette } from './components/public/CommandPalette';
 import { ScrollProgressBar, PageTransition } from './components/public/MotionPrimitives';
-
-// Public Pages
 import { HomePage } from './pages/public/HomePage';
-import { AboutPage } from './pages/public/AboutPage';
-import { WorkPage } from './pages/public/WorkPage';
-import { ProjectDetailPage } from './pages/public/ProjectDetailPage';
-import { ServicesPage } from './pages/public/ServicesPage';
-import { SkillsPage } from './pages/public/SkillsPage';
-import { ArcadePage } from './pages/public/ArcadePage';
-import { ContactPage } from './pages/public/ContactPage';
-import { PrivacyPolicyPage } from './pages/public/PrivacyPolicyPage';
-import { CookiePolicyPage } from './pages/public/CookiePolicyPage';
-import { TermsPage } from './pages/public/TermsPage';
-import { NotFoundPage } from './pages/public/NotFoundPage';
-import { SitemapPage } from './pages/public/SitemapPage';
-import { RobotsPage } from './pages/public/RobotsPage';
-import { ResumePage } from './pages/public/ResumePage';
-import { BlogPage } from './pages/public/BlogPage';
-import { BlogPostDetailPage } from './pages/public/BlogPostDetailPage';
-import { RssPage } from './pages/public/RssPage';
 
-// Admin Pages
-import { AdminLoginPage } from './pages/admin/AdminLoginPage';
-import { DashboardPage } from './pages/admin/DashboardPage';
-import { ProfileEditorPage } from './pages/admin/ProfileEditorPage';
-import { ProjectsListPage } from './pages/admin/ProjectsListPage';
-import { ProjectFormPage } from './pages/admin/ProjectFormPage';
-import { ServicesManagerPage } from './pages/admin/ServicesManagerPage';
-import { SkillsManagerPage } from './pages/admin/SkillsManagerPage';
-import { ExperienceManagerPage } from './pages/admin/ExperienceManagerPage';
-import { SocialLinksPage } from './pages/admin/SocialLinksPage';
-import { MediaLibraryPage } from './pages/admin/MediaLibraryPage';
-import { SettingsPage } from './pages/admin/SettingsPage';
-import { AnalyticsDashboardPage } from './pages/admin/AnalyticsDashboardPage';
-import { InquiriesPage } from './pages/admin/InquiriesPage';
-import { TestimonialsManagerPage } from './pages/admin/TestimonialsManagerPage';
-import { SiteContentManagerPage } from './pages/admin/SiteContentManagerPage';
-import { BlogManagerPage } from './pages/admin/BlogManagerPage';
-import { ArcadeManagerPage } from './pages/admin/ArcadeManagerPage';
+function lazyNamed<T extends Record<string, React.ComponentType<any>>, K extends keyof T>(
+  loader: () => Promise<T>,
+  key: K
+): React.LazyExoticComponent<T[K]> {
+  return React.lazy(async () => {
+    const mod = await loader();
+    return { default: mod[key] };
+  });
+}
+
+const CommandPalette = lazyNamed(() => import('./components/public/CommandPalette'), 'CommandPalette');
+
+// Lazy-loaded Public Pages
+const AboutPage = lazyNamed(() => import('./pages/public/AboutPage'), 'AboutPage');
+const WorkPage = lazyNamed(() => import('./pages/public/WorkPage'), 'WorkPage');
+const ProjectDetailPage = lazyNamed(() => import('./pages/public/ProjectDetailPage'), 'ProjectDetailPage');
+const ServicesPage = lazyNamed(() => import('./pages/public/ServicesPage'), 'ServicesPage');
+const SkillsPage = lazyNamed(() => import('./pages/public/SkillsPage'), 'SkillsPage');
+const ArcadePage = lazyNamed(() => import('./pages/public/ArcadePage'), 'ArcadePage');
+const ContactPage = lazyNamed(() => import('./pages/public/ContactPage'), 'ContactPage');
+const PrivacyPolicyPage = lazyNamed(() => import('./pages/public/PrivacyPolicyPage'), 'PrivacyPolicyPage');
+const CookiePolicyPage = lazyNamed(() => import('./pages/public/CookiePolicyPage'), 'CookiePolicyPage');
+const TermsPage = lazyNamed(() => import('./pages/public/TermsPage'), 'TermsPage');
+const NotFoundPage = lazyNamed(() => import('./pages/public/NotFoundPage'), 'NotFoundPage');
+const SitemapPage = lazyNamed(() => import('./pages/public/SitemapPage'), 'SitemapPage');
+const RobotsPage = lazyNamed(() => import('./pages/public/RobotsPage'), 'RobotsPage');
+const ResumePage = lazyNamed(() => import('./pages/public/ResumePage'), 'ResumePage');
+const BlogPage = lazyNamed(() => import('./pages/public/BlogPage'), 'BlogPage');
+const BlogPostDetailPage = lazyNamed(() => import('./pages/public/BlogPostDetailPage'), 'BlogPostDetailPage');
+const RssPage = lazyNamed(() => import('./pages/public/RssPage'), 'RssPage');
+
+// Lazy-loaded Admin Pages (Kept out of initial public bundle)
+const AdminLoginPage = lazyNamed(() => import('./pages/admin/AdminLoginPage'), 'AdminLoginPage');
+const DashboardPage = lazyNamed(() => import('./pages/admin/DashboardPage'), 'DashboardPage');
+const ProfileEditorPage = lazyNamed(() => import('./pages/admin/ProfileEditorPage'), 'ProfileEditorPage');
+const ProjectsListPage = lazyNamed(() => import('./pages/admin/ProjectsListPage'), 'ProjectsListPage');
+const ProjectFormPage = lazyNamed(() => import('./pages/admin/ProjectFormPage'), 'ProjectFormPage');
+const ServicesManagerPage = lazyNamed(() => import('./pages/admin/ServicesManagerPage'), 'ServicesManagerPage');
+const SkillsManagerPage = lazyNamed(() => import('./pages/admin/SkillsManagerPage'), 'SkillsManagerPage');
+const ExperienceManagerPage = lazyNamed(() => import('./pages/admin/ExperienceManagerPage'), 'ExperienceManagerPage');
+const SocialLinksPage = lazyNamed(() => import('./pages/admin/SocialLinksPage'), 'SocialLinksPage');
+const MediaLibraryPage = lazyNamed(() => import('./pages/admin/MediaLibraryPage'), 'MediaLibraryPage');
+const SettingsPage = lazyNamed(() => import('./pages/admin/SettingsPage'), 'SettingsPage');
+const AnalyticsDashboardPage = lazyNamed(() => import('./pages/admin/AnalyticsDashboardPage'), 'AnalyticsDashboardPage');
+const InquiriesPage = lazyNamed(() => import('./pages/admin/InquiriesPage'), 'InquiriesPage');
+const TestimonialsManagerPage = lazyNamed(() => import('./pages/admin/TestimonialsManagerPage'), 'TestimonialsManagerPage');
+const SiteContentManagerPage = lazyNamed(() => import('./pages/admin/SiteContentManagerPage'), 'SiteContentManagerPage');
+const BlogManagerPage = lazyNamed(() => import('./pages/admin/BlogManagerPage'), 'BlogManagerPage');
+const ArcadeManagerPage = lazyNamed(() => import('./pages/admin/ArcadeManagerPage'), 'ArcadeManagerPage');
+
+const PageLoadFallback: React.FC = () => (
+  <div className="min-h-[65vh] py-16 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto space-y-6 animate-pulse">
+    <div className="h-4 w-32 rounded bg-zinc-200 dark:bg-zinc-800" />
+    <div className="h-10 w-2/3 max-w-lg rounded-xl bg-zinc-200 dark:bg-zinc-800" />
+    <div className="grid grid-cols-1 md:grid-cols-3 gap-5 pt-4">
+      <div className="h-44 rounded-2xl bg-zinc-200/80 dark:bg-zinc-800/70" />
+      <div className="h-44 rounded-2xl bg-zinc-200/80 dark:bg-zinc-800/70" />
+      <div className="h-44 rounded-2xl bg-zinc-200/80 dark:bg-zinc-800/70 hidden md:block" />
+    </div>
+  </div>
+);
+
+const AdminLoadFallback: React.FC = () => (
+  <div className="min-h-screen bg-[#f8fafc] dark:bg-[#111113] flex items-center justify-center p-6">
+    <div className="w-full max-w-md space-y-3 animate-pulse">
+      <div className="h-4 w-28 rounded bg-slate-200 dark:bg-zinc-800 mx-auto" />
+      <div className="h-10 rounded-xl bg-slate-200 dark:bg-zinc-800" />
+      <div className="h-32 rounded-xl bg-slate-200/80 dark:bg-zinc-800/70" />
+    </div>
+  </div>
+);
 
 export default function App() {
   const { path } = useRouter();
@@ -106,93 +139,98 @@ export default function App() {
 
   // Render Admin application routes
   if (isAdminRoute) {
-    if (normalizedPath === '/admin' || normalizedPath === '/admin/login') {
-      return <AdminLoginPage />;
-    }
-    if (normalizedPath === '/admin/dashboard') {
-      return <DashboardPage />;
-    }
-    if (normalizedPath === '/admin/profile') {
-      return <ProfileEditorPage />;
-    }
-    if (normalizedPath === '/admin/projects') {
-      return <ProjectsListPage />;
-    }
-    if (normalizedPath === '/admin/projects/new') {
-      return <ProjectFormPage />;
-    }
-    if (normalizedPath.startsWith('/admin/projects/')) {
-      return <ProjectFormPage />;
-    }
-    if (normalizedPath === '/admin/services') {
-      return <ServicesManagerPage />;
-    }
-    if (normalizedPath === '/admin/skills') {
-      return <SkillsManagerPage />;
-    }
-    if (normalizedPath === '/admin/experience') {
-      return <ExperienceManagerPage />;
-    }
-    if (normalizedPath === '/admin/social-links') {
-      return <SocialLinksPage />;
-    }
-    if (normalizedPath === '/admin/inquiries' || normalizedPath === '/admin/messages') {
-      return <InquiriesPage />;
-    }
-    if (normalizedPath === '/admin/testimonials') {
-      return <TestimonialsManagerPage />;
-    }
-    if (normalizedPath === '/admin/media') {
-      return <MediaLibraryPage />;
-    }
-    if (normalizedPath === '/admin/content') {
-      return <SiteContentManagerPage />;
-    }
-    if (normalizedPath === '/admin/arcade') {
-      return <ArcadeManagerPage />;
-    }
-    if (
-      normalizedPath === '/admin/blog' ||
-      normalizedPath === '/admin/blog/new' ||
-      normalizedPath.startsWith('/admin/blog/')
-    ) {
-      return <BlogManagerPage />;
-    }
-    if (normalizedPath === '/admin/settings') {
-      return <SettingsPage />;
-    }
-    if (normalizedPath === '/admin/analytics') {
-      return <AnalyticsDashboardPage />;
-    }
-    return <NotFoundPage />;
+    const renderAdminPage = () => {
+      if (normalizedPath === '/admin' || normalizedPath === '/admin/login') {
+        return <AdminLoginPage />;
+      }
+      if (normalizedPath === '/admin/dashboard') {
+        return <DashboardPage />;
+      }
+      if (normalizedPath === '/admin/profile') {
+        return <ProfileEditorPage />;
+      }
+      if (normalizedPath === '/admin/projects') {
+        return <ProjectsListPage />;
+      }
+      if (normalizedPath === '/admin/projects/new' || normalizedPath.startsWith('/admin/projects/')) {
+        return <ProjectFormPage />;
+      }
+      if (normalizedPath === '/admin/services') {
+        return <ServicesManagerPage />;
+      }
+      if (normalizedPath === '/admin/skills') {
+        return <SkillsManagerPage />;
+      }
+      if (normalizedPath === '/admin/experience') {
+        return <ExperienceManagerPage />;
+      }
+      if (normalizedPath === '/admin/social-links') {
+        return <SocialLinksPage />;
+      }
+      if (normalizedPath === '/admin/inquiries' || normalizedPath === '/admin/messages') {
+        return <InquiriesPage />;
+      }
+      if (normalizedPath === '/admin/testimonials') {
+        return <TestimonialsManagerPage />;
+      }
+      if (normalizedPath === '/admin/media') {
+        return <MediaLibraryPage />;
+      }
+      if (normalizedPath === '/admin/content') {
+        return <SiteContentManagerPage />;
+      }
+      if (normalizedPath === '/admin/arcade') {
+        return <ArcadeManagerPage />;
+      }
+      if (
+        normalizedPath === '/admin/blog' ||
+        normalizedPath === '/admin/blog/new' ||
+        normalizedPath.startsWith('/admin/blog/')
+      ) {
+        return <BlogManagerPage />;
+      }
+      if (normalizedPath === '/admin/settings') {
+        return <SettingsPage />;
+      }
+      if (normalizedPath === '/admin/analytics') {
+        return <AnalyticsDashboardPage />;
+      }
+      return <NotFoundPage />;
+    };
+
+    return <Suspense fallback={<AdminLoadFallback />}>{renderAdminPage()}</Suspense>;
   }
 
-  // Raw XML & text endpoints & Printable Resume
+  // Raw XML & text endpoints
   if (normalizedPath === '/sitemap.xml') {
-    return <SitemapPage />;
+    return (
+      <Suspense fallback={null}>
+        <SitemapPage />
+      </Suspense>
+    );
   }
   if (normalizedPath === '/rss.xml') {
-    return <RssPage />;
+    return (
+      <Suspense fallback={null}>
+        <RssPage />
+      </Suspense>
+    );
   }
   if (normalizedPath === '/robots.txt') {
-    return <RobotsPage />;
-  }
-  if (normalizedPath === '/resume') {
     return (
-      <MotionConfig reducedMotion="user">
-        <PageTransition key="/resume">
-          <ResumePage />
-        </PageTransition>
-      </MotionConfig>
+      <Suspense fallback={null}>
+        <RobotsPage />
+      </Suspense>
     );
   }
 
-  // Render Public Website routes
+  // Render Public Website routes (Resume sits seamlessly inside the site shell)
   const renderPublicPage = () => {
     if (normalizedPath === '/') return <HomePage />;
     if (normalizedPath === '/about') return <AboutPage />;
     if (normalizedPath === '/work') return <WorkPage />;
     if (normalizedPath.startsWith('/work/')) return <ProjectDetailPage />;
+    if (normalizedPath === '/resume') return <ResumePage />;
     if (
       normalizedPath === '/blog' ||
       normalizedPath === '/blog/search' ||
@@ -228,12 +266,14 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="flex flex-col min-h-screen bg-[#fafafa] dark:bg-[#111113] text-zinc-950 dark:text-zinc-100 selection:bg-blue-600 selection:text-white relative transition-colors duration-200">
+      <div className="flex flex-col min-h-screen bg-[#fafafa] dark:bg-[#111113] text-zinc-950 dark:text-zinc-100 selection:bg-blue-600 selection:text-white relative transition-colors duration-200 print:bg-white print:text-black">
         <ScrollProgressBar />
         <Navbar onOpenCommandPalette={() => setCommandPaletteOpen(true)} />
         <main className="flex-1 relative z-10">
           <AnimatePresence mode="wait">
-            <PageTransition key={routeTransitionKey}>{renderPublicPage()}</PageTransition>
+            <PageTransition key={routeTransitionKey}>
+              <Suspense fallback={<PageLoadFallback />}>{renderPublicPage()}</Suspense>
+            </PageTransition>
           </AnimatePresence>
         </main>
         <Footer onOpenCookieSettings={() => setCookieSettingsModalOpen(true)} />
@@ -241,10 +281,14 @@ export default function App() {
           isOpenDirectly={cookieSettingsModalOpen}
           onCloseDirectly={() => setCookieSettingsModalOpen(false)}
         />
-        <CommandPalette
-          isOpen={commandPaletteOpen}
-          onClose={() => setCommandPaletteOpen(false)}
-        />
+        {commandPaletteOpen && (
+          <Suspense fallback={null}>
+            <CommandPalette
+              isOpen={commandPaletteOpen}
+              onClose={() => setCommandPaletteOpen(false)}
+            />
+          </Suspense>
+        )}
       </div>
     </MotionConfig>
   );

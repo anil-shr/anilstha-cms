@@ -384,45 +384,46 @@ export const BlogVideoEmbed: React.FC<{ url: string; caption?: string }> = ({ ur
 export const BlogCalloutBox: React.FC<{
   variant: BlogCalloutVariant;
   title?: string;
+  fallbackLabel?: string;
   children: React.ReactNode;
-}> = ({ variant, title, children }) => {
+}> = ({ variant, title, fallbackLabel, children }) => {
   const config: Record<
     BlogCalloutVariant,
     { label: string; wrapperClass: string; iconClass: string; Icon: React.FC<{ size?: number }> }
   > = {
     tip: {
-      label: 'Design Tip',
+      label: 'Pro Tip',
       wrapperClass:
-        'bg-emerald-50/75 dark:bg-emerald-500/[0.07] border-emerald-200 dark:border-emerald-500/25',
-      iconClass: 'text-emerald-600 dark:text-emerald-400',
+        'bg-emerald-50/95 dark:bg-emerald-950/35 border-emerald-300 dark:border-emerald-500/45',
+      iconClass: 'text-emerald-800 dark:text-emerald-300',
       Icon: Lightbulb,
     },
     note: {
       label: 'Studio Note',
       wrapperClass:
-        'bg-slate-50 dark:bg-white/[0.035] border-slate-200 dark:border-white/15',
-      iconClass: 'text-slate-700 dark:text-slate-300',
+        'bg-slate-100/85 dark:bg-white/[0.045] border-slate-300 dark:border-white/20',
+      iconClass: 'text-slate-800 dark:text-slate-200',
       Icon: FileText,
     },
     info: {
       label: 'Key Insight',
       wrapperClass:
-        'bg-blue-50/75 dark:bg-sky-500/[0.07] border-blue-200 dark:border-sky-500/25',
-      iconClass: 'text-blue-600 dark:text-sky-400',
+        'bg-blue-50/95 dark:bg-sky-950/35 border-blue-300 dark:border-sky-500/45',
+      iconClass: 'text-blue-800 dark:text-sky-300',
       Icon: Info,
     },
     warning: {
       label: 'Watch Out',
       wrapperClass:
-        'bg-amber-50/80 dark:bg-amber-500/[0.08] border-amber-200 dark:border-amber-500/25',
-      iconClass: 'text-amber-600 dark:text-amber-400',
+        'bg-amber-50/95 dark:bg-amber-950/35 border-amber-300 dark:border-amber-500/45',
+      iconClass: 'text-amber-800 dark:text-amber-300',
       Icon: AlertTriangle,
     },
     important: {
       label: 'Important',
       wrapperClass:
-        'bg-indigo-50/80 dark:bg-indigo-500/[0.08] border-indigo-200 dark:border-indigo-500/25',
-      iconClass: 'text-indigo-600 dark:text-indigo-400',
+        'bg-indigo-50/95 dark:bg-indigo-950/35 border-indigo-300 dark:border-indigo-500/45',
+      iconClass: 'text-indigo-800 dark:text-indigo-300',
       Icon: Sparkles,
     },
   };
@@ -431,16 +432,19 @@ export const BlogCalloutBox: React.FC<{
   const Icon = active.Icon;
 
   return (
-    <aside className={`my-7 rounded-xl border p-5 ${active.wrapperClass}`}>
+    <aside
+      data-callout={variant}
+      className={`my-7 rounded-xl border p-5 ${active.wrapperClass}`}
+    >
       <div className="flex items-start gap-3">
-        <span className={`mt-0.5 shrink-0 ${active.iconClass}`}>
+        <span className={`callout-icon mt-0.5 shrink-0 ${active.iconClass}`}>
           <Icon size={18} />
         </span>
         <div className="min-w-0 flex-1 space-y-1.5">
-          <p className={`text-xs font-mono uppercase tracking-[0.14em] font-semibold ${active.iconClass}`}>
-            {title || active.label}
+          <p className={`callout-label text-xs font-mono uppercase tracking-[0.14em] font-bold ${active.iconClass}`}>
+            {title || fallbackLabel || active.label}
           </p>
-          <div className="text-[15px] leading-relaxed text-slate-700 dark:text-slate-200">
+          <div className="callout-body text-[15px] leading-relaxed text-slate-900 dark:text-slate-100">
             {children}
           </div>
         </div>

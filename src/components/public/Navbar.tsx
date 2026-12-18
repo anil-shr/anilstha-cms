@@ -92,7 +92,7 @@ export const Navbar: React.FC<{
 
   return (
     <>
-      <header className="sticky top-0 z-40 w-full bg-[#fafafa]/90 dark:bg-[#111113]/90 backdrop-blur-md border-b border-zinc-200/80 dark:border-white/10 transition-colors">
+      <header className="sticky top-0 z-40 w-full bg-[#fafafa]/90 dark:bg-[#111113]/90 backdrop-blur-md border-b border-zinc-200/80 dark:border-white/10 transition-colors print:hidden">
         <nav
           aria-label="Primary Navigation"
           className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4"
@@ -187,8 +187,8 @@ export const Navbar: React.FC<{
 
             <button
               type="button"
-              onClick={() => {
-                toggleTheme();
+              onClick={(e) => {
+                toggleTheme(e);
                 playToggle();
               }}
               className="min-w-[44px] min-h-[44px] sm:min-w-[38px] sm:min-h-[38px] flex items-center justify-center rounded-lg text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors border border-zinc-200/80 dark:border-white/10 cursor-pointer"
@@ -296,8 +296,8 @@ export const Navbar: React.FC<{
                 <div className="grid grid-cols-3 gap-2">
                   <button
                     type="button"
-                    onClick={() => {
-                      toggleTheme();
+                    onClick={(e) => {
+                      toggleTheme(e);
                       playToggle();
                     }}
                     className="min-h-[44px] flex items-center justify-center gap-1.5 px-2.5 rounded-xl text-xs font-semibold text-zinc-700 dark:text-zinc-200 bg-zinc-100 dark:bg-white/5 hover:bg-zinc-200 dark:hover:bg-white/10 border border-zinc-200/80 dark:border-white/10 transition-colors cursor-pointer"

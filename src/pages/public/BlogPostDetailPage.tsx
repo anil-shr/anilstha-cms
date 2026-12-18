@@ -6,20 +6,21 @@ import { trackEvent } from '../../lib/analytics';
 import { getSiteCopy } from '../../lib/siteDefaults';
 import { playClick } from '../../lib/soundEffects';
 import {
-  extractPlainTextFromBlocks,
+  cleanTextForSpeech,
   formatBlogPublishDateTime,
   isBlogPostPubliclyLive,
   resolveBlogDisplayOptions,
   slugifyBlogText,
 } from '../../lib/blogContent';
-import { resolveArticleBlocks } from '../../components/public/MarkdownArticleRenderer';
-import { SpotlightCard } from '../../components/public/SpotlightCard';
 import {
   MarkdownArticleRenderer,
   extractArticleHeadings,
+  resolveArticleBlocks,
+  slugifyHeading,
 } from '../../components/public/MarkdownArticleRenderer';
+import { SpotlightCard } from '../../components/public/SpotlightCard';
 import { BlogLightbox } from '../../components/public/BlogInteractiveBlocks';
-import type { BlogPost } from '../../types/database';
+import type { BlogBlock, BlogPost } from '../../types/database';
 import {
   AlertCircle,
   ArrowLeft,
@@ -44,6 +45,10 @@ import {
   ArrowUp,
   Type,
   Contrast,
+  SkipBack,
+  SkipForward,
+  ListChecks,
+  Play,
 } from 'lucide-react';
 
 interface ReaderPrefs {
@@ -85,7 +90,133 @@ const TTS_PITCH_OPTIONS = [
   { value: 1.22, label: 'Crisp High' },
 ] as const;
 
-const splitIntoSpeechChunks = (text: string, maxLen = 220): string[] => {
+interface SpeechSection {
+  id: string;
+  title: string;
+  text: string;
+  wordCount: number;
+}
+
+interface SpeechQueueChunk {
+  sectionId: string;
+  sectionTitle: string;
+  text: string;
+}
+
+function blockToSpeechText(block: BlogBlock): string {
+  switch (block.type) {
+    case 'paragraph':
+      return cleanTextForSpeech(block.text);
+    case 'list':
+      return Array.isArray(block.items)
+        ? block.items.map((it) => cleanTextForSpeech(it.replace(/^\[[ xX]\]\s*/, ''))).filter(Boolean).join('. ')
+        : '';
+    case 'blockquote': {
+      const q = cleanTextForSpeech(block.text);
+      const cite = cleanTextForSpeech(block.citation);
+      return q ? (cite ? `${q}. Quote by ${cite}` : q) : '';
+    }
+    case 'callout': {
+      const head = cleanTextForSpeech(block.title);
+      const body = cleanTextForSpeech(block.text);
+      return [head, body].filter(Boolean).join('. ');
+    }
+    case 'table': {
+      const headers = Array.isArray(block.headers) ? block.headers.map((h) => cleanTextForSpeech(h)) : [];
+      const rows = Array.isArray(block.rows)
+        ? block.rows
+            .map((r) =>
+              r
+                .map((cell, ci) => {
+                  const val = cleanTextForSpeech(cell);
+                  if (!val) return '';
+                  return headers[ci] ? `${headers[ci]}: ${val}` : val;
+                })
+                .filter(Boolean)
+                .join(', ')
+            )
+            .filter(Boolean)
+        : [];
+      return rows.join('. ');
+    }
+    case 'accordion':
+    case 'tabs':
+      return Array.isArray(block.sections)
+        ? block.sections
+            .map((s) => `${cleanTextForSpeech(s.title)}. ${cleanTextForSpeech(s.body)}`)
+            .filter(Boolean)
+            .join('. ')
+        : '';
+    case 'cta':
+      return [cleanTextForSpeech(block.title), cleanTextForSpeech(block.text)].filter(Boolean).join('. ');
+    case 'image':
+      return cleanTextForSpeech(block.caption);
+    default:
+      return '';
+  }
+}
+
+function extractSpeakableSections(post: BlogPost): SpeechSection[] {
+  const blocks = resolveArticleBlocks(post.content || '', post.content_blocks, post.editor_mode);
+  const sections: SpeechSection[] = [];
+  const headingSeen = new Map<string, number>();
+
+  let currentId = '__intro__';
+  let currentTitle = 'Introduction & Overview';
+  const headerIntro = [cleanTextForSpeech(post.title), cleanTextForSpeech(post.subtitle), cleanTextForSpeech(post.excerpt)]
+    .filter(Boolean)
+    .join('. ');
+  let currentPieces: string[] = headerIntro ? [headerIntro] : [];
+
+  const flushSection = () => {
+    const joined = currentPieces.filter(Boolean).join('. ').replace(/\.\s*\./g, '.').replace(/\s+/g, ' ').trim();
+    if (joined) {
+      sections.push({
+        id: currentId,
+        title: currentTitle,
+        text: joined,
+        wordCount: joined.split(/\s+/).filter(Boolean).length,
+      });
+    }
+  };
+
+  for (const blk of blocks) {
+    if (blk.type === 'heading' && blk.text && (blk.level || 2) <= 3) {
+      flushSection();
+      const plainHeading = cleanTextForSpeech(blk.text);
+      const baseId = slugifyHeading(plainHeading) || 'section';
+      const count = headingSeen.get(baseId) || 0;
+      headingSeen.set(baseId, count + 1);
+      currentId = count === 0 ? baseId : `${baseId}-${count}`;
+      currentTitle = plainHeading || `Section ${sections.length + 1}`;
+      currentPieces = [plainHeading];
+      continue;
+    }
+
+    const spoken = blockToSpeechText(blk);
+    if (spoken) {
+      currentPieces.push(spoken);
+    }
+  }
+
+  flushSection();
+
+  if (sections.length === 0) {
+    const fallbackText = cleanTextForSpeech(post.content || `${post.title}. ${post.excerpt || ''}`);
+    if (fallbackText) {
+      sections.push({
+        id: '__intro__',
+        title: post.title || 'Full Article',
+        text: fallbackText,
+        wordCount: fallbackText.split(/\s+/).filter(Boolean).length,
+      });
+    }
+  }
+
+  return sections;
+}
+
+const splitIntoSpeechChunks = (text: string, maxLen = 155): string[] => {
   const normalized = text.replace(/\s+/g, ' ').trim();
   if (!normalized) return [];
   const sentences = normalized.split(/(?<=[.!?])\s+/);
@@ -93,14 +224,30 @@ const splitIntoSpeechChunks = (text: string, maxLen = 220): string[] => {
   let current = '';
 
   const pushWrapped = (segment: string) => {
-    const words = segment.split(' ');
+    const subClauses = segment.split(/(?<=[,;:])\s+/);
     let line = '';
-    for (const word of words) {
-      if ((line + ' ' + word).trim().length > maxLen && line) {
+    for (const clause of subClauses) {
+      if (clause.length > maxLen) {
+        if (line.trim()) {
+          chunks.push(line.trim());
+          line = '';
+        }
+        const words = clause.split(' ');
+        for (const word of words) {
+          if ((line + ' ' + word).trim().length > maxLen && line) {
+            chunks.push(line.trim());
+            line = word;
+          } else {
+            line = line ? `${line} ${word}` : word;
+          }
+        }
+        continue;
+      }
+      if ((line + ' ' + clause).trim().length > maxLen && line) {
         chunks.push(line.trim());
-        line = word;
+        line = clause;
       } else {
-        line = line ? `${line} ${word}` : word;
+        line = line ? `${line} ${clause}` : clause;
       }
     }
     if (line.trim()) chunks.push(line.trim());
@@ -177,6 +324,9 @@ export const BlogPostDetailPage: React.FC = () => {
     current: 0,
     total: 0,
   });
+  const [selectedSpeechIds, setSelectedSpeechIds] = useState<string[]>([]);
+  const [sectionsPanelOpen, setSectionsPanelOpen] = useState(false);
+  const [currentSpeechSection, setCurrentSpeechSection] = useState<{ id: string; title: string } | null>(null);
   const [a11yAnnouncement, setA11yAnnouncement] = useState('');
   const [showBackToTop, setShowBackToTop] = useState(false);
 
@@ -194,9 +344,28 @@ export const BlogPostDetailPage: React.FC = () => {
   const trackedViewSlugRef = useRef<string>('');
   const hydratedAttemptRef = useRef<Set<string>>(new Set());
   const ttsSessionRef = useRef<number>(0);
-  const ttsChunksRef = useRef<string[]>([]);
+  const ttsQueueRef = useRef<SpeechQueueChunk[]>([]);
   const ttsChunkIndexRef = useRef<number>(0);
+  const ttsPausedRef = useRef<boolean>(false);
   const ttsDirtyWhilePausedRef = useRef<boolean>(false);
+  const ttsKeepAliveTimerRef = useRef<number | null>(null);
+  const ttsWatchdogTimerRef = useRef<number | null>(null);
+  const ttsNextChunkTimerRef = useRef<number | null>(null);
+
+  const clearTtsTimers = () => {
+    if (ttsKeepAliveTimerRef.current !== null) {
+      window.clearInterval(ttsKeepAliveTimerRef.current);
+      ttsKeepAliveTimerRef.current = null;
+    }
+    if (ttsWatchdogTimerRef.current !== null) {
+      window.clearTimeout(ttsWatchdogTimerRef.current);
+      ttsWatchdogTimerRef.current = null;
+    }
+    if (ttsNextChunkTimerRef.current !== null) {
+      window.clearTimeout(ttsNextChunkTimerRef.current);
+      ttsNextChunkTimerRef.current = null;
+    }
+  };
 
   const slug = (params.slug || '').trim().toLowerCase();
   const isPreviewMode = useMemo(() => {
@@ -207,10 +376,14 @@ export const BlogPostDetailPage: React.FC = () => {
   useEffect(() => {
     setMobileTocOpen(false);
     setActiveHeadingId('');
+    setSectionsPanelOpen(false);
+    setCurrentSpeechSection(null);
     ttsSessionRef.current += 1;
-    ttsChunksRef.current = [];
+    ttsQueueRef.current = [];
     ttsChunkIndexRef.current = 0;
+    ttsPausedRef.current = false;
     ttsDirtyWhilePausedRef.current = false;
+    clearTtsTimers();
     setTtsProgress({ current: 0, total: 0 });
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
@@ -263,6 +436,7 @@ export const BlogPostDetailPage: React.FC = () => {
     return () => {
       window.removeEventListener('scroll', onScroll);
       ttsSessionRef.current += 1;
+      clearTtsTimers();
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
         window.speechSynthesis.cancel();
       }
@@ -326,6 +500,19 @@ export const BlogPostDetailPage: React.FC = () => {
     () => (post ? extractArticleHeadings(post.content, post.content_blocks, post.editor_mode) : []),
     [post]
   );
+
+  const speechSections = useMemo(
+    () => (post ? extractSpeakableSections(post) : []),
+    [post]
+  );
+
+  useEffect(() => {
+    if (speechSections.length === 0) {
+      setSelectedSpeechIds([]);
+      return;
+    }
+    setSelectedSpeechIds(speechSections.map((s) => s.id));
+  }, [post?.id, speechSections.length]);
 
   // Active TOC Heading Highlight via IntersectionObserver
   useEffect(() => {
@@ -547,6 +734,41 @@ export const BlogPostDetailPage: React.FC = () => {
   const showTocBlock = displayOpts.show_toc && headings.length > 1;
   const speechSupported = typeof window !== 'undefined' && 'speechSynthesis' in window;
 
+  const buildSpeechQueue = (sectionIdsToUse: string[]): SpeechQueueChunk[] => {
+    const picked = new Set(sectionIdsToUse);
+    const queue: SpeechQueueChunk[] = [];
+    for (const sec of speechSections) {
+      if (!picked.has(sec.id)) continue;
+      const chunks = splitIntoSpeechChunks(sec.text, 155);
+      for (const c of chunks) {
+        queue.push({
+          sectionId: sec.id,
+          sectionTitle: sec.title,
+          text: c,
+        });
+      }
+    }
+    return queue;
+  };
+
+  const ensureKeepAliveRunning = (sessionId: number) => {
+    if (ttsKeepAliveTimerRef.current !== null) return;
+    const isMobileBrowser =
+      typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+    if (isMobileBrowser) return;
+
+    ttsKeepAliveTimerRef.current = window.setInterval(() => {
+      if (ttsSessionRef.current !== sessionId || ttsPausedRef.current) return;
+      const synth = window.speechSynthesis;
+      if (synth.speaking && !synth.paused) {
+        try {
+          synth.pause();
+          synth.resume();
+        } catch {}
+      }
+    }, 9000);
+  };
+
   const speakChunkAt = (
     index: number,
     sessionId: number,
@@ -554,23 +776,40 @@ export const BlogPostDetailPage: React.FC = () => {
   ) => {
     if (!speechSupported) return;
     const synth = window.speechSynthesis;
-    const chunks = ttsChunksRef.current;
-    if (index >= chunks.length) {
+    const queue = ttsQueueRef.current;
+
+    if (ttsWatchdogTimerRef.current !== null) {
+      window.clearTimeout(ttsWatchdogTimerRef.current);
+      ttsWatchdogTimerRef.current = null;
+    }
+    if (ttsNextChunkTimerRef.current !== null) {
+      window.clearTimeout(ttsNextChunkTimerRef.current);
+      ttsNextChunkTimerRef.current = null;
+    }
+
+    if (index >= queue.length) {
       if (ttsSessionRef.current === sessionId) {
-        setTtsStatus('idle');
+        clearTtsTimers();
+        ttsPausedRef.current = false;
         ttsChunkIndexRef.current = 0;
-        setTtsProgress({ current: 0, total: chunks.length });
-        setA11yAnnouncement('Finished reading article.');
+        setTtsStatus('idle');
+        setCurrentSpeechSection(null);
+        setTtsProgress({ current: 0, total: queue.length });
+        setA11yAnnouncement('Finished reading selected sections.');
       }
       return;
     }
 
+    const item = queue[index];
     ttsChunkIndexRef.current = index;
-    setTtsProgress({ current: index + 1, total: chunks.length });
+    setTtsProgress({ current: index + 1, total: queue.length });
+    setCurrentSpeechSection({ id: item.sectionId, title: item.sectionTitle });
 
-    const utterance = new SpeechSynthesisUtterance(chunks[index]);
-    utterance.rate = overrides?.ttsRate ?? readerPrefs.ttsRate;
-    utterance.pitch = overrides?.ttsPitch ?? readerPrefs.ttsPitch;
+    const effectiveRate = overrides?.ttsRate ?? readerPrefs.ttsRate;
+    const effectivePitch = overrides?.ttsPitch ?? readerPrefs.ttsPitch;
+    const utterance = new SpeechSynthesisUtterance(item.text);
+    utterance.rate = effectiveRate;
+    utterance.pitch = effectivePitch;
 
     const desiredVoiceURI = overrides?.ttsVoiceURI ?? readerPrefs.ttsVoiceURI;
     if (desiredVoiceURI) {
@@ -582,36 +821,93 @@ export const BlogPostDetailPage: React.FC = () => {
       }
     }
 
-    utterance.onend = () => {
-      if (ttsSessionRef.current !== sessionId) return;
-      speakChunkAt(index + 1, sessionId, overrides);
+    let settled = false;
+    const scheduleNext = (delayMs = 45) => {
+      if (settled || ttsSessionRef.current !== sessionId) return;
+      settled = true;
+      if (ttsWatchdogTimerRef.current !== null) {
+        window.clearTimeout(ttsWatchdogTimerRef.current);
+        ttsWatchdogTimerRef.current = null;
+      }
+      ttsNextChunkTimerRef.current = window.setTimeout(() => {
+        if (ttsSessionRef.current !== sessionId) return;
+        speakChunkAt(index + 1, sessionId, overrides);
+      }, delayMs);
     };
+
+    utterance.onend = () => scheduleNext(45);
     utterance.onerror = (ev) => {
       if (ttsSessionRef.current !== sessionId) return;
       if (ev.error === 'interrupted' || ev.error === 'canceled') return;
-      setTtsStatus('idle');
+      scheduleNext(80);
     };
 
+    const watchdogDelay = Math.max(
+      9500,
+      Math.min(28000, Math.round((item.text.length / Math.max(0.65, effectiveRate)) * 125))
+    );
+    const armWatchdog = (ms: number) => {
+      ttsWatchdogTimerRef.current = window.setTimeout(() => {
+        if (settled || ttsSessionRef.current !== sessionId) return;
+        if (ttsPausedRef.current) {
+          armWatchdog(4000);
+          return;
+        }
+        if (!synth.speaking && !synth.pending) {
+          scheduleNext(40);
+        } else {
+          armWatchdog(3500);
+        }
+      }, ms);
+    };
+    armWatchdog(watchdogDelay);
+
+    ensureKeepAliveRunning(sessionId);
     synth.speak(utterance);
+  };
+
+  const startQueuePlayback = (queue: SpeechQueueChunk[], startIndex = 0, announcement = 'Reading selected sections aloud.') => {
+    if (!speechSupported || queue.length === 0) return;
+    const synth = window.speechSynthesis;
+    clearTtsTimers();
+    const sessionId = ++ttsSessionRef.current;
+    synth.cancel();
+    ttsQueueRef.current = queue;
+    ttsChunkIndexRef.current = startIndex;
+    ttsPausedRef.current = false;
+    ttsDirtyWhilePausedRef.current = false;
+    setTtsStatus('playing');
+    setA11yAnnouncement(announcement);
+    window.setTimeout(() => {
+      if (ttsSessionRef.current === sessionId) {
+        speakChunkAt(startIndex, sessionId);
+      }
+    }, 50);
   };
 
   const handleToggleTts = () => {
     if (!speechSupported) return;
     const synth = window.speechSynthesis;
     if (ttsStatus === 'playing') {
+      ttsPausedRef.current = true;
       synth.pause();
       setTtsStatus('paused');
       setA11yAnnouncement('Article audio paused.');
       return;
     }
     if (ttsStatus === 'paused') {
-      if (ttsDirtyWhilePausedRef.current && ttsChunksRef.current.length > 0) {
+      ttsPausedRef.current = false;
+      if (ttsDirtyWhilePausedRef.current && ttsQueueRef.current.length > 0) {
         ttsDirtyWhilePausedRef.current = false;
         const sessionId = ++ttsSessionRef.current;
         synth.cancel();
         setTtsStatus('playing');
-        speakChunkAt(ttsChunkIndexRef.current, sessionId);
-        setA11yAnnouncement('Article audio resumed with updated voice.');
+        window.setTimeout(() => {
+          if (ttsSessionRef.current === sessionId) {
+            speakChunkAt(ttsChunkIndexRef.current, sessionId);
+          }
+        }, 50);
+        setA11yAnnouncement('Article audio resumed with updated settings.');
         return;
       }
       synth.resume();
@@ -620,22 +916,59 @@ export const BlogPostDetailPage: React.FC = () => {
       return;
     }
 
-    const sessionId = ++ttsSessionRef.current;
-    synth.cancel();
-    const resolved = resolveArticleBlocks(post.content || '', post.content_blocks, post.editor_mode);
-    const bodyText = extractPlainTextFromBlocks(resolved) || post.content || '';
-    const spokenText = `${post.title}. ${post.subtitle ? post.subtitle + '. ' : ''}${bodyText}`
-      .replace(/\s+/g, ' ')
-      .trim();
-    const chunks = splitIntoSpeechChunks(spokenText);
-    if (chunks.length === 0) return;
+    const activeIds =
+      selectedSpeechIds.length > 0 ? selectedSpeechIds : speechSections.map((s) => s.id);
+    if (selectedSpeechIds.length === 0) {
+      setSelectedSpeechIds(activeIds);
+    }
+    const queue = buildSpeechQueue(activeIds);
+    if (queue.length === 0) return;
+    startQueuePlayback(queue, 0, 'Reading selected sections aloud.');
+  };
 
-    ttsChunksRef.current = chunks;
-    ttsChunkIndexRef.current = 0;
-    ttsDirtyWhilePausedRef.current = false;
-    setTtsStatus('playing');
-    setA11yAnnouncement('Reading article aloud.');
-    speakChunkAt(0, sessionId);
+  const handlePlayFromSection = (sectionId: string) => {
+    if (!speechSupported) return;
+    let nextIds = selectedSpeechIds;
+    if (!nextIds.includes(sectionId)) {
+      const pickedSet = new Set([...nextIds, sectionId]);
+      nextIds = speechSections.filter((s) => pickedSet.has(s.id)).map((s) => s.id);
+      setSelectedSpeechIds(nextIds);
+    }
+    const queue = buildSpeechQueue(nextIds);
+    const startIdx = queue.findIndex((q) => q.sectionId === sectionId);
+    if (queue.length === 0) return;
+    const targetSec = speechSections.find((s) => s.id === sectionId);
+    startQueuePlayback(
+      queue,
+      startIdx >= 0 ? startIdx : 0,
+      `Playing from ${targetSec?.title || 'selected section'}.`
+    );
+  };
+
+  const handleSkipSection = (delta: -1 | 1) => {
+    if (!speechSupported || ttsQueueRef.current.length === 0) return;
+    const queue = ttsQueueRef.current;
+    const currentId = currentSpeechSection?.id || queue[ttsChunkIndexRef.current]?.sectionId;
+    const orderedIds = Array.from(new Set(queue.map((q) => q.sectionId)));
+    const curSecPos = orderedIds.indexOf(currentId || '');
+    const targetSecPos = Math.max(0, Math.min(orderedIds.length - 1, curSecPos + delta));
+    const targetSecId = orderedIds[targetSecPos];
+    const targetIdx = queue.findIndex((q) => q.sectionId === targetSecId);
+    if (targetIdx >= 0) {
+      startQueuePlayback(queue, targetIdx, `Skipped to ${queue[targetIdx].sectionTitle}.`);
+    }
+  };
+
+  const handleToggleSpeechSection = (sectionId: string) => {
+    setSelectedSpeechIds((prev) => {
+      const nextSet = new Set(prev);
+      if (nextSet.has(sectionId)) {
+        nextSet.delete(sectionId);
+      } else {
+        nextSet.add(sectionId);
+      }
+      return speechSections.filter((s) => nextSet.has(s.id)).map((s) => s.id);
+    });
   };
 
   const updateTtsOption = (
@@ -651,10 +984,15 @@ export const BlogPostDetailPage: React.FC = () => {
     setA11yAnnouncement(announcement);
 
     if (!speechSupported) return;
-    if (ttsStatus === 'playing' && ttsChunksRef.current.length > 0) {
+    if (ttsStatus === 'playing' && ttsQueueRef.current.length > 0) {
+      clearTtsTimers();
       const sessionId = ++ttsSessionRef.current;
       window.speechSynthesis.cancel();
-      speakChunkAt(ttsChunkIndexRef.current, sessionId, nextPrefs);
+      window.setTimeout(() => {
+        if (ttsSessionRef.current === sessionId) {
+          speakChunkAt(ttsChunkIndexRef.current, sessionId, nextPrefs);
+        }
+      }, 50);
     } else if (ttsStatus === 'paused') {
       ttsDirtyWhilePausedRef.current = true;
     }
@@ -663,10 +1001,13 @@ export const BlogPostDetailPage: React.FC = () => {
   const handleStopTts = () => {
     if (!speechSupported) return;
     ttsSessionRef.current += 1;
+    clearTtsTimers();
+    ttsPausedRef.current = false;
     ttsChunkIndexRef.current = 0;
     ttsDirtyWhilePausedRef.current = false;
     window.speechSynthesis.cancel();
     setTtsStatus('idle');
+    setCurrentSpeechSection(null);
     setTtsProgress({ current: 0, total: 0 });
     setA11yAnnouncement('Stopped article audio.');
   };
@@ -675,7 +1016,7 @@ export const BlogPostDetailPage: React.FC = () => {
     readerPrefs.surface === 'sepia'
       ? 'reader-surface-sepia bg-[#faf3e3] text-[#241c13] border-[#e2d3b5]'
       : readerPrefs.surface === 'contrast'
-      ? 'reader-surface-contrast bg-white dark:bg-black text-black dark:text-white border-black dark:border-zinc-500'
+      ? 'reader-surface-contrast bg-white dark:bg-black text-black dark:text-white border-black dark:border-zinc-200'
       : 'bg-white dark:bg-[#18181b] border-zinc-200/90 dark:border-white/10';
 
   const readerFontClass =
@@ -929,206 +1270,374 @@ export const BlogPostDetailPage: React.FC = () => {
           <div
             role="region"
             aria-label="Reading accessibility controls"
-            className="rounded-xl bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-white/10 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs"
+            className="rounded-xl bg-white dark:bg-[#18181b] border border-zinc-200 dark:border-white/10 px-3.5 py-2.5 space-y-2.5 text-xs"
           >
-            <div className="flex flex-wrap items-center gap-1.5">
-              {speechSupported && (
-                <div className="flex flex-wrap items-center gap-1.5 pr-2 mr-1 border-r border-zinc-200 dark:border-white/10">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playClick();
-                      handleToggleTts();
-                    }}
-                    className={`min-h-[34px] px-2.5 py-1 rounded-lg font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-                      ttsStatus === 'playing'
-                        ? 'bg-blue-600 text-white'
-                        : 'bg-zinc-100 dark:bg-white/5 hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-800 dark:text-zinc-200'
-                    }`}
-                    aria-label={ttsStatus === 'playing' ? 'Pause audio reading' : 'Listen to article'}
-                  >
-                    {ttsStatus === 'playing' ? <Pause className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-                    <span>{ttsStatus === 'playing' ? 'Pause' : ttsStatus === 'paused' ? 'Resume' : 'Listen'}</span>
-                  </button>
-                  {ttsStatus !== 'idle' && (
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {speechSupported && (
+                  <div className="flex flex-wrap items-center gap-1.5 pr-2 mr-1 border-r border-zinc-200 dark:border-white/10">
                     <button
                       type="button"
-                      onClick={handleStopTts}
-                      className="min-h-[34px] min-w-[34px] rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 inline-flex items-center justify-center cursor-pointer"
-                      aria-label="Stop reading aloud"
+                      onClick={() => {
+                        playClick();
+                        handleToggleTts();
+                      }}
+                      className={`min-h-[34px] px-2.5 py-1 rounded-lg font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                        ttsStatus === 'playing'
+                          ? 'bg-blue-600 text-white'
+                          : 'bg-zinc-100 dark:bg-white/5 hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-800 dark:text-zinc-200'
+                      }`}
+                      aria-label={ttsStatus === 'playing' ? 'Pause audio reading' : 'Listen to article'}
                     >
-                      <Square className="w-3 h-3 fill-current" />
+                      {ttsStatus === 'playing' ? <Pause className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+                      <span>{ttsStatus === 'playing' ? 'Pause' : ttsStatus === 'paused' ? 'Resume' : 'Listen'}</span>
                     </button>
-                  )}
-                  <select
-                    aria-label="Reading voice"
-                    title="Choose reading voice"
-                    value={readerPrefs.ttsVoiceURI}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      const picked = availableVoices.find((v) => v.voiceURI === val);
-                      updateTtsOption(
-                        { ttsVoiceURI: val },
-                        picked ? `Voice changed to ${picked.name}.` : 'Switched to default voice.'
-                      );
-                    }}
-                    className="min-h-[34px] max-w-[165px] px-2 py-1 rounded-lg bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 text-[11px] font-medium text-zinc-800 dark:text-zinc-200 truncate cursor-pointer"
-                  >
-                    <option value="">Default Voice</option>
-                    {availableVoices.map((voice) => (
-                      <option key={voice.voiceURI} value={voice.voiceURI}>
-                        {voice.name} ({voice.lang})
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    aria-label="Voice tone"
-                    title="Choose vocal tone"
-                    value={readerPrefs.ttsPitch}
-                    onChange={(e) => {
-                      const pitchVal = Number(e.target.value);
-                      const label = TTS_PITCH_OPTIONS.find((o) => o.value === pitchVal)?.label || 'Natural Tone';
-                      updateTtsOption({ ttsPitch: pitchVal }, `Voice tone set to ${label}.`);
-                    }}
-                    className="min-h-[34px] px-1.5 py-1 rounded-lg bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 text-[11px] font-medium text-zinc-700 dark:text-zinc-300 cursor-pointer"
-                  >
-                    {TTS_PITCH_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    aria-label="Audio playback speed"
-                    title="Playback speed"
-                    value={readerPrefs.ttsRate}
-                    onChange={(e) => {
-                      const nextRate = Number(e.target.value);
-                      updateTtsOption({ ttsRate: nextRate }, `Playback speed set to ${nextRate}x.`);
-                    }}
-                    className="min-h-[34px] px-1.5 py-1 rounded-lg bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 text-[11px] font-mono text-zinc-700 dark:text-zinc-300 cursor-pointer"
-                  >
-                    {TTS_SPEED_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                  {ttsStatus !== 'idle' && ttsProgress.total > 1 && (
-                    <span className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 tabular-nums px-1">
-                      {ttsProgress.current}/{ttsProgress.total}
-                    </span>
-                  )}
-                </div>
-              )}
 
-              {/* Font Size Stepper */}
-              <div className="inline-flex items-center gap-1 pr-2 mr-1 border-r border-zinc-200 dark:border-white/10">
+                    {ttsStatus !== 'idle' && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleSkipSection(-1)}
+                          className="min-h-[34px] min-w-[34px] rounded-lg bg-zinc-100 dark:bg-white/5 hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-700 dark:text-zinc-200 inline-flex items-center justify-center cursor-pointer"
+                          title="Previous section"
+                          aria-label="Previous audio section"
+                        >
+                          <SkipBack className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSkipSection(1)}
+                          className="min-h-[34px] min-w-[34px] rounded-lg bg-zinc-100 dark:bg-white/5 hover:bg-zinc-200 dark:hover:bg-white/10 text-zinc-700 dark:text-zinc-200 inline-flex items-center justify-center cursor-pointer"
+                          title="Next section"
+                          aria-label="Next audio section"
+                        >
+                          <SkipForward className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleStopTts}
+                          className="min-h-[34px] min-w-[34px] rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 inline-flex items-center justify-center cursor-pointer"
+                          aria-label="Stop reading aloud"
+                          title="Stop audio"
+                        >
+                          <Square className="w-3 h-3 fill-current" />
+                        </button>
+                      </>
+                    )}
+
+                    {speechSections.length > 0 && (
+                      <button
+                        type="button"
+                        aria-expanded={sectionsPanelOpen}
+                        onClick={() => {
+                          playClick();
+                          setSectionsPanelOpen((o) => !o);
+                        }}
+                        className={`min-h-[34px] px-2.5 py-1 rounded-lg font-semibold inline-flex items-center gap-1.5 border cursor-pointer transition-colors ${
+                          sectionsPanelOpen || selectedSpeechIds.length < speechSections.length
+                            ? 'bg-blue-50 dark:bg-sky-500/15 border-blue-200 dark:border-sky-500/30 text-blue-700 dark:text-sky-300'
+                            : 'bg-zinc-100 dark:bg-white/5 border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-white/10'
+                        }`}
+                        title="Choose which article sections to hear"
+                      >
+                        <ListChecks className="w-3.5 h-3.5" />
+                        <span className="tabular-nums">
+                          Sections ({selectedSpeechIds.length}/{speechSections.length})
+                        </span>
+                      </button>
+                    )}
+
+                    <select
+                      aria-label="Reading voice"
+                      title="Choose reading voice"
+                      value={readerPrefs.ttsVoiceURI}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        const picked = availableVoices.find((v) => v.voiceURI === val);
+                        updateTtsOption(
+                          { ttsVoiceURI: val },
+                          picked ? `Voice changed to ${picked.name}.` : 'Switched to default voice.'
+                        );
+                      }}
+                      className="min-h-[34px] max-w-[160px] px-2 py-1 rounded-lg bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 text-[11px] font-medium text-zinc-800 dark:text-zinc-200 truncate cursor-pointer"
+                    >
+                      <option value="">Default Voice</option>
+                      {availableVoices.map((voice) => (
+                        <option key={voice.voiceURI} value={voice.voiceURI}>
+                          {voice.name} ({voice.lang})
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label="Voice tone"
+                      title="Choose vocal tone"
+                      value={readerPrefs.ttsPitch}
+                      onChange={(e) => {
+                        const pitchVal = Number(e.target.value);
+                        const label = TTS_PITCH_OPTIONS.find((o) => o.value === pitchVal)?.label || 'Natural Tone';
+                        updateTtsOption({ ttsPitch: pitchVal }, `Voice tone set to ${label}.`);
+                      }}
+                      className="min-h-[34px] px-1.5 py-1 rounded-lg bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 text-[11px] font-medium text-zinc-700 dark:text-zinc-300 cursor-pointer"
+                    >
+                      {TTS_PITCH_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label="Audio playback speed"
+                      title="Playback speed"
+                      value={readerPrefs.ttsRate}
+                      onChange={(e) => {
+                        const nextRate = Number(e.target.value);
+                        updateTtsOption({ ttsRate: nextRate }, `Playback speed set to ${nextRate}x.`);
+                      }}
+                      className="min-h-[34px] px-1.5 py-1 rounded-lg bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 text-[11px] font-mono text-zinc-700 dark:text-zinc-300 cursor-pointer"
+                    >
+                      {TTS_SPEED_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {/* Font Size Stepper */}
+                <div className="inline-flex items-center gap-1 pr-2 mr-1 border-r border-zinc-200 dark:border-white/10">
+                  <button
+                    type="button"
+                    disabled={readerPrefs.fontScale === 0}
+                    onClick={() => {
+                      setReaderPrefs((p) => ({
+                        ...p,
+                        fontScale: Math.max(0, p.fontScale - 1) as 0 | 1 | 2 | 3,
+                      }));
+                      setA11yAnnouncement('Decreased reading text size.');
+                    }}
+                    className="min-h-[34px] min-w-[34px] px-2 rounded-lg bg-zinc-100 dark:bg-white/5 hover:bg-zinc-200 dark:hover:bg-white/10 font-bold disabled:opacity-35 cursor-pointer"
+                    aria-label="Decrease text size"
+                  >
+                    A-
+                  </button>
+                  <button
+                    type="button"
+                    disabled={readerPrefs.fontScale === 3}
+                    onClick={() => {
+                      setReaderPrefs((p) => ({
+                        ...p,
+                        fontScale: Math.min(3, p.fontScale + 1) as 0 | 1 | 2 | 3,
+                      }));
+                      setA11yAnnouncement('Increased reading text size.');
+                    }}
+                    className="min-h-[34px] min-w-[34px] px-2 rounded-lg bg-zinc-100 dark:bg-white/5 hover:bg-zinc-200 dark:hover:bg-white/10 font-bold disabled:opacity-35 cursor-pointer"
+                    aria-label="Increase text size"
+                  >
+                    A+
+                  </button>
+                </div>
+
+                {/* Font / Dyslexia Friendly Spacing */}
                 <button
                   type="button"
-                  disabled={readerPrefs.fontScale === 0}
                   onClick={() => {
-                    setReaderPrefs((p) => ({
-                      ...p,
-                      fontScale: Math.max(0, p.fontScale - 1) as 0 | 1 | 2 | 3,
-                    }));
-                    setA11yAnnouncement('Decreased reading text size.');
+                    const order: ReaderPrefs['fontMode'][] = ['sans', 'serif', 'dyslexic'];
+                    const next = order[(order.indexOf(readerPrefs.fontMode) + 1) % order.length];
+                    setReaderPrefs((p) => ({ ...p, fontMode: next }));
+                    setA11yAnnouncement(`Switched reading font to ${next}.`);
                   }}
-                  className="min-h-[34px] min-w-[34px] px-2 rounded-lg bg-zinc-100 dark:bg-white/5 hover:bg-zinc-200 dark:hover:bg-white/10 font-bold disabled:opacity-35 cursor-pointer"
-                  aria-label="Decrease text size"
+                  className={`min-h-[34px] px-2.5 py-1 rounded-lg font-semibold inline-flex items-center gap-1.5 border cursor-pointer ${
+                    readerPrefs.fontMode !== 'sans'
+                      ? 'bg-blue-50 dark:bg-sky-500/15 border-blue-200 dark:border-sky-500/30 text-blue-700 dark:text-sky-300'
+                      : 'bg-zinc-100 dark:bg-white/5 border-transparent text-zinc-700 dark:text-zinc-300'
+                  }`}
+                  title="Cycle typeface: Clean Sans, Editorial Serif, or Dyslexia-Friendly Spacing"
                 >
-                  A-
+                  <Type className="w-3.5 h-3.5" />
+                  <span>
+                    {readerPrefs.fontMode === 'serif'
+                      ? 'Serif'
+                      : readerPrefs.fontMode === 'dyslexic'
+                      ? 'Wide Spacing'
+                      : 'Sans'}
+                  </span>
                 </button>
+
+                {/* Justify Text Toggle */}
                 <button
                   type="button"
-                  disabled={readerPrefs.fontScale === 3}
+                  aria-pressed={readerPrefs.justifyText}
                   onClick={() => {
-                    setReaderPrefs((p) => ({
-                      ...p,
-                      fontScale: Math.min(3, p.fontScale + 1) as 0 | 1 | 2 | 3,
-                    }));
-                    setA11yAnnouncement('Increased reading text size.');
+                    setReaderPrefs((p) => ({ ...p, justifyText: !p.justifyText }));
+                    setA11yAnnouncement(
+                      !readerPrefs.justifyText ? 'Justified paragraph alignment enabled.' : 'Default paragraph alignment restored.'
+                    );
                   }}
-                  className="min-h-[34px] min-w-[34px] px-2 rounded-lg bg-zinc-100 dark:bg-white/5 hover:bg-zinc-200 dark:hover:bg-white/10 font-bold disabled:opacity-35 cursor-pointer"
-                  aria-label="Increase text size"
+                  className={`min-h-[34px] px-2.5 py-1 rounded-lg font-semibold inline-flex items-center gap-1.5 border cursor-pointer ${
+                    readerPrefs.justifyText
+                      ? 'bg-blue-50 dark:bg-sky-500/15 border-blue-200 dark:border-sky-500/30 text-blue-700 dark:text-sky-300'
+                      : 'bg-zinc-100 dark:bg-white/5 border-transparent text-zinc-700 dark:text-zinc-300'
+                  }`}
+                  title="Toggle paragraph justify alignment"
                 >
-                  A+
+                  <AlignJustify className="w-3.5 h-3.5" />
+                  <span>Justify</span>
                 </button>
               </div>
 
-              {/* Font / Dyslexia Friendly Spacing */}
-              <button
-                type="button"
-                onClick={() => {
-                  const order: ReaderPrefs['fontMode'][] = ['sans', 'serif', 'dyslexic'];
-                  const next = order[(order.indexOf(readerPrefs.fontMode) + 1) % order.length];
-                  setReaderPrefs((p) => ({ ...p, fontMode: next }));
-                  setA11yAnnouncement(`Switched reading font to ${next}.`);
-                }}
-                className={`min-h-[34px] px-2.5 py-1 rounded-lg font-semibold inline-flex items-center gap-1.5 border cursor-pointer ${
-                  readerPrefs.fontMode !== 'sans'
-                    ? 'bg-blue-50 dark:bg-sky-500/15 border-blue-200 dark:border-sky-500/30 text-blue-700 dark:text-sky-300'
-                    : 'bg-zinc-100 dark:bg-white/5 border-transparent text-zinc-700 dark:text-zinc-300'
-                }`}
-                title="Cycle typeface: Clean Sans, Editorial Serif, or Dyslexia-Friendly Spacing"
+              {/* Explicit 3-Mode Reading Contrast & Paper Surface Picker */}
+              <div
+                className="inline-flex items-center rounded-lg bg-zinc-100 dark:bg-white/5 p-0.5 border border-zinc-200 dark:border-white/10"
+                role="group"
+                aria-label="Reading contrast surface"
               >
-                <Type className="w-3.5 h-3.5" />
-                <span>
-                  {readerPrefs.fontMode === 'serif'
-                    ? 'Serif'
-                    : readerPrefs.fontMode === 'dyslexic'
-                    ? 'Wide Spacing'
-                    : 'Sans'}
-                </span>
-              </button>
-
-              {/* Justify Text Toggle */}
-              <button
-                type="button"
-                aria-pressed={readerPrefs.justifyText}
-                onClick={() => {
-                  setReaderPrefs((p) => ({ ...p, justifyText: !p.justifyText }));
-                  setA11yAnnouncement(
-                    !readerPrefs.justifyText ? 'Justified paragraph alignment enabled.' : 'Default paragraph alignment restored.'
+                {([
+                  { key: 'default', label: 'Default' },
+                  { key: 'sepia', label: 'Warm' },
+                  { key: 'contrast', label: 'High Contrast' },
+                ] as const).map((mode) => {
+                  const active = readerPrefs.surface === mode.key;
+                  return (
+                    <button
+                      key={mode.key}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        setReaderPrefs((p) => ({ ...p, surface: mode.key }));
+                        setA11yAnnouncement(`Switched reading surface to ${mode.label}.`);
+                      }}
+                      className={`min-h-[30px] px-2.5 py-1 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                        active
+                          ? mode.key === 'sepia'
+                            ? 'bg-[#faf3e3] text-[#2c2015] border border-[#d6c29b] shadow-xs'
+                            : mode.key === 'contrast'
+                            ? 'bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 shadow-xs'
+                            : 'bg-white dark:bg-[#27272a] text-zinc-950 dark:text-white shadow-xs'
+                          : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white'
+                      }`}
+                    >
+                      {mode.key === 'contrast' && <Contrast className="w-3 h-3" />}
+                      <span>{mode.label}</span>
+                    </button>
                   );
-                }}
-                className={`min-h-[34px] px-2.5 py-1 rounded-lg font-semibold inline-flex items-center gap-1.5 border cursor-pointer ${
-                  readerPrefs.justifyText
-                    ? 'bg-blue-50 dark:bg-sky-500/15 border-blue-200 dark:border-sky-500/30 text-blue-700 dark:text-sky-300'
-                    : 'bg-zinc-100 dark:bg-white/5 border-transparent text-zinc-700 dark:text-zinc-300'
-                }`}
-                title="Toggle paragraph justify alignment"
-              >
-                <AlignJustify className="w-3.5 h-3.5" />
-                <span>Justify</span>
-              </button>
+                })}
+              </div>
             </div>
 
-            {/* Reading Surface Contrast Mode */}
-            <button
-              type="button"
-              onClick={() => {
-                const order: ReaderPrefs['surface'][] = ['default', 'sepia', 'contrast'];
-                const next = order[(order.indexOf(readerPrefs.surface) + 1) % order.length];
-                setReaderPrefs((p) => ({ ...p, surface: next }));
-                setA11yAnnouncement(`Switched reading surface to ${next}.`);
-              }}
-              className={`min-h-[34px] px-2.5 py-1 rounded-lg font-semibold inline-flex items-center gap-1.5 border cursor-pointer ${
-                readerPrefs.surface !== 'default'
-                  ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-700/40 text-amber-800 dark:text-amber-300'
-                  : 'bg-zinc-100 dark:bg-white/5 border-transparent text-zinc-700 dark:text-zinc-300'
-              }`}
-              title="Cycle reading contrast theme: Theme Default, Warm Sepia, High Contrast"
-            >
-              <Contrast className="w-3.5 h-3.5" />
-              <span>
-                {readerPrefs.surface === 'sepia'
-                  ? 'Warm Paper'
-                  : readerPrefs.surface === 'contrast'
-                  ? 'High Contrast'
-                  : 'Contrast'}
-              </span>
-            </button>
+            {/* Active Speech Progress Bar */}
+            {speechSupported && ttsStatus !== 'idle' && ttsProgress.total > 0 && (
+              <div className="pt-2 border-t border-zinc-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="inline-block w-2 h-2 rounded-full bg-blue-600 dark:bg-sky-400 animate-pulse shrink-0" />
+                  <span className="font-semibold text-zinc-800 dark:text-zinc-200 truncate">
+                    {ttsStatus === 'paused' ? 'Paused: ' : 'Speaking: '}
+                    {currentSpeechSection?.title || 'Article'}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <div className="w-24 h-1.5 rounded-full bg-zinc-200 dark:bg-white/10 overflow-hidden">
+                    <div
+                      className="h-full bg-blue-600 dark:bg-sky-400 transition-all duration-200"
+                      style={{
+                        width: `${Math.min(100, Math.round((ttsProgress.current / ttsProgress.total) * 100))}%`,
+                      }}
+                    />
+                  </div>
+                  <span className="font-mono text-zinc-500 dark:text-zinc-400 tabular-nums">
+                    {ttsProgress.current}/{ttsProgress.total}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* Expandable Section Picker for Speech Playback */}
+            {speechSupported && sectionsPanelOpen && speechSections.length > 0 && (
+              <div
+                role="region"
+                aria-label="Select sections to listen"
+                className="pt-2.5 border-t border-zinc-200/80 dark:border-white/10 space-y-2.5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-mono uppercase tracking-wider font-semibold text-zinc-600 dark:text-zinc-400">
+                    Choose Sections to Listen ({selectedSpeechIds.length} of {speechSections.length} selected)
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedSpeechIds(speechSections.map((s) => s.id))}
+                      className="px-2 py-1 rounded bg-zinc-100 dark:bg-white/5 hover:bg-zinc-200 dark:hover:bg-white/10 text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 cursor-pointer"
+                    >
+                      Select All
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedSpeechIds([])}
+                      className="px-2 py-1 rounded bg-zinc-100 dark:bg-white/5 hover:bg-zinc-200 dark:hover:bg-white/10 text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                    <button
+                      type="button"
+                      disabled={selectedSpeechIds.length === 0}
+                      onClick={() => {
+                        const queue = buildSpeechQueue(selectedSpeechIds);
+                        startQueuePlayback(queue, 0, 'Playing selected article sections.');
+                      }}
+                      className="px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Play className="w-3 h-3" />
+                      <span>Play Selected</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-60 overflow-y-auto pr-0.5">
+                  {speechSections.map((sec, idx) => {
+                    const checked = selectedSpeechIds.includes(sec.id);
+                    const isActiveSpeaking =
+                      ttsStatus !== 'idle' && currentSpeechSection?.id === sec.id;
+                    return (
+                      <div
+                        key={sec.id}
+                        className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border transition-colors ${
+                          isActiveSpeaking
+                            ? 'bg-blue-50 dark:bg-sky-500/15 border-blue-300 dark:border-sky-500/40'
+                            : checked
+                            ? 'bg-zinc-50 dark:bg-white/[0.03] border-zinc-200 dark:border-white/10'
+                            : 'bg-transparent border-zinc-200/60 dark:border-white/5 opacity-70'
+                        }`}
+                      >
+                        <label className="flex items-center gap-2 min-w-0 flex-1 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => handleToggleSpeechSection(sec.id)}
+                            className="w-4 h-4 rounded accent-blue-600 shrink-0 cursor-pointer"
+                          />
+                          <span className="font-mono text-[10px] text-zinc-400 tabular-nums shrink-0">
+                            {String(idx + 1).padStart(2, '0')}
+                          </span>
+                          <span className="text-xs font-medium text-zinc-800 dark:text-zinc-200 truncate">
+                            {sec.title}
+                          </span>
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => handlePlayFromSection(sec.id)}
+                          title={`Play from "${sec.title}"`}
+                          aria-label={`Play from ${sec.title}`}
+                          className="min-h-[28px] px-2 py-1 rounded text-[11px] font-semibold text-blue-600 dark:text-sky-400 hover:bg-blue-100/70 dark:hover:bg-sky-500/20 inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                        >
+                          <Play className="w-3 h-3" />
+                          <span className="hidden sm:inline">Play</span>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
 
           <div
@@ -1140,6 +1649,11 @@ export const BlogPostDetailPage: React.FC = () => {
               blocks={post.content_blocks}
               editorMode={post.editor_mode}
               justifyParagraphs={readerPrefs.justifyText}
+              articleContext={{
+                title: post.title,
+                category: post.category,
+                tags: post.tags,
+              }}
             />
 
             {/* Clickable Tags + Social Share Row */}
